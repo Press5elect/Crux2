@@ -8,19 +8,19 @@ not shown). The full notes of each published release are in
 
 ## Unreleased
 
-- Added: **Audio Output On Its Own Thread** (Settings > PlayStation 5, THE CONSOLE; off by default): the work
+- Added: **Audio Output On Its Own Thread** (Settings > PlayStation 5, THE CONSOLE; on by default): the work
   after the sound is mixed (time stretching, surround expansion, the copy to the output) runs on a core of
   its own instead of the emulation thread. The mixing stays where it is: the game hears nothing different.
 - Fixed: graphics memory the driver had let go was held until another buffer happened to be freed: a heavy
   game at 8x that frees and remakes large render targets ran out of graphics memory (draws went without their
   textures) with gigabytes held this way, and they came back only after the game. Memory the GPU is done with
   is now freed before more is taken, and, when an allocation fails, waited for and freed first.
-- Added: **Graphics Memory From the Top** (Settings > PlayStation 5, THE CONSOLE; off by default): the
+- Added: **Graphics Memory From the Top** (Settings > PlayStation 5, THE CONSOLE; on by default): the
   graphics driver takes its memory from the top of the console's memory, its small pieces apart from its large
   ones, instead of among the title's own: a heavy game at 8x with a texture pack ran out of graphics memory
   with gigabytes free, broken into pieces too small for a render target, and after it gigabytes stayed
   unusable for the next game.
-- Added: **Wait Loop Detection Across Two Blocks** (Settings > Emulation > Advanced, off by default): a game
+- Added: **Wait Loop Detection Across Two Blocks** (Settings > Emulation > Advanced, on by default): a game
   that waits for a value in memory with a test and a read split in two pieces of code had the processor
   spin through every pass; the time is now skipped to the next event, as wait loop detection does for the
   one-piece kind.
@@ -31,7 +31,7 @@ not shown). The full notes of each published release are in
 - Changed: the VU1 recompiler's state and the objects the emulation thread checks in every event test
   are on cache lines of their own: they shared one with the counter the VU thread updates in every VU1
   block, so the emulation thread waited for that line again and again.
-- Added: **Free Unused Targets When Memory Is Short** (Settings > Picture > Graphics, ADVANCED; off by
+- Added: **Free Unused Targets When Memory Is Short** (Settings > Picture > Graphics, ADVANCED; on by
   default): at very high resolutions a heavy game could fill the console's graphics memory, and draws then
   went without their textures. Render targets not drawn to for two frames, whose picture is kept elsewhere,
   are freed when that happens or when targets hold more than 6 GB, and then also the cached textures no

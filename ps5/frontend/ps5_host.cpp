@@ -2428,7 +2428,7 @@ int main(int argc, char* argv[])
 
 	// Where the driver takes its direct memory (Settings > PlayStation 5 > Graphics Memory From the Top; ps5/patches/
 	// mesa-27 0023): read once by the driver, so a change waits for the next start.
-	if (Host::GetBaseBoolSettingValue("PS5", "GraphicsMemoryFromTop", false))
+	if (Host::GetBaseBoolSettingValue("PS5", "GraphicsMemoryFromTop", true))
 	{
 		if (setenv("RADV_PS5_TOP_DOWN", "1", 1) == 0)
 			ps5px_log("graphics driver: graphics memory taken from the top of the direct pool (GraphicsMemoryFromTop)");
