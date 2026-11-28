@@ -14350,10 +14350,18 @@ index baaff0a..1f2dbf9 100644
  	struct TrackHash
  	{
 diff --git a/pcsx2/Host/AudioStream.cpp b/pcsx2/Host/AudioStream.cpp
-index de96b92..56bd1d9 100644
+index de96b92..96650d4 100644
 --- a/pcsx2/Host/AudioStream.cpp
 +++ b/pcsx2/Host/AudioStream.cpp
-@@ -16,8 +16,10 @@
+@@ -12,12 +12,18 @@
+ #include "common/Error.h"
+ #include "common/Pcsx2Defs.h"
+ #include "common/SettingsWrapper.h"
++#include "common/Threading.h"
++#ifdef __PROSPERO__
++#include "ps5_thread_layout.h"
++#endif
+ #include "common/SmallString.h"
  #include "common/Timer.h"
  
  #include "SoundTouch.h"
@@ -14364,7 +14372,90 @@ index de96b92..56bd1d9 100644
  #include <bit>
  #include <cmath>
  #include <cstring>
-@@ -612,6 +614,7 @@ void AudioStream::StretchAllocate()
+@@ -56,6 +62,9 @@ AudioStream::AudioStream(u32 sample_rate, const AudioStreamParameters& parameter
+ 
+ AudioStream::~AudioStream()
+ {
++#ifdef __PROSPERO__
++	PS5StopWorker();
++#endif
+ 	DestroyBuffer();
+ }
+ 
+@@ -390,6 +399,10 @@ void AudioStream::BaseInitialize(SampleReader sample_reader, bool stretch_enable
+ 	AllocateBuffer();
+ 	ExpandAllocate();
+ 	StretchAllocate();
++#ifdef __PROSPERO__
++	if (Host::GetBaseBoolSettingValue("PS5", "AudioOwnThread", false))
++		PS5StartWorker();
++#endif
+ }
+ 
+ void AudioStream::AllocateBuffer()
+@@ -401,6 +414,9 @@ void AudioStream::AllocateBuffer()
+ 
+ 	m_buffer = std::make_unique<float[]>(m_buffer_size * m_internal_channels);
+ 	m_staging_buffer = std::make_unique<float[]>(CHUNK_SIZE * m_internal_channels);
++#ifdef __PROSPERO__
++	m_ps5_stretch_out = std::make_unique<float[]>(CHUNK_SIZE * m_internal_channels);
++#endif
+ 
+ 	if (IsExpansionEnabled())
+ 		m_expand_buffer = std::make_unique<float[]>(m_parameters.expand_block_size * NUM_INPUT_CHANNELS);
+@@ -423,6 +439,9 @@ void AudioStream::DestroyBuffer()
+ 
+ void AudioStream::EmptyBuffer()
+ {
++#ifdef __PROSPERO__
++	const std::unique_lock<std::mutex> ps5_idle = PS5Quiesce();
++#endif
+ 	if (IsExpansionEnabled())
+ 	{
+ 		m_expander->Flush();
+@@ -442,11 +461,17 @@ void AudioStream::EmptyBuffer()
+ 
+ void AudioStream::SetNominalRate(float tempo)
+ {
++#ifdef __PROSPERO__
++	const std::unique_lock<std::mutex> ps5_idle = PS5Quiesce();
++#endif
+ 	m_nominal_rate = tempo;
+ }
+ 
+ void AudioStream::UpdateTargetTempo(float tempo)
+ {
++#ifdef __PROSPERO__
++	const std::unique_lock<std::mutex> ps5_idle = PS5Quiesce();
++#endif
+ 	if (!IsStretchEnabled())
+ 		return;
+ 
+@@ -468,6 +493,9 @@ void AudioStream::SetStretchEnabled(bool enabled)
+ {
+ 	if (m_stretch_enabled == enabled)
+ 		return;
++#ifdef __PROSPERO__
++	const std::unique_lock<std::mutex> ps5_idle = PS5Quiesce();
++#endif
+ 
+ 	// can't resize the buffers while paused
+ 	const bool paused = m_paused;
+@@ -552,6 +580,13 @@ void AudioStream::EndWrite(u32 num_frames)
+ 		return;
+ 
+ 	m_staging_buffer_pos = 0;
++#ifdef __PROSPERO__
++	if (m_ps5_async)
++	{
++		PS5Enqueue(m_staging_buffer.get());
++		return;
++	}
++#endif
+ 	WriteChunk(m_staging_buffer.get());
+ }
+ 
+@@ -612,6 +647,7 @@ void AudioStream::StretchAllocate()
  
  	m_stretch_reset = STRETCH_RESET_THRESHOLD;
  	m_stretch_inactive = false;
@@ -14372,7 +14463,7 @@ index de96b92..56bd1d9 100644
  	m_stretch_ok_count = 0;
  	m_dynamic_target_usage = 0.0f;
  	m_average_position = 0;
-@@ -620,6 +623,35 @@ void AudioStream::StretchAllocate()
+@@ -620,6 +656,121 @@ void AudioStream::StretchAllocate()
  	m_staging_buffer_pos = 0;
  }
  
@@ -14405,10 +14496,96 @@ index de96b92..56bd1d9 100644
 +}
 +#endif
 +
++#ifdef __PROSPERO__
++void AudioStream::PS5StartWorker()
++{
++	if (m_ps5_worker.joinable())
++		return;
++	m_ps5_queue = std::make_unique<SampleType[]>(PS5_QUEUE_CHUNKS * CHUNK_SIZE * NUM_INPUT_CHANNELS);
++	m_ps5_head = m_ps5_count = 0;
++	m_ps5_busy = m_ps5_stop = false;
++	m_ps5_worker = std::thread([this]() { PS5WorkerMain(); });
++	m_ps5_async = true;
++	INFO_LOG("Audio: expansion, stretching and output on a thread of their own (AudioOwnThread)");
++}
++
++void AudioStream::PS5StopWorker()
++{
++	if (!m_ps5_worker.joinable())
++		return;
++	{
++		std::unique_lock<std::mutex> lock(m_ps5_queue_mutex);
++		m_ps5_stop = true;
++	}
++	m_ps5_work_cv.notify_all();
++	m_ps5_space_cv.notify_all();
++	m_ps5_worker.join();
++	m_ps5_async = false;
++}
++
++void AudioStream::PS5WorkerMain()
++{
++	Threading::SetNameOfCurrentThread("SPU2 output");
++	// Under Crux2's thread layout, the processors no emulator thread holds (10-12: ps5_thread_layout.h,
++	// VMManager.cpp), not the emulation thread's core, which a thread it starts would inherit.
++	if (PS5ThreadLayout::Wanted())
++		PS5ThreadLayout::PinCallingThread((u64{1} << 10) | (u64{1} << 11) | (u64{1} << 12), "SPU2 output");
++	std::unique_ptr<SampleType[]> chunk = std::make_unique<SampleType[]>(CHUNK_SIZE * NUM_INPUT_CHANNELS);
++	for (;;)
++	{
++		{
++			std::unique_lock<std::mutex> lock(m_ps5_queue_mutex);
++			m_ps5_work_cv.wait(lock, [this]() { return m_ps5_stop || m_ps5_count != 0; });
++			if (m_ps5_count == 0)
++				break; // stopping, and nothing left
++			std::memcpy(chunk.get(), &m_ps5_queue[m_ps5_head * CHUNK_SIZE * NUM_INPUT_CHANNELS],
++				sizeof(SampleType) * CHUNK_SIZE * NUM_INPUT_CHANNELS);
++			m_ps5_head = (m_ps5_head + 1) % PS5_QUEUE_CHUNKS;
++			m_ps5_count--;
++			m_ps5_busy = true;
++		}
++		m_ps5_space_cv.notify_one();
++		{
++			const std::lock_guard<std::mutex> work(m_ps5_work_mutex);
++			WriteChunk(chunk.get());
++		}
++		{
++			std::unique_lock<std::mutex> lock(m_ps5_queue_mutex);
++			m_ps5_busy = false;
++		}
++		m_ps5_idle_cv.notify_all();
++	}
++}
++
++void AudioStream::PS5Enqueue(const SampleType* chunk)
++{
++	std::unique_lock<std::mutex> lock(m_ps5_queue_mutex);
++	m_ps5_space_cv.wait(lock, [this]() { return m_ps5_stop || m_ps5_count < PS5_QUEUE_CHUNKS; });
++	if (m_ps5_stop)
++		return;
++	const u32 slot = (m_ps5_head + m_ps5_count) % PS5_QUEUE_CHUNKS;
++	std::memcpy(&m_ps5_queue[slot * CHUNK_SIZE * NUM_INPUT_CHANNELS], chunk, sizeof(SampleType) * CHUNK_SIZE * NUM_INPUT_CHANNELS);
++	m_ps5_count++;
++	lock.unlock();
++	m_ps5_work_cv.notify_one();
++}
++
++std::unique_lock<std::mutex> AudioStream::PS5Quiesce()
++{
++	if (!m_ps5_async)
++		return {};
++	{
++		std::unique_lock<std::mutex> lock(m_ps5_queue_mutex);
++		m_ps5_idle_cv.wait(lock, [this]() { return m_ps5_stop || (m_ps5_count == 0 && !m_ps5_busy); });
++	}
++	return std::unique_lock<std::mutex>(m_ps5_work_mutex);
++}
++#endif
++
  void AudioStream::StretchDestroy()
  {
  	m_soundtouch.reset();
-@@ -629,6 +661,28 @@ void AudioStream::StretchWriteBlock(const float* block)
+@@ -629,16 +780,54 @@ void AudioStream::StretchWriteBlock(const float* block)
  {
  	if (IsStretchEnabled())
  	{
@@ -14437,7 +14614,17 @@ index de96b92..56bd1d9 100644
  		m_soundtouch->putSamples(block, CHUNK_SIZE);
  
  		u32 tempProgress;
-@@ -638,7 +692,17 @@ void AudioStream::StretchWriteBlock(const float* block)
+-		while (tempProgress = m_soundtouch->receiveSamples(m_staging_buffer.get(), CHUNK_SIZE), tempProgress != 0)
++#ifdef __PROSPERO__
++		// (Its own buffer: with AudioOwnThread the staging buffer is the mixer's, filled meanwhile.)
++		float* const stretch_out = m_ps5_stretch_out ? m_ps5_stretch_out.get() : m_staging_buffer.get();
++#else
++		float* const stretch_out = m_staging_buffer.get();
++#endif
++		while (tempProgress = m_soundtouch->receiveSamples(stretch_out, CHUNK_SIZE), tempProgress != 0)
+ 		{
+-			InternalWriteFrames(m_staging_buffer.get(), tempProgress);
++			InternalWriteFrames(stretch_out, tempProgress);
  		}
  
  		if (IsStretchEnabled())
@@ -14455,7 +14642,7 @@ index de96b92..56bd1d9 100644
  	}
  	else
  	{
-@@ -693,6 +757,19 @@ void AudioStream::UpdateStretchTempo()
+@@ -693,6 +882,19 @@ void AudioStream::UpdateStretchTempo()
  	float buffer_usage = static_cast<float>(ibuffer_usage);
  	float tempo = buffer_usage / m_dynamic_target_usage;
  	tempo = AddAndGetAverageTempo(tempo);
@@ -14475,7 +14662,7 @@ index de96b92..56bd1d9 100644
  
  	// Dampening when we get close to target.
  	if (tempo < 2.0f)
-@@ -727,6 +804,9 @@ void AudioStream::UpdateStretchTempo()
+@@ -727,6 +929,9 @@ void AudioStream::UpdateStretchTempo()
  	else if (!IsInRange(tempo, 1.0f / INACTIVE_BAD_FACTOR, INACTIVE_BAD_FACTOR))
  	{
  		LOG_UNDERRUN("~~~ Stretcher is now active @ tempo {}.", tempo);
@@ -14486,10 +14673,10 @@ index de96b92..56bd1d9 100644
  		m_stretch_ok_count = 0;
  	}
 diff --git a/pcsx2/Host/AudioStream.h b/pcsx2/Host/AudioStream.h
-index 266b654..37e33f1 100644
+index 266b654..d0b1fb5 100644
 --- a/pcsx2/Host/AudioStream.h
 +++ b/pcsx2/Host/AudioStream.h
-@@ -3,6 +3,8 @@
+@@ -3,10 +3,17 @@
  
  #pragma once
  
@@ -14498,7 +14685,16 @@ index 266b654..37e33f1 100644
  #include "Host/AudioStreamTypes.h"
  
  #include <array>
-@@ -64,6 +66,9 @@ public:
+ #include <atomic>
++#ifdef __PROSPERO__
++#include <condition_variable>
++#include <mutex>
++#include <thread>
++#endif
+ #include <memory>
+ #include <optional>
+ #include <string>
+@@ -64,6 +71,9 @@ public:
  	__fi u32 GetTargetBufferSize() const { return m_target_buffer_size; }
  	__fi u32 GetOutputVolume() const { return m_volume; }
  	__fi float GetNominalTempo() const { return m_nominal_rate; }
@@ -14508,7 +14704,7 @@ index 266b654..37e33f1 100644
  	__fi AudioExpansionMode GetExpansionMode() const { return m_parameters.expansion_mode; }
  	__fi bool IsExpansionEnabled() const { return m_parameters.expansion_mode != AudioExpansionMode::Disabled; }
  	__fi bool IsStretchEnabled() const { return m_stretch_enabled; }
-@@ -86,6 +91,10 @@ public:
+@@ -86,6 +96,10 @@ public:
  	/// Nominal rate is used for both resampling and timestretching, input samples are assumed to be this amount faster
  	/// than the sample rate.
  	void SetNominalRate(float tempo);
@@ -14519,7 +14715,7 @@ index 266b654..37e33f1 100644
  	void UpdateTargetTempo(float tempo);
  
  	void SetStretchEnabled(bool enabled);
-@@ -130,6 +139,10 @@ protected:
+@@ -130,6 +144,10 @@ protected:
  	u8 m_output_channels = 0;
  	bool m_stretch_enabled = false;
  	bool m_stretch_inactive = false;
@@ -14530,6 +14726,37 @@ index 266b654..37e33f1 100644
  	bool m_filling = false;
  	bool m_paused = false;
  
+@@ -188,6 +206,30 @@ private:
+ 	// temporary staging buffer, used for timestretching
+ 	std::unique_ptr<SampleType[]> m_staging_buffer;
+ 
++#ifdef __PROSPERO__
++	// Crux2 ([PS5] AudioOwnThread, off by default): the stream's work after the mixer (surround expansion, time
++	// stretching, the copy into the output buffer) on a thread of its own instead of the emulation thread. The
++	// emulation thread copies each finished chunk into a queue (EndWrite) and goes on; the thread runs WriteChunk.
++	// Everything that changes the stream's state from outside (EmptyBuffer, the tempo, stretching on or off, the
++	// buffers) first waits for the queue to empty and the thread to be idle, and holds it idle while it works.
++	static constexpr u32 PS5_QUEUE_CHUNKS = 64;
++	bool m_ps5_async = false;
++	std::thread m_ps5_worker;
++	std::mutex m_ps5_queue_mutex;
++	std::condition_variable m_ps5_work_cv, m_ps5_space_cv, m_ps5_idle_cv;
++	std::mutex m_ps5_work_mutex;
++	std::unique_ptr<SampleType[]> m_ps5_queue;
++	std::unique_ptr<SampleType[]> m_ps5_stretch_out; // SoundTouch's output (the staging buffer is the mixer's)
++	u32 m_ps5_head = 0, m_ps5_count = 0;
++	bool m_ps5_busy = false, m_ps5_stop = false;
++	void PS5StartWorker();
++	void PS5StopWorker();
++	void PS5WorkerMain();
++	void PS5Enqueue(const SampleType* chunk);
++	/// Waits until the queue is empty and the thread idle; the lock keeps it so.
++	std::unique_lock<std::mutex> PS5Quiesce();
++#endif
++
+ 	std::unique_ptr<FreeSurroundDecoder> m_expander;
+ 
+ 	// block buffer for expansion
 diff --git a/pcsx2/IPU/IPU.cpp b/pcsx2/IPU/IPU.cpp
 index 91abe00..c65971f 100644
 --- a/pcsx2/IPU/IPU.cpp

@@ -378,6 +378,16 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
   (`EE: a wait loop across two blocks at ...`). To check on the console: the same game with it on, the
   emulation thread's share of those blocks and its EE %, and that it plays the same.
 
+## Audio output on its own thread (2026-11-28): built, untested on a console
+
+- `[PS5] AudioOwnThread` (off by default): `AudioStream::EndWrite` copies each 64-frame chunk into a
+  64-chunk queue and a worker ("SPU2 output", pinned to 10-12 under the thread layout) runs `WriteChunk`
+  (expansion, SoundTouch, the output ring); SoundTouch writes into `m_ps5_stretch_out`, not the mixer's
+  staging buffer. `EmptyBuffer`, `SetNominalRate`, `UpdateTargetTempo` and `SetStretchEnabled` wait for
+  the queue to empty and hold the worker idle (`PS5Quiesce`). The mix (`spu2Mix`, voices, reverb, IRQs)
+  stays on the EE thread: the next step is splitting what no game reads (the final mix) from it.
+  To check: a `profile all` run with it on: SoundTouch and the output copy gone from the emulation thread.
+
 ## Known problems
 
 - PCSX2 `f17c4c8` shows **Depth Feedback Mode** (`EmuCore/GS` `DepthFeedbackMode`: None, Auto, Depth,

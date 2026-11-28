@@ -8,6 +8,9 @@ not shown). The full notes of each published release are in
 
 ## Unreleased
 
+- Added: **Audio Output On Its Own Thread** (Settings > PlayStation 5, THE CONSOLE; off by default): the work
+  after the sound is mixed (time stretching, surround expansion, the copy to the output) runs on a core of
+  its own instead of the emulation thread. The mixing stays where it is: the game hears nothing different.
 - Fixed: graphics memory the driver had let go was held until another buffer happened to be freed: a heavy
   game at 8x that frees and remakes large render targets ran out of graphics memory (draws went without their
   textures) with gigabytes held this way, and they came back only after the game. Memory the GPU is done with

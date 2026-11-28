@@ -4916,6 +4916,10 @@ public:
 			rows.push_back(Toggle("Graphics Memory From the Top",
 				"Places the graphics driver's memory at the top of the console's memory, its small pieces apart, so they don't break up the free memory between large render targets. Prevents running out of graphics memory at high resolutions, with texture packs, and after playing several games.",
 				"PS5", "GraphicsMemoryFromTop", false, A | bp::Option::Expert | bp::Option::Restart));
+			// Crux2: AudioStream's worker (Host/AudioStream.cpp PS5StartWorker), made with the stream at a game's start.
+			rows.push_back(Toggle("Audio Output On Its Own Thread",
+				"Moves the work after the sound is mixed (time stretching, surround expansion, the copy to the console's output) off the emulation thread to a core of its own. Frees emulation time in games that are limited by the EE. The mixing itself stays where it is, so the game hears nothing different.",
+				"PS5", "AudioOwnThread", false, A | bp::Option::Expert | bp::Option::NextStart));
 			rows.push_back(Toggle("Skip unchanged microprograms",
 				"Keeps the VU1 recompiler's programs when a game uploads microcode that equals what VU1 already holds. "
 				"A game that changes microcode while VU1 runs it may draw wrongly. Not yet tested on a console.",
