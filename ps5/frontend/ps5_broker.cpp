@@ -331,7 +331,7 @@ bool Enabled()
 			return s_test_enabled;
 	}
 #if defined(__PROSPERO__) && !defined(PS5_BROKER_TEST)
-	return Host::GetBaseBoolSettingValue("PS5", "WriteBroker", false);
+	return Host::GetBaseBoolSettingValue("PS5", "WriteBroker", true);
 #else
 	return false;
 #endif

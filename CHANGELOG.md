@@ -37,7 +37,7 @@ not shown). The full notes of each published release are in
   are freed when that happens or when targets hold more than 6 GB, and then also the cached textures no
   draw uses (texture pack replacements are loaded again when needed). The resolution stays as you chose.
 - Fixed: a `profile` test run with GS Thread Split on samples the drawing thread too (it was left out).
-- Added: **Fast Writes to Console Storage** (Settings > PlayStation 5, off by default): large files
+- Added: **Fast Writes to Console Storage** (Settings > PlayStation 5, on by default): large files
   written to the console's storage (a texture pack moved or downloaded there, a disc image) are written
   by a helper the title starts (write-broker.elf, from OGBox), which the console does not slow down
   after the first 1.3 GB as it slows the title. If the helper fails, the title writes the rest itself.
