@@ -6,6 +6,45 @@ where Settings > Network > Updates > What's New reads it: keep the `## vX.Y.Z (d
 not shown). The full notes of each published release are in
 [`docs/releases/`](docs/releases/README.md).
 
+## v1.0.25 (2026-11-28)
+
+- Added: **Audio Output On Its Own Thread** (Settings > PlayStation 5, THE CONSOLE; on by default): the work
+  after the sound is mixed (time stretching, surround expansion, the copy to the output) runs on a core of
+  its own instead of the emulation thread. The mixing stays where it is: the game hears nothing different.
+- Added: **Graphics Memory From the Top** (Settings > PlayStation 5, THE CONSOLE; on by default): the
+  graphics driver takes its memory from the top of the console's memory, its small pieces apart from its large
+  ones, instead of among the title's own: a heavy game at 8x with a texture pack ran out of graphics memory
+  with gigabytes free, broken into pieces too small for a render target, and after it gigabytes stayed
+  unusable for the next game.
+- Added: **Wait Loop Detection Across Two Blocks** (Settings > Emulation > Advanced, on by default): a game
+  that waits for a value in memory with a test and a read split in two pieces of code had the processor
+  spin through every pass; the time is now skipped to the next event, as wait loop detection does for the
+  one-piece kind.
+- Added: **Free Unused Targets When Memory Is Short** (Settings > Picture > Graphics, ADVANCED; on by
+  default): at very high resolutions a heavy game could fill the console's graphics memory, and draws then
+  went without their textures. Render targets not drawn to for two frames, whose picture is kept elsewhere,
+  are freed when that happens or when targets hold more than 6 GB, and then also the cached textures no
+  draw uses (texture pack replacements are loaded again when needed). The resolution stays as you chose.
+- Added: **Fast Writes to Console Storage** (Settings > PlayStation 5, on by default): large files
+  written to the console's storage (a texture pack moved or downloaded there, a disc image) are written
+  by a helper the title starts (write-broker.elf, from OGBox), which the console does not slow down
+  after the first 1.3 GB as it slows the title. If the helper fails, the title writes the rest itself.
+- Changed: the VU1 recompiler's state and the objects the emulation thread checks in every event test
+  are on cache lines of their own: they shared one with the counter the VU thread updates in every VU1
+  block, so the emulation thread waited for that line again and again.
+- Changed: **Disable Render Target Compression** (Settings > Picture > Graphics, ADVANCED) is on by
+  default: colour render targets are made without surface compression, which is never decompressed
+  when a draw reads the target it draws to. A game set to off keeps its choice.
+- Fixed: graphics memory the driver had let go was held until another buffer happened to be freed: a heavy
+  game at 8x that frees and remakes large render targets ran out of graphics memory (draws went without their
+  textures) with gigabytes held this way, and they came back only after the game. Memory the GPU is done with
+  is now freed before more is taken, and, when an allocation fails, waited for and freed first.
+- Fixed: memory the title's heap let go (a texture pack's decoded replacements, a closed game's caches)
+  was kept by the heap instead of going back to the memory the graphics device shares with it: after a
+  game with a texture pack, the next had gigabytes less, and a heavy game at a high resolution ran out.
+  It is given back every 10 s, when a game closes, and when the graphics device can't make a texture.
+- Fixed: a `profile` test run with GS Thread Split on samples the drawing thread too (it was left out).
+
 ## v1.0.24 (2026-11-24)
 
 - Added: **GS Thread Split** (Settings > Picture > Graphics, ADVANCED; on, two threads, by default): the GS

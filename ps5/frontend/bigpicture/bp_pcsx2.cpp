@@ -97,6 +97,9 @@
 #include "fmt/format.h"
 
 #include <chrono>
+#ifdef __PROSPERO__
+#include <ps5platform/heap.h>
+#endif
 #include <cstdlib>
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -4257,7 +4260,7 @@ public:
 			o.label = "Boot log";
 			o.desc = "Only when something goes wrong: the session's log is kept in memory and written to crux2-boot.log after a "
 					 "crash, a game that did not start, 15 seconds without a new picture while a game runs, or Save the log. "
-					 "Always written: every line goes to the file as it is logged, as before. Takes effect the next time Crux2 starts.";
+					 "Always written: every line goes to the file as it is logged, as before.";
 			o.section = "PS5";
 			o.key = "LogMode";
 			o.names = {"Only when something goes wrong", "Always written"};
@@ -4537,7 +4540,7 @@ public:
 			{
 				bp::Option vrr = Toggle("Variable refresh (VRR)",
 					"With 120 Hz on a TV that has VRR, each frame is shown as soon as it is ready instead of at the next fixed "
-					"refresh: smoother when a game drops below full speed. Takes effect the next time Crux2 starts. Experimental.",
+					"refresh: smoother when a game drops below full speed. Experimental.",
 					"PS5", "VariableRefresh", false, A | bp::Option::Restart);
 				vrr.enabled = [](int) { return Host::GetBaseIntSettingValue("PS5", "OutputRefresh", 60) > 60; };
 				rows.push_back(std::move(vrr));
@@ -4909,6 +4912,14 @@ public:
 				"Clears newly allocated graphics memory with non-temporal writes instead of clearing and flushing it. Reduces the "
 				"time spent creating textures.",
 				"PS5", "StreamZero", true, A | bp::Option::Expert | bp::Option::Restart));
+			// Crux2: the driver's direct memory placement (ps5/patches/mesa-27 0023, RADV_PS5_TOP_DOWN; ps5_host.cpp).
+			rows.push_back(Toggle("Graphics Memory From the Top",
+				"Places the graphics driver's memory at the top of the console's memory, its small pieces apart, so they don't break up the free memory between large render targets. Prevents running out of graphics memory at high resolutions, with texture packs, and after playing several games.",
+				"PS5", "GraphicsMemoryFromTop", true, A | bp::Option::Expert | bp::Option::Restart));
+			// Crux2: AudioStream's worker (Host/AudioStream.cpp PS5StartWorker), made with the stream at a game's start.
+			rows.push_back(Toggle("Audio Output On Its Own Thread",
+				"Moves the work after the sound is mixed (time stretching, surround expansion, the copy to the console's output) off the emulation thread to a core of its own. Frees emulation time in games that are limited by the EE. The mixing itself stays where it is, so the game hears nothing different.",
+				"PS5", "AudioOwnThread", true, A | bp::Option::Expert | bp::Option::NextStart));
 			rows.push_back(Toggle("Skip unchanged microprograms",
 				"Keeps the VU1 recompiler's programs when a game uploads microcode that equals what VU1 already holds. "
 				"A game that changes microcode while VU1 runs it may draw wrongly. Not yet tested on a console.",
@@ -5015,6 +5026,9 @@ public:
 	// written when the menus close
 
 	static double NowSeconds() { return Common::Timer::ConvertValueToSeconds(Common::Timer::GetCurrentValue()); }
+#ifdef __PROSPERO__
+	double m_heap_trimmed = 0.0;
+#endif
 
 	// Once a frame (frame()).
 	void SharesAndWritesFrame()
@@ -5022,6 +5036,16 @@ public:
 		const VMState vm = VMManager::GetState();
 		// The boot log's watch: 15 s without a frame while a game runs writes a log kept in memory.
 		ps5px_log_frame(vm == VMState::Running ? 1 : 0);
+		// Every 10 s, what the title heap let go goes back to the direct memory it shares with the graphics
+		// device (ps5platform/heap.h asks for this: a free gives back only past 32 MiB at an arena's top).
+		// Without it, a game's freed decoded texture replacements stayed the heap's, and the device ran out.
+#ifdef __PROSPERO__
+		if (const double now = NowSeconds(); now - m_heap_trimmed >= 10.0)
+		{
+			m_heap_trimmed = now;
+			ps5_heap_trim();
+		}
+#endif
 		// The settings: kept while the settings or the quick menu are open, written as they close.
 		const bool menus = bp::menusOpen();
 		if (menus != m_menus_open)

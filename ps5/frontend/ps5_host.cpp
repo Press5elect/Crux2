@@ -47,6 +47,7 @@
 #include "MTVU.h"
 #include "GS/Renderers/Common/GSDevice.h"
 #include "GS/Renderers/HW/GSRendererHW.h"
+#include "GS/Renderers/Vulkan/GSDeviceVK.h"
 #include "GameList.h"
 #include "Host.h"
 #include "Host/AudioStream.h"
@@ -70,6 +71,7 @@
 #include "common/FileSystem.h"
 #include "common/HostSys.h"
 #include "common/PS5Counters.h"
+#include <ps5platform/heap.h>
 #include <ps5platform/kernel.h>
 #include "common/Path.h"
 #include "common/ProgressCallback.h"
@@ -1446,12 +1448,22 @@ namespace
 	/// after another should find the same each time (a game that keeps something takes it from the next).
 	void LogMemory(const char* when)
 	{
+		// What the title heap let go goes back to the pool first (ps5platform/heap.h: a free gives back only
+		// past 32 MiB at an arena's top): a game's decoded texture replacements, its caches.
+		ps5_heap_trim();
 		size_t flexible = 0;
 		sceKernelAvailableFlexibleMemorySize(&flexible);
+		struct ps5_heap_stats heap = {};
+		ps5_heap_stats(&heap);
 		ps5px_log("memory %s: %llu MiB of direct memory in its largest free run, %zu MiB of flexible memory free; the graphics "
-				  "device's texture pool %llu MiB",
+				  "device's texture pool %llu MiB; the title heap %llu MiB mapped (%llu MiB in use, %llu MiB at most)",
 			when, static_cast<unsigned long long>(GetAvailablePhysicalMemory() >> 20), flexible >> 20,
-			static_cast<unsigned long long>(g_gs_device ? (g_gs_device->GetPoolMemoryUsage() >> 20) : 0));
+			static_cast<unsigned long long>(g_gs_device ? (g_gs_device->GetPoolMemoryUsage() >> 20) : 0),
+			static_cast<unsigned long long>(heap.mapped_bytes >> 20), static_cast<unsigned long long>(heap.in_use_bytes >> 20),
+			static_cast<unsigned long long>(heap.peak_bytes >> 20));
+		// And the graphics side's share (GSDeviceVK::PS5LogMemory; on the GS thread, as this is called).
+		if (g_gs_device && g_gs_device->GetRenderAPI() == RenderAPI::Vulkan)
+			static_cast<GSDeviceVK*>(g_gs_device.get())->PS5LogMemory(when);
 	}
 } // namespace
 
@@ -2412,6 +2424,16 @@ int main(int argc, char* argv[])
 			ps5px_log("graphics driver: new graphics memory is cleared with streaming writes (StreamZero)");
 		else
 			ps5px_log("RADV_PS5_STREAM_ZERO could not be set: the driver clears memory as usual");
+	}
+
+	// Where the driver takes its direct memory (Settings > PlayStation 5 > Graphics Memory From the Top; ps5/patches/
+	// mesa-27 0023): read once by the driver, so a change waits for the next start.
+	if (Host::GetBaseBoolSettingValue("PS5", "GraphicsMemoryFromTop", true))
+	{
+		if (setenv("RADV_PS5_TOP_DOWN", "1", 1) == 0)
+			ps5px_log("graphics driver: graphics memory taken from the top of the direct pool (GraphicsMemoryFromTop)");
+		else
+			ps5px_log("RADV_PS5_TOP_DOWN could not be set: the driver places memory as usual");
 	}
 
 	// How the driver waits for the GPU (PS5 Mesa with PS5CEMU-HAR's patch 0009: Settings > Interface >

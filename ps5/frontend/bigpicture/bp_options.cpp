@@ -793,6 +793,10 @@ Page graphicsPage(int layer, bool forGame)
 		"Lowers the internal resolution when the game can't hold full speed, and raises it again when there's room. "
 			"Doesn't help when the CPU is the bottleneck.",
 		GS, "PS5AutoQuality", true)));
+	// Crux2: GSTextureCache::PS5FreeStaleTargets.
+	rows.push_back(hwAny(toggle("Free Unused Targets When Memory Is Short",
+		"At very high resolutions, or with a texture pack, a heavy game can fill the console's graphics memory, and draws then go without their textures. Frees render targets that haven't been drawn to for two frames and whose picture is kept elsewhere, as is done after 60 frames anyway, when that happens or when targets hold more than 6 GB; when it happens, also the cached textures no draw uses (replacements are loaded again when needed). The resolution stays as you chose.",
+		GS, "PS5FreeStaleTargets", true, ADV)));
 
 	// ---- Display
 	rows.push_back(heading("DISPLAY"));
@@ -1061,7 +1065,7 @@ Page graphicsPage(int layer, bool forGame)
 	rows.push_back(adv(hw(toggle("Render targets without compression (experimental)",
 		"Creates render targets without colour compression. Can be faster or slower depending on the game. "
 			"Experimental; takes effect the next time a game starts.",
-		GS, "PS5RTNoCompression", false, Option::NextStart))));
+		GS, "PS5RTNoCompression", true, Option::NextStart))));
 	rows.push_back(adv(hw(toggle("Leave out barriers with nothing to wait for",
 		"Skips GPU waits when nothing has been drawn since the last one. Turn off if effects look wrong. Takes effect "
 			"the next time a game starts.",
@@ -1269,6 +1273,10 @@ Page advancedPage(int layer)
 	rows.push_back(toggle("Enable cache (slow)", "Enables emulation of the EE's hardware cache. Interpreter only, provided for diagnostics.", REC, "EnableEECache", false, f));
 	rows.push_back(toggle("INTC spin detection", "Huge speedup for some games, with almost no compatibility side effects.", SPEED, "IntcStat", true, f));
 	rows.push_back(toggle("Wait loop detection", "Moderate speedup for some games, with no known side effects.", SPEED, "WaitLoop", true, f));
+	// Crux2: iR5900.cpp PS5IsSpinExit (with WaitLoop).
+	rows.push_back(when(toggle("Wait Loop Detection Across Two Blocks",
+		"Also skips wait loops the game splits in two: a test of a value in memory, then a read of it that jumps back to the test. Time spent spinning goes to the next event at once, as wait loop detection does for the one-block kind. Not yet tested on a console: a game that hangs or misbehaves with it on needs it off.",
+		SPEED, "PS5WaitLoopSpan", true, f | Option::NextStart), SPEED, "WaitLoop", true));
 	rows.push_back(toggle("Enable fast memory access", "Uses backpatching to avoid register flushing on every memory access.", REC, "EnableFastmem", true, f));
 	rows.push_back(toggle("Pause on TLB miss", "Pauses the virtual machine when a TLB miss occurs, instead of ignoring it and continuing.", REC, "PauseOnTLBMiss", false, f));
 	rows.push_back(toggle("IOP Stores Inline", "The IOP recompiler writes stores to IOP memory itself instead of calling the memory handlers. "
@@ -1400,6 +1408,10 @@ Page ps5Page(int layer)
 		"Draws new effects with a quickly built shader first, then switches to the optimised one. Reduces stutter the "
 			"first time an effect appears.",
 		"PS5", "FastPipelines", true, A | Option::Restart));
+	// Crux2: the write broker (ps5/broker, frontend/ps5_broker.h), read when a copy, a download or a disc image starts.
+	rows.push_back(toggle("Fast Writes to Console Storage",
+		"Large files written to the console's storage (texture packs moved or downloaded there, disc images) are written by a helper program the title starts, which the console does not slow down after the first 1.3 GB as it slows the title. If the helper fails, the title writes the rest itself, at its own speed.",
+		"PS5", "WriteBroker", true, A));
 
 	rows.push_back(heading("NATIVE CODE MODULES (EXPERIMENTAL)", A));
 	rows.push_back(toggle("Use native code modules",

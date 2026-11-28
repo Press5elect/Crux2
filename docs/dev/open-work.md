@@ -279,6 +279,115 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
   in the same build; retrain once the split is kept.
 - The DRAW thread's time is not in the overlay's or the test window's GS figure (only the MTGS thread's).
 
+## Render targets without compression by default (2026-11-26): built, to check on a console
+
+- `[EmuCore/GS] PS5RTNoCompression` defaults to on (the owner's decision: the games played ran better with
+  it on). Colour render targets get no DCC, so the whole-image decompress on entering the feedback-loop
+  layout never runs; the cost is no fast clears and no DCC bandwidth saving. To check: the same games
+  with it off and on at 6x and 8x (GPU time, `FD` in the test windows), and a picture without faults.
+
+## The write broker (2026-11-26): built, untested on a console in Crux2
+
+- `ps5/broker` (the payload, `write-broker.elf`) and the Client are taken from OGBox (db63d46), where
+  the owner's write test measured it at about 200 MiB/s past 2 GiB on /data while the title's own
+  writes fell to a few MiB/s. Crux2's Session and File (`ps5/frontend/ps5_broker.cpp`) send through it,
+  with `[PS5] WriteBroker` on (off by default, rule 7): a texture pack moved onto /data (COPY, the
+  broker reads and writes the file itself), a pack unpacked onto /data as it downloads, and a disc
+  image made on /data (WRITE, 8 MiB pieces, 4 ahead; the FTP offload is not used then). A failure lets
+  the broker end, then the title writes what it didn't confirm and the rest (the PC test kills it
+  after 1 to 40 requests: the file is whole).
+- To check on a console: a pack of several GB moved from a USB drive to the console, downloaded to
+  the console, and a disc image of a DVD, with the setting off and on; the `broker:` lines (writing
+  through the broker, the files, MiB and MiB/s at the end, or why not). Whether a file the payload
+  creates can be renamed and deleted by the title (OGBox's move needed the same) and whether two
+  brokers at once (a download and a move) both start.
+- A move whose copy the broker failed part-way counts that file's copied bytes twice in the progress
+  bar (the title copies it again from its start): cosmetic.
+
+## The profiler and the GS split (2026-11-28): fixed
+
+- `profile` runs sample the split's DRAW thread ("GS draw") as `drawing`; before, only the thread that
+  reads the packets was sampled with the split on.
+
+## Out of graphics memory at 8x (2026-11-28): under investigation
+
+- The owner's log of SLUS-21613 at 8x (B5.6): at scene changes the texture cache made 67-138 full-size
+  5120x3584 targets in 10 s (5-10 GB; the allocations are an inlined `Target::ResizeTexture` in
+  `GSRendererHW::Draw`), and twice (191 s, 460 s) `sceKernelAllocateDirectMemory` failed even after
+  the pool was emptied and the GPU waited for: those draws went without their target. After the game the
+  largest free run of direct memory was 2.5 GB (3.9 GB in an earlier session), against about 9.3 GB at
+  its start; after other games it comes back. Not known: used or fragmented (the driver's breadcrumb
+  doesn't give the size asked for, and the boot log gives only the largest free run).
+- `[EmuCore/GS] PS5FreeStaleTargets` (off by default; the resolution is not touched): after
+  `IncAge`, targets with age 2 or more that the 60-frame rule would free without loss (another target
+  overlaps them, or their whole valid area is dirty) are freed, oldest first, their sources first, and the
+  pool emptied: all of them after a failed allocation (`PS5NoteTextureMemoryShort`, from
+  `GSDevice::FetchSurface`), or until the targets are under 6 GiB. The renderer's last channel-shuffle
+  target is kept. Boot log: `texture cache: N targets ... freed`. To check on the console: the same game at
+  8x with it on: no `Memory allocation failure` lines, and the picture of scene changes unchanged.
+- B5.8's log (the same game at 8x with a texture pack, the setting on): no target was freed: the bursts are
+  64-138 young targets (`ResizeTexture` growing them to 5120x3584), under the 6 GiB budget. What filled
+  memory beside them: the texture pack's replacements (decoded copies in the title heap, up to 2 GiB, and
+  their GPU textures in the hash cache, which has no memory limit), and the title heap never giving back
+  what it freed: Crux2 did not call `ps5_heap_trim()` (ps5platform/heap.h asks a title to, every ~10 s).
+  Now: every 10 s (bp_pcsx2.cpp), before the `memory after the game` line (which now gives the heap's
+  mapped / in use / peak MiB), and in `GSDeviceVK::CreateSurface` before its retry. With the setting on, a
+  failed allocation also frees the hash cache's unreferenced entries (replacements among them).
+- B5.9's log (same game, same settings): the hash cache held 7 MB (replacements 0 MB) when memory ran out,
+  the heap 524 MiB after the game, yet the largest free run after it was 4288 MiB (10315 at its start).
+  So neither the pack's GPU textures nor the heap: the allocator keeping blocks, or direct memory broken
+  into runs. Now logged (`graphics memory ...`: texture cache targets/sources/cached, pool, VMA blocks and
+  allocations, direct memory free in all / runs / largest) at a game's start and end and, at most once a
+  second, when a texture can't be made (GSDeviceVK::PS5LogMemory, ps5px_direct_memory_free in PS5Misc.cpp).
+- The fix taken (2026-11-28, the owner: no more measuring): `[PS5] GraphicsMemoryFromTop` (off by default)
+  sets `RADV_PS5_TOP_DOWN=1` for Mesa patch 0023: the driver's direct memory comes from the top of the pool
+  (pieces under 16 MiB from the top 1 GiB, larger ones from the 1 GiB bands below), apart from guest memory,
+  code and the title heap at the bottom, which with a texture pack churns all through a game. To check on the
+  console: the same game at 8x with the pack and it on: no `Memory allocation failure`, and the `memory after
+  the game` line near the start's figure.
+- B5.11's log settled it: at the failure 460 MB of the pool was free, VMA held 5.1 GB (targets 3.3 GB),
+  the heap under 1 GB: ~5 GB were held by none of them. The driver's PS5 winsys keeps a destroyed buffer's
+  memory (a zombie) until the GPU has run what was submitted before it, and reaped zombies only when a later
+  buffer was destroyed: never on allocation or its failure. Mesa patch 0024 reaps before every allocation
+  and, on a failure with zombies left, waits for the GPU (up to 2 s), frees them and retries. Always on.
+- Suspected, not proven: small render targets grown to the depth buffer's size ("RT and DS sizes need to
+  match", GSRendererHW.cpp ~5195) make the 64-138 full-size targets.
+- Was open: why the memory is not given back after the game (a leak, or the shared 512 MiB target
+  blocks fragmenting direct memory).
+
+## VU objects on cache lines of their own (2026-11-28): built, to measure on a console
+
+- `perf` on a PC build at the pin (the Quake II homebrew's save state, MTVU on): 3-9% of the EE thread's
+  work in `BaseVUmicroCPU::ExecuteBlock`, all on the load of `CpuMicroVU1->m_Idx`. `CpuMicroVU0/1` sat on
+  the same 64-byte line as the end of `microVU1` (`cycles`, `totalCycles`, `p`, `q`), which the VU1 code
+  on the MTVU thread updates in every block; the PS5 build had the same layout (`0x823b620`/`630`, line
+  `0x823b600`). Now `alignas(__cachelinesize)` (microVU.h, microVU.cpp): the line is no longer shared.
+  To measure on the console: an EE-heavy game with MTVU on, `profile all`, the emulation thread's share
+  of `BaseVUmicroCPU::ExecuteBlock` and its speed, against B5.7.
+
+## Wait loops across two blocks (2026-11-28): built, untested on a console
+
+- The owner's `profile all` run of SLUS-21613 (B5.8): in the busy windows, 6.7% of the emulation thread's
+  samples were two guest blocks, 003710F4 (`beql v0,v1,out` / `lw v0,0x24(s0)`) and 003710FC (`lw
+  v0,0x2c(s0)`, `b 003710F4`): a spin on a word in memory. WaitLoop only fast-forwards a block that
+  branches to its own start (`s_branchTo == startpc`); this loop is two blocks.
+- `[EmuCore/Speedhacks] PS5WaitLoopSpan` (off by default, needs WaitLoop): `PS5IsSpinExit` (iR5900.cpp)
+  recognises a block that is only a BEQ/BNE/BEQL/BNEL out of the loop, followed by at most 8 loads/nops
+  and a B/J back to it (BEQ/BNE: its delay slot a load or a nop too); that block's not-taken side then
+  takes iBranchTest's wait-loop path (cycles to the next event). The first 8 found are logged to emulog
+  (`EE: a wait loop across two blocks at ...`). To check on the console: the same game with it on, the
+  emulation thread's share of those blocks and its EE %, and that it plays the same.
+
+## Audio output on its own thread (2026-11-28): built, untested on a console
+
+- `[PS5] AudioOwnThread` (off by default): `AudioStream::EndWrite` copies each 64-frame chunk into a
+  64-chunk queue and a worker ("SPU2 output", pinned to 10-12 under the thread layout) runs `WriteChunk`
+  (expansion, SoundTouch, the output ring); SoundTouch writes into `m_ps5_stretch_out`, not the mixer's
+  staging buffer. `EmptyBuffer`, `SetNominalRate`, `UpdateTargetTempo` and `SetStretchEnabled` wait for
+  the queue to empty and hold the worker idle (`PS5Quiesce`). The mix (`spu2Mix`, voices, reverb, IRQs)
+  stays on the EE thread: the next step is splitting what no game reads (the final mix) from it.
+  To check: a `profile all` run with it on: SoundTouch and the output copy gone from the emulation thread.
+
 ## Known problems
 
 - PCSX2 `f17c4c8` shows **Depth Feedback Mode** (`EmuCore/GS` `DepthFeedbackMode`: None, Auto, Depth,

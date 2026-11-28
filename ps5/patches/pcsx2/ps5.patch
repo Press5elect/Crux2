@@ -6748,7 +6748,7 @@ index 70f171d..85b0312 100644
  #endif
  };
 diff --git a/pcsx2/GS/Renderers/Common/GSDevice.cpp b/pcsx2/GS/Renderers/Common/GSDevice.cpp
-index b3c8d65..4d6585f 100644
+index b3c8d65..e9a20e9 100644
 --- a/pcsx2/GS/Renderers/Common/GSDevice.cpp
 +++ b/pcsx2/GS/Renderers/Common/GSDevice.cpp
 @@ -22,6 +22,18 @@
@@ -6791,7 +6791,18 @@ index b3c8d65..4d6585f 100644
  	const GSVector2i size(std::clamp(width, 1, static_cast<int>(g_gs_device->GetMaxTextureSize())),
  		std::clamp(height, 1, static_cast<int>(g_gs_device->GetMaxTextureSize())));
  	FastList<GSTexture*>& pool = m_pool[!GSTexture::IsTexture(usage)];
-@@ -842,33 +859,39 @@ void GSDevice::PurgePool()
+@@ -734,6 +751,10 @@ GSTexture* GSDevice::FetchSurface(GSTexture::Usage usage, int width, int height,
+ 				if (!t)
+ 				{
+ 					ERROR_LOG("GS: Memory allocation failure for {}x{} texture after purging pool.", size.x, size.y);
++#ifdef __PROSPERO__
++					// Crux2 ([EmuCore/GS] PS5FreeStaleTargets): the texture cache frees what it can at the next frame.
++					PS5NoteTextureMemoryShort();
++#endif
+ 					return nullptr;
+ 				}
+ 			}
+@@ -842,33 +863,39 @@ void GSDevice::PurgePool()
  	m_pool_memory_usage = 0;
  }
  
@@ -6837,7 +6848,7 @@ index b3c8d65..4d6585f 100644
  	return FetchSurface(GSTexture::ShaderWriteTarget, size.x, size.y, 1, format, clear, prefer_reuse);
  }
  
-@@ -877,40 +900,47 @@ GSTexture::Usage GSDevice::GetDepthStencilUsage() const
+@@ -877,40 +904,47 @@ GSTexture::Usage GSDevice::GetDepthStencilUsage() const
  	return m_features.depth_feedback ? GSTexture::FeedbackDepth : GSTexture::DepthStencil;
  }
  
@@ -6892,7 +6903,7 @@ index b3c8d65..4d6585f 100644
  	return FetchSurface(tex->GetUsage(), w, h, 1, tex->GetFormat(), clear, prefer_reuse);
  }
  
-@@ -1012,6 +1042,11 @@ void GSDevice::ClearCurrent()
+@@ -1012,6 +1046,11 @@ void GSDevice::ClearCurrent()
  	delete m_target_tmp;
  	delete m_cas;
  	delete m_blur;
@@ -6904,7 +6915,7 @@ index b3c8d65..4d6585f 100644
  
  	m_merge = nullptr;
  	m_weavebob = nullptr;
-@@ -1022,6 +1057,15 @@ void GSDevice::ClearCurrent()
+@@ -1022,6 +1061,15 @@ void GSDevice::ClearCurrent()
  	m_blur = nullptr;
  }
  
@@ -6920,7 +6931,7 @@ index b3c8d65..4d6585f 100644
  void GSDevice::Merge(GSTexture* sTex[3], GSVector4* sRect, GSVector4* dRect, const GSVector2i& fs, const GSRegPMODE& PMODE, const GSRegEXTBUF& EXTBUF, u32 c)
  {
  	if (ResizeRenderTarget(&m_merge, fs.x, fs.y, false, false))
-@@ -1431,6 +1475,540 @@ bool GSDevice::GaussianBlur(GSTexture*& tex, GSVector4& src_uv, const GSVector4&
+@@ -1431,6 +1479,540 @@ bool GSDevice::GaussianBlur(GSTexture*& tex, GSVector4& src_uv, const GSVector4&
  	return true;
  }
  
@@ -7462,7 +7473,7 @@ index b3c8d65..4d6585f 100644
  {
  	return enable && (((colormask.key & 7u) && (src_factor != GSDevice::CONST_ONE || dst_factor != GSDevice::CONST_ZERO)) ||
 diff --git a/pcsx2/GS/Renderers/Common/GSDevice.h b/pcsx2/GS/Renderers/Common/GSDevice.h
-index 6f9c805..aa0b906 100644
+index 6f9c805..616ddab 100644
 --- a/pcsx2/GS/Renderers/Common/GSDevice.h
 +++ b/pcsx2/GS/Renderers/Common/GSDevice.h
 @@ -1477,6 +1477,14 @@ protected:
@@ -7661,6 +7672,15 @@ index 6f9c805..aa0b906 100644
  	bool ResizeRenderTarget(GSTexture** t, int w, int h, bool preserve_contents, bool recycle);
  
  	void AgePool();
+@@ -1764,3 +1925,8 @@ template <>
+ struct std::hash<GSHWDrawConfig::PSSelector> : public GSHWDrawConfig::PSSelectorHash {};
+ 
+ extern std::unique_ptr<GSDevice> g_gs_device;
++
++#ifdef __PROSPERO__
++/// Crux2: a texture could not be made even after the pool was emptied (GSTextureCache::PS5NoteOutOfMemory).
++void PS5NoteTextureMemoryShort();
++#endif
 diff --git a/pcsx2/GS/Renderers/Common/GSRenderer.cpp b/pcsx2/GS/Renderers/Common/GSRenderer.cpp
 index 35ab6fc..e1f63f9 100644
 --- a/pcsx2/GS/Renderers/Common/GSRenderer.cpp
@@ -8362,7 +8382,7 @@ index 1351587..e28aa80 100644
  {
  	GSRenderer::UpdateRenderFixes();
 diff --git a/pcsx2/GS/Renderers/HW/GSRendererHW.cpp b/pcsx2/GS/Renderers/HW/GSRendererHW.cpp
-index 6161dc8..05eacaf 100644
+index 6161dc8..e87a505 100644
 --- a/pcsx2/GS/Renderers/HW/GSRendererHW.cpp
 +++ b/pcsx2/GS/Renderers/HW/GSRendererHW.cpp
 @@ -11,6 +11,9 @@
@@ -8385,7 +8405,7 @@ index 6161dc8..05eacaf 100644
  
  	pxAssert(!g_texture_cache);
  	g_texture_cache = std::make_unique<GSTextureCache>();
-@@ -43,17 +49,50 @@ void GSRendererHW::SetTCOffset()
+@@ -43,17 +49,54 @@ void GSRendererHW::SetTCOffset()
  
  GSRendererHW::~GSRendererHW()
  {
@@ -8425,6 +8445,10 @@ index 6161dc8..05eacaf 100644
 +	m_ps5_reuse_copies = reuse;
 +	ps5px_log("graphics (this game): copies of a target a draw reads %s",
 +		m_ps5_reuse_copies ? "reused while neither it nor its source is written" : "made for every draw (PS5ReuseRTCopies off)");
++	g_texture_cache->m_ps5_free_stale = Host::GetBoolSettingValue("EmuCore/GS", "PS5FreeStaleTargets", true);
++	if (g_texture_cache->m_ps5_free_stale)
++		ps5px_log("graphics (this game): targets not drawn to for two frames freed while graphics memory is short (over %llu MB, or a "
++			"texture could not be made)", static_cast<unsigned long long>(GSTextureCache::PS5_TARGET_BUDGET >> 20));
 +}
 +#endif
 +
@@ -8436,7 +8460,7 @@ index 6161dc8..05eacaf 100644
  	g_texture_cache->RemoveAll(sources, targets, hash_cache);
  }
  
-@@ -84,6 +123,9 @@ void GSRendererHW::Reset(bool hardware_reset)
+@@ -84,6 +127,9 @@ void GSRendererHW::Reset(bool hardware_reset)
  		g_texture_cache->ReadbackAll();
  
  	g_texture_cache->RemoveAll(true, true, true);
@@ -8446,7 +8470,7 @@ index 6161dc8..05eacaf 100644
  
  	GSRenderer::Reset(hardware_reset);
  }
-@@ -97,6 +139,11 @@ void GSRendererHW::UpdateSettings(const Pcsx2Config::GSOptions& old_config)
+@@ -97,6 +143,11 @@ void GSRendererHW::UpdateSettings(const Pcsx2Config::GSOptions& old_config)
  
  void GSRendererHW::VSync(u32 field, bool registers_written, bool idle_frame)
  {
@@ -8458,7 +8482,17 @@ index 6161dc8..05eacaf 100644
  	if (GSConfig.LoadTextureReplacements)
  		GSTextureReplacements::ProcessAsyncLoadedTextures();
  
-@@ -7750,6 +7797,24 @@ __fi void GSRendererHW::GetForcedROVUsage(bool& rov_color, bool& rov_depth)
+@@ -121,6 +172,9 @@ void GSRendererHW::VSync(u32 field, bool registers_written, bool idle_frame)
+ 		}
+ 
+ 		g_texture_cache->IncAge();
++#ifdef __PROSPERO__
++		g_texture_cache->PS5FreeStaleTargets(m_last_rt);
++#endif
+ 	}
+ 	else
+ 	{
+@@ -7750,6 +7804,24 @@ __fi void GSRendererHW::GetForcedROVUsage(bool& rov_color, bool& rov_depth)
  	}
  }
  
@@ -8483,7 +8517,7 @@ index 6161dc8..05eacaf 100644
  void GSRendererHW::DetermineROVUsage(GSTextureCache::Target* rt, GSTextureCache::Target* ds)
  {
  	const GSDevice::FeatureSupport& features = g_gs_device->Features();
-@@ -7806,7 +7871,16 @@ void GSRendererHW::DetermineROVUsage(GSTextureCache::Target* rt, GSTextureCache:
+@@ -7806,7 +7878,16 @@ void GSRendererHW::DetermineROVUsage(GSTextureCache::Target* rt, GSTextureCache:
  
  	// Get the number of barriers that would be used with the current config.
  	u32 barriers = 1; 
@@ -8500,7 +8534,7 @@ index 6161dc8..05eacaf 100644
  	{
  		if (m_drawlist.size() > 0)
  		{
-@@ -7826,6 +7900,22 @@ void GSRendererHW::DetermineROVUsage(GSTextureCache::Target* rt, GSTextureCache:
+@@ -7826,6 +7907,22 @@ void GSRendererHW::DetermineROVUsage(GSTextureCache::Target* rt, GSTextureCache:
  	// Heuristic: only activate ROV if we save at least one draw call by doing so.
  	const bool activate = (use_rov_color != color_is_rov || use_rov_depth != depth_is_rov) && barriers >= 2;
  
@@ -8523,7 +8557,7 @@ index 6161dc8..05eacaf 100644
  	if (!color_is_rov && !depth_is_rov && !activate)
  	{
  		// Not enough barriers or no feedback to activate, and ROV is not already active.
-@@ -8804,6 +8894,38 @@ __ri void GSRendererHW::HandleTextureHazards(const GSTextureCache::Target* rt, c
+@@ -8804,6 +8901,38 @@ __ri void GSRendererHW::HandleTextureHazards(const GSTextureCache::Target* rt, c
  
  	const GSVector2i scaled_copy_size = GSVector2i(static_cast<int>(std::ceil(static_cast<float>(copy_size.x) * scale)),
  		static_cast<int>(std::ceil(static_cast<float>(copy_size.y) * scale)));
@@ -8562,7 +8596,7 @@ index 6161dc8..05eacaf 100644
  	const bool clear = src_target->m_texture->IsRenderTarget();
  	src_copy.reset(g_gs_device->CreateCompatible(src_target->m_texture, scaled_copy_size, clear));
  	if (!src_copy) [[unlikely]]
-@@ -8814,6 +8936,8 @@ __ri void GSRendererHW::HandleTextureHazards(const GSTextureCache::Target* rt, c
+@@ -8814,6 +8943,8 @@ __ri void GSRendererHW::HandleTextureHazards(const GSTextureCache::Target* rt, c
  		return;
  	}
  
@@ -8571,7 +8605,7 @@ index 6161dc8..05eacaf 100644
  	if (m_downscale_source)
  	{
  		// Can't use box filtering on depth (yet), or fractional scales.
-@@ -8855,6 +8979,19 @@ __ri void GSRendererHW::HandleTextureHazards(const GSTextureCache::Target* rt, c
+@@ -8855,6 +8986,19 @@ __ri void GSRendererHW::HandleTextureHazards(const GSTextureCache::Target* rt, c
  
  		g_gs_device->StretchRectAuto(src_target->m_texture, src_rect, src_copy.get(), dst_rect, Nearest);
  	}
@@ -8591,7 +8625,7 @@ index 6161dc8..05eacaf 100644
  	m_conf.tex = src_copy.get();
  }
  
-@@ -11273,6 +11410,7 @@ void GSRendererHW::EndHLEHardwareDraw(bool force_copy_on_hazard /* = false */)
+@@ -11273,6 +11417,7 @@ void GSRendererHW::EndHLEHardwareDraw(bool force_copy_on_hazard /* = false */)
  			const GSVector4i copy_rect = config.drawarea.rintersect(src->GetRect());
  			g_gs_device->CopyRect(src, copy, copy_rect - copy_rect.xyxy(), copy_rect.x, copy_rect.y);
  			config.tex = copy;
@@ -8671,18 +8705,19 @@ index 6adcc67..979f3e6 100644
  	std::vector<GSVertexSW> m_sw_vertex_buffer;
  	std::unique_ptr<GSTextureCacheSW::Texture> m_sw_texture[7 + 1];
 diff --git a/pcsx2/GS/Renderers/HW/GSTextureCache.cpp b/pcsx2/GS/Renderers/HW/GSTextureCache.cpp
-index b9b6870..d362baa 100644
+index b9b6870..9f99547 100644
 --- a/pcsx2/GS/Renderers/HW/GSTextureCache.cpp
 +++ b/pcsx2/GS/Renderers/HW/GSTextureCache.cpp
-@@ -17,6 +17,7 @@
+@@ -17,6 +17,8 @@
  
  #include "fmt/format.h"
  
++#include <atomic>
 +#include <bitset>
  #include <cinttypes>
  #include <math.h>
  
-@@ -4828,6 +4829,55 @@ void GSTextureCache::InvalidateVideoMemType(int type, u32 bp, u32 write_psm, u32
+@@ -4828,6 +4830,55 @@ void GSTextureCache::InvalidateVideoMemType(int type, u32 bp, u32 write_psm, u32
  
  // Goal: invalidate data sent to the GPU when the source (GS memory) is modified
  // Called each time you want to write to the GS memory
@@ -8738,7 +8773,7 @@ index b9b6870..d362baa 100644
  void GSTextureCache::InvalidateVideoMem(const GSOffset& off, const GSVector4i& rect, bool target)
  {
  	const u32 bp = off.bp();
-@@ -4848,6 +4898,11 @@ void GSTextureCache::InvalidateVideoMem(const GSOffset& off, const GSVector4i& r
+@@ -4848,6 +4899,11 @@ void GSTextureCache::InvalidateVideoMem(const GSOffset& off, const GSVector4i& r
  		for (int pgs = 0; pgs < pages; pgs++)
  		{
  			auto& list = m_src.m_map[((bp >> 5) + pgs) & 0x1ff];
@@ -8750,7 +8785,7 @@ index b9b6870..d362baa 100644
  			for (auto i = list.begin(); i != list.end();)
  			{
  				Source* s = *i;
-@@ -4888,6 +4943,10 @@ void GSTextureCache::InvalidateVideoMem(const GSOffset& off, const GSVector4i& r
+@@ -4888,6 +4944,10 @@ void GSTextureCache::InvalidateVideoMem(const GSOffset& off, const GSVector4i& r
  
  	off.loopPages(rect, [this, &rect, bp, bw, psm, &found](u32 page) {
  		auto& list = m_src.m_map[page];
@@ -8761,7 +8796,7 @@ index b9b6870..d362baa 100644
  		for (auto i = list.begin(); i != list.end();)
  		{
  			Source* s = *i;
-@@ -4948,6 +5007,11 @@ void GSTextureCache::InvalidateVideoMem(const GSOffset& off, const GSVector4i& r
+@@ -4948,6 +5008,11 @@ void GSTextureCache::InvalidateVideoMem(const GSOffset& off, const GSVector4i& r
  		}
  	});
  
@@ -8773,7 +8808,123 @@ index b9b6870..d362baa 100644
  	if (!target)
  		return;
  
-@@ -6223,6 +6287,7 @@ void GSTextureCache::IncAge()
+@@ -6220,9 +6285,123 @@ void GSTextureCache::IncAge()
+ 	}
+ }
+ 
++#ifdef __PROSPERO__
++extern "C" void ps5px_log(const char* format, ...);
++
++static std::atomic<bool> s_ps5_out_of_memory{false};
++
++void GSTextureCache::PS5NoteOutOfMemory()
++{
++	s_ps5_out_of_memory.store(true, std::memory_order_release);
++}
++
++void PS5NoteTextureMemoryShort()
++{
++	GSTextureCache::PS5NoteOutOfMemory();
++}
++
++void GSTextureCache::PS5FreeStaleTargets(const Target* keep)
++{
++	const bool short_of_memory = s_ps5_out_of_memory.exchange(false, std::memory_order_acq_rel);
++	if (!m_ps5_free_stale || (!short_of_memory && m_target_memory_usage <= PS5_TARGET_BUDGET))
++		return;
++
++	// Short of memory: the hash cache's textures no source uses (texture replacements among them, which a
++	// pack makes large) go too, as AgeHashCache lets them go after 30 frames; one asked for again is made again.
++	bool purge = false;
++	if (short_of_memory)
++	{
++		const u64 hash_before = GetTotalHashCacheMemoryUsage();
++		u32 hash_freed = 0;
++		for (auto it = m_hash_cache.begin(); it != m_hash_cache.end();)
++		{
++			if (it->second.refcount == 0)
++			{
++				it = RemoveFromHashCache(it);
++				hash_freed++;
++			}
++			else
++			{
++				++it;
++			}
++		}
++		if (hash_freed != 0)
++		{
++			purge = true;
++			ps5px_log("texture cache: %u cached textures no draw uses freed (%llu of %llu MB, replacements %llu MB left): a texture "
++					  "could not be made", hash_freed, static_cast<unsigned long long>((hash_before - GetTotalHashCacheMemoryUsage()) >> 20),
++				static_cast<unsigned long long>(hash_before >> 20), static_cast<unsigned long long>(m_hash_cache_replacement_memory_usage >> 20));
++		}
++	}
++
++	// The targets IncAge would free at 60 frames, by the same rule (nothing is lost: another target overlaps
++	// them, or what they hold is all to be reloaded from GS memory), once two frames have passed without a draw
++	// to them; the oldest first. Over the budget, until it is met; short of memory, all of them. The sources
++	// made from them go first (a target is never freed under a source). Needs proper testing on the console.
++	static constexpr int min_age = 2;
++	std::vector<std::pair<int, Target*>> stale;
++	for (int type = 0; type < 2; type++)
++	{
++		for (Target* t : m_dst[type])
++		{
++			if (t->m_age < min_age || t == keep)
++				continue;
++			if (FindOverlappingTarget(t) != nullptr ||
++				t->m_dirty.GetTotalRect(t->m_TEX0, GSVector2i(t->m_valid.width(), t->m_valid.height())).rintersect(t->m_valid).eq(t->m_valid))
++			{
++				stale.emplace_back(t->m_age, t);
++			}
++		}
++	}
++	if (stale.empty())
++	{
++		if (purge)
++			g_gs_device->PurgePool();
++		return;
++	}
++	std::stable_sort(stale.begin(), stale.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
++
++	const u64 before = m_target_memory_usage;
++	u32 freed = 0;
++	for (const auto& [age, t] : stale)
++	{
++		if (!short_of_memory && m_target_memory_usage <= PS5_TARGET_BUDGET)
++			break;
++		InvalidateSourcesFromTarget(t);
++		for (int type = 0; type < 2; type++)
++		{
++			auto& list = m_dst[type];
++			for (auto i = list.begin(); i != list.end(); ++i)
++			{
++				if (*i == t)
++				{
++					list.erase(i);
++					break;
++				}
++			}
++		}
++		delete t;
++		freed++;
++	}
++	if (freed == 0)
++	{
++		if (purge)
++			g_gs_device->PurgePool();
++		return;
++	}
++
++	// The freed targets' textures went to the device's pool: given back to the driver, not kept.
++	g_gs_device->PurgePool();
++	ps5px_log("texture cache: %u targets not drawn to for %d frames freed (%llu of %llu MB): %s", freed, min_age,
++		static_cast<unsigned long long>((before - m_target_memory_usage) >> 20), static_cast<unsigned long long>(before >> 20),
++		short_of_memory ? "a texture could not be made" : "over the targets' budget");
++}
++#endif
++
  //Fixme: Several issues in here. Not handling depth stencil, pitch conversion doesnt work.
  GSTextureCache::Source* GSTextureCache::CreateSource(const GIFRegTEX0& TEX0, const GIFRegTEXA& TEXA, const GIFRegCLAMP& CLAMP, Target* dst, int x_offset, int y_offset, const GSVector2i* lod, const GSVector4i* src_range, GSTexture* gpu_clut, SourceRegion region, bool force_temp)
  {
@@ -8781,7 +8932,7 @@ index b9b6870..d362baa 100644
  	const GSLocalMemory::psm_t& psm = GSLocalMemory::m_psm[TEX0.PSM];
  	Source* src = new Source(TEX0, TEXA);
  
-@@ -7826,14 +7891,35 @@ void GSTextureCache::Source::UpdateLayer(const GIFRegTEX0& TEX0, const GSVector4
+@@ -7826,14 +8005,35 @@ void GSTextureCache::Source::UpdateLayer(const GIFRegTEX0& TEX0, const GSVector4
  	if (m_target) // Yeah keep dreaming
  		return;
  
@@ -8817,7 +8968,7 @@ index b9b6870..d362baa 100644
  	Update(rect, layer);
  
  	m_TEX0 = old_TEX0;
-@@ -8567,6 +8653,9 @@ void GSTextureCache::SourceMap::RemoveAll()
+@@ -8567,6 +8767,9 @@ void GSTextureCache::SourceMap::RemoveAll()
  	}
  
  	m_surfaces.clear();
@@ -8827,7 +8978,7 @@ index b9b6870..d362baa 100644
  
  	for (FastList<Source*>& item : m_map)
  	{
-@@ -8577,6 +8666,9 @@ void GSTextureCache::SourceMap::RemoveAll()
+@@ -8577,6 +8780,9 @@ void GSTextureCache::SourceMap::RemoveAll()
  void GSTextureCache::SourceMap::RemoveAt(Source* s, bool delete_source)
  {
  	m_surfaces.erase(s);
@@ -8837,7 +8988,7 @@ index b9b6870..d362baa 100644
  
  	GL_CACHE("TC: Remove Src Texture: 0x%x TBW %u PSM %s",
  		s->m_TEX0.TBP0, s->m_TEX0.TBW, GSUtil::GetPSMName(s->m_TEX0.PSM));
-@@ -8941,6 +9033,7 @@ void GSTextureCache::Palette::InitializeTexture()
+@@ -8941,6 +9147,7 @@ void GSTextureCache::Palette::InitializeTexture()
  {
  	if (!m_tex_palette)
  	{
@@ -8846,7 +8997,7 @@ index b9b6870..d362baa 100644
  		// would be enough to store the CLUT data) because the coordinates that the shader uses for
  		// sampling such texture are always normalized by 255.
 diff --git a/pcsx2/GS/Renderers/HW/GSTextureCache.h b/pcsx2/GS/Renderers/HW/GSTextureCache.h
-index d28b642..45bb09d 100644
+index d28b642..53b88b8 100644
 --- a/pcsx2/GS/Renderers/HW/GSTextureCache.h
 +++ b/pcsx2/GS/Renderers/HW/GSTextureCache.h
 @@ -7,6 +7,7 @@
@@ -8893,6 +9044,25 @@ index d28b642..45bb09d 100644
  
  	struct TargetHeightElem
  	{
+@@ -594,6 +611,18 @@ public:
+ 
+ 	void IncAge();
+ 
++#ifdef __PROSPERO__
++	/// Crux2 ([EmuCore/GS] PS5FreeStaleTargets): after the next IncAge (GSRendererHW::VSync), targets not drawn to for two frames
++	/// that the 60-frame rule would free without losing anything (another target overlaps them, or all
++	/// they hold is to be reloaded from GS memory) are freed now, while memory is short: after a texture
++	/// could not be made (any thread), or while the targets hold more than PS5_TARGET_BUDGET.
++	static void PS5NoteOutOfMemory();
++	bool m_ps5_free_stale = false;
++	static constexpr u64 PS5_TARGET_BUDGET = 6ull << 30;
++	/// keep: a target the renderer still holds (its last channel shuffle target).
++	void PS5FreeStaleTargets(const Target* keep);
++#endif
++
+ 	static const char* to_string(int type)
+ 	{
+ 		return (type == DepthStencil) ? "Depth" : "Color";
 diff --git a/pcsx2/GS/Renderers/HW/GSTextureReplacements.cpp b/pcsx2/GS/Renderers/HW/GSTextureReplacements.cpp
 index 77a28df..f216cfe 100644
 --- a/pcsx2/GS/Renderers/HW/GSTextureReplacements.cpp
@@ -9215,7 +9385,7 @@ index 77a28df..f216cfe 100644
  
  void GSTextureReplacements::CancelPendingLoadsAndDumps()
 diff --git a/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp
-index f9aab2a..b174bda 100644
+index f9aab2a..74e2a25 100644
 --- a/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp
 +++ b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp
 @@ -24,10 +24,15 @@
@@ -9476,8 +9646,73 @@ index f9aab2a..b174bda 100644
  	if (vs_indexing)
  	{
  		SetVSPushConstants(m_vertex.start, m_index.start + offset);
-@@ -3066,6 +3178,13 @@ GSTexture* GSDeviceVK::CreateSurface(GSTexture::Usage usage, int width, int heig
+@@ -3055,6 +3167,46 @@ VkFormat GSDeviceVK::LookupNativeFormat(GSTexture::Format format) const
+ 		VK_FORMAT_D32_SFLOAT;
+ }
+ 
++#ifdef __PROSPERO__
++extern "C" void ps5_heap_trim(void);
++extern "C" void ps5px_direct_memory_free(u64* total, u64* largest, u32* runs);
++extern "C" void ps5px_log(const char* format, ...);
++#include "GS/Renderers/HW/GSTextureCache.h"
++#include "common/SmallString.h"
++#include "common/Timer.h"
++
++void GSDeviceVK::PS5LogMemory(const char* when)
++{
++	VmaBudget budgets[VK_MAX_MEMORY_HEAPS] = {};
++	vmaGetHeapBudgets(m_allocator, budgets);
++	u64 block_bytes = 0, allocation_bytes = 0;
++	u32 blocks = 0, allocations = 0;
++	const VkPhysicalDeviceMemoryProperties* props = nullptr;
++	vmaGetMemoryProperties(m_allocator, &props);
++	for (u32 i = 0; props && i < props->memoryHeapCount; i++)
++	{
++		block_bytes += budgets[i].statistics.blockBytes;
++		allocation_bytes += budgets[i].statistics.allocationBytes;
++		blocks += budgets[i].statistics.blockCount;
++		allocations += budgets[i].statistics.allocationCount;
++	}
++	u64 free_total = 0, free_largest = 0;
++	u32 free_runs = 0;
++	ps5px_direct_memory_free(&free_total, &free_largest, &free_runs);
++	const GSTextureCache* const tc = g_texture_cache.get();
++	ps5px_log("graphics memory %s: texture cache targets %llu MB, sources %llu MB, cached textures %llu MB (replacements %llu MB); "
++			  "pool %llu MB; the allocator %u blocks %llu MB holding %u allocations %llu MB; direct memory free %llu MB in %u runs, "
++			  "the largest %llu MB",
++		when, static_cast<unsigned long long>(tc ? tc->GetTargetMemoryUsage() >> 20 : 0),
++		static_cast<unsigned long long>(tc ? tc->GetSourceMemoryUsage() >> 20 : 0),
++		static_cast<unsigned long long>(tc ? tc->GetTotalHashCacheMemoryUsage() >> 20 : 0),
++		static_cast<unsigned long long>(tc ? tc->GetHashCacheReplacementMemoryUsage() >> 20 : 0),
++		static_cast<unsigned long long>(GetPoolMemoryUsage() >> 20), blocks, static_cast<unsigned long long>(block_bytes >> 20),
++		allocations, static_cast<unsigned long long>(allocation_bytes >> 20), static_cast<unsigned long long>(free_total >> 20),
++		free_runs, static_cast<unsigned long long>(free_largest >> 20));
++}
++#endif
++
+ GSTexture* GSDeviceVK::CreateSurface(GSTexture::Usage usage, int width, int height, int levels, GSTexture::Format format)
+ {
+ 	std::unique_ptr<GSTexture> tex = GSTextureVK::Create(usage, format, width, height, levels);
+@@ -3063,9 +3215,31 @@ GSTexture* GSDeviceVK::CreateSurface(GSTexture::Usage usage, int width, int heig
+ 		// We're probably out of vram, try flushing the command buffer to release pending textures.
+ 		PurgePool();
+ 		ExecuteCommandBufferAndRestartRenderPass(true, "Couldn't allocate texture.");
++#ifdef __PROSPERO__
++		// Crux2: and what the title heap let go (decoded texture replacements) goes back to the direct memory the
++		// driver allocates from (ps5platform/heap.h).
++		ps5_heap_trim();
++#endif
  		tex = GSTextureVK::Create(usage, format, width, height, levels);
++#ifdef __PROSPERO__
++		// Where the memory is, at most once a second (a failure comes in bursts).
++		static u64 s_ps5_logged_ms = 0;
++		const u64 now_ms = Common::Timer::ConvertValueToNanoseconds(Common::Timer::GetCurrentValue()) / 1000000;
++		if (!tex && now_ms - s_ps5_logged_ms >= 1000)
++		{
++			s_ps5_logged_ms = now_ms;
++			PS5LogMemory(TinyString::from_format("when a {}x{} texture could not be made", width, height).c_str());
++		}
++#endif
  	}
  
 +#ifdef __PROSPERO__
@@ -9490,7 +9725,7 @@ index f9aab2a..b174bda 100644
  	return tex.release();
  }
  
-@@ -3114,6 +3233,10 @@ void GSDeviceVK::CopyRect(GSTexture* sTex, GSTexture* dTex, const GSVector4i& r,
+@@ -3114,6 +3288,10 @@ void GSDeviceVK::CopyRect(GSTexture* sTex, GSTexture* dTex, const GSVector4i& r,
  			ca.colorAttachment = 0;
  
  			const VkClearRect cr = {{{0, 0}, {static_cast<u32>(r.width()), static_cast<u32>(r.height())}}, 0u, 1u};
@@ -9501,7 +9736,7 @@ index f9aab2a..b174bda 100644
  			vkCmdClearAttachments(GetCurrentCommandBuffer(), 1, &ca, 1, &cr);
  
  			return;
-@@ -3307,6 +3430,9 @@ void GSDeviceVK::DoMultiStretchRects(
+@@ -3307,6 +3485,9 @@ void GSDeviceVK::DoMultiStretchRects(
  	SetUtilityTexture(rects[0].src, rects[0].filter == Biln ? m_linear_sampler : m_point_sampler);
  
  	SetPipeline(GetConvertPipeline(shader.SetMask(rects[0].wmask.wrgba)));
@@ -9511,7 +9746,7 @@ index f9aab2a..b174bda 100644
  
  	if (ApplyUtilityState())
  		DrawIndexedPrimitive();
-@@ -3394,6 +3520,9 @@ void GSDeviceVK::DoStretchRect(GSTextureVK* sTex, const GSVector4& sRect, GSText
+@@ -3394,6 +3575,9 @@ void GSDeviceVK::DoStretchRect(GSTextureVK* sTex, const GSVector4& sRect, GSText
  void GSDeviceVK::DrawStretchRect(const GSVector4& sRect, const GSVector4& dRect, const GSVector2i& ds)
  {
  	g_perfmon.Put(GSPerfMon::TextureCopies, 1);
@@ -9521,7 +9756,7 @@ index f9aab2a..b174bda 100644
  
  	// ia
  	const float inv_x = 2.0f / ds.x;
-@@ -3448,6 +3577,9 @@ void GSDeviceVK::BlitRect(GSTexture* sTex, const GSVector4i& sRect, u32 sLevel,
+@@ -3448,6 +3632,9 @@ void GSDeviceVK::BlitRect(GSTexture* sTex, const GSVector4i& sRect, u32 sLevel,
  	vkCmdBlitImage(GetCurrentCommandBuffer(), sTexVK->GetImage(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
  		dTexVK->GetImage(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &ib,
  		filter == Biln ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
@@ -9531,7 +9766,7 @@ index f9aab2a..b174bda 100644
  }
  
  void GSDeviceVK::UpdateCLUTTexture(
-@@ -3830,6 +3962,10 @@ void GSDeviceVK::OMSetRenderTargets(FramebufferInfo fb, const GSVector4i& scisso
+@@ -3830,6 +4017,10 @@ void GSDeviceVK::OMSetRenderTargets(FramebufferInfo fb, const GSVector4i& scisso
  				cr.rect.extent.width  = size.x;
  				cr.rect.extent.height = size.y;
  				cr.layerCount = 1u;
@@ -9542,7 +9777,7 @@ index f9aab2a..b174bda 100644
  				vkCmdClearAttachments(GetCurrentCommandBuffer(), num_clear_values, clear_values.data(), 1, &cr);
  			}
  		}
-@@ -3890,6 +4026,21 @@ void GSDeviceVK::OMSetRenderTargets(FramebufferInfo fb, const GSVector4i& scisso
+@@ -3890,6 +4081,21 @@ void GSDeviceVK::OMSetRenderTargets(FramebufferInfo fb, const GSVector4i& scisso
  				}
  			}
  		}
@@ -9564,7 +9799,7 @@ index f9aab2a..b174bda 100644
  	}
  
  	// Invalidate DS as RT if we're updating DS alone.
-@@ -4111,6 +4262,9 @@ bool GSDeviceVK::CreatePipelineLayouts()
+@@ -4111,6 +4317,9 @@ bool GSDeviceVK::CreatePipelineLayouts()
  
  	dslb.SetPushFlag();
  	dslb.AddBinding(0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, NUM_UTILITY_SAMPLERS, VK_SHADER_STAGE_FRAGMENT_BIT);
@@ -9574,7 +9809,7 @@ index f9aab2a..b174bda 100644
  	if ((m_utility_ds_layout = dslb.Create(dev)) == VK_NULL_HANDLE)
  		return false;
  	Vulkan::SetObjectName(dev, m_utility_ds_layout, "Convert descriptor layout");
-@@ -4863,6 +5017,9 @@ void GSDeviceVK::RenderImGui()
+@@ -4863,6 +5072,9 @@ void GSDeviceVK::RenderImGui()
  
  			if (ApplyUtilityState())
  			{
@@ -9584,7 +9819,7 @@ index f9aab2a..b174bda 100644
  				vkCmdDrawIndexed(GetCurrentCommandBuffer(), pcmd->ElemCount, 1, m_index.start + pcmd->IdxOffset,
  					vertex_offset + pcmd->VtxOffset, 0);
  			}
-@@ -4897,6 +5054,238 @@ void GSDeviceVK::RenderBlankFrame()
+@@ -4897,6 +5109,238 @@ void GSDeviceVK::RenderBlankFrame()
  	ActivateCommandBuffer((m_current_frame + 1) % NUM_COMMAND_BUFFERS);
  }
  
@@ -9823,7 +10058,7 @@ index f9aab2a..b174bda 100644
  bool GSDeviceVK::DoCAS(
  	GSTexture* sTex, GSTexture* dTex, bool sharpen_only, const std::array<u32, NUM_CAS_CONSTANTS>& constants)
  {
-@@ -4982,6 +5371,19 @@ void GSDeviceVK::DestroyResources()
+@@ -4982,6 +5426,19 @@ void GSDeviceVK::DestroyResources()
  		if (it != VK_NULL_HANDLE)
  			vkDestroyPipeline(m_device, it, nullptr);
  	}
@@ -9843,7 +10078,7 @@ index f9aab2a..b174bda 100644
  
  	if (m_imgui_pipeline != VK_NULL_HANDLE)
  		vkDestroyPipeline(m_device, m_imgui_pipeline, nullptr);
-@@ -5041,6 +5443,9 @@ void GSDeviceVK::DestroyResources()
+@@ -5041,6 +5498,9 @@ void GSDeviceVK::DestroyResources()
  			vkDestroyCommandPool(m_device, resources.command_pool, nullptr);
  	}
  
@@ -9853,7 +10088,7 @@ index f9aab2a..b174bda 100644
  	if (m_timestamp_query_pool != VK_NULL_HANDLE)
  		vkDestroyQueryPool(m_device, m_timestamp_query_pool, nullptr);
  
-@@ -5155,6 +5560,7 @@ VkShaderModule GSDeviceVK::GetTFXFragmentShader(const GSHWDrawConfig::PSSelector
+@@ -5155,6 +5615,7 @@ VkShaderModule GSDeviceVK::GetTFXFragmentShader(const GSHWDrawConfig::PSSelector
  	AddMacro(ss, "PS_ANISOTROPIC_FILTERING", sel.sw_aniso);
  	AddMacro(ss, "PS_ROV_COLOR", sel.rov_color);
  	AddMacro(ss, "PS_ROV_DEPTH", static_cast<u32>(sel.rov_depth));
@@ -9861,7 +10096,7 @@ index f9aab2a..b174bda 100644
  	ss << m_tfx_source;
  
  	VkShaderModule mod = g_vulkan_shader_cache->GetFragmentShader(ss.str());
-@@ -5165,7 +5571,47 @@ VkShaderModule GSDeviceVK::GetTFXFragmentShader(const GSHWDrawConfig::PSSelector
+@@ -5165,7 +5626,47 @@ VkShaderModule GSDeviceVK::GetTFXFragmentShader(const GSHWDrawConfig::PSSelector
  	return mod;
  }
  
@@ -9909,7 +10144,7 @@ index f9aab2a..b174bda 100644
  {
  	static constexpr std::array<VkPrimitiveTopology, 3> topology_lookup = {{
  		VK_PRIMITIVE_TOPOLOGY_POINT_LIST, // Point
-@@ -5174,39 +5620,18 @@ VkPipeline GSDeviceVK::CreateTFXPipeline(const PipelineSelector& p)
+@@ -5174,39 +5675,18 @@ VkPipeline GSDeviceVK::CreateTFXPipeline(const PipelineSelector& p)
  	}};
  
  	GSHWDrawConfig::BlendState pbs{p.bs};
@@ -9950,7 +10185,7 @@ index f9aab2a..b174bda 100644
  	gpb.SetPrimitiveTopology(topology_lookup[p.topology]);
  	gpb.SetRasterizationState(VK_POLYGON_MODE_FILL, VK_CULL_MODE_NONE, VK_FRONT_FACE_CLOCKWISE);
  	if (m_optional_extensions.vk_ext_line_rasterization &&
-@@ -5299,6 +5724,8 @@ VkPipeline GSDeviceVK::CreateTFXPipeline(const PipelineSelector& p)
+@@ -5299,6 +5779,8 @@ VkPipeline GSDeviceVK::CreateTFXPipeline(const PipelineSelector& p)
  	if (p.ds_as_rt)
  		gpb.SetBlendAttachment(p.rt ? 1 : 0, false, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ZERO, VK_BLEND_OP_ADD,
  			VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ZERO, VK_BLEND_OP_ADD, VK_COLOR_COMPONENT_R_BIT);
@@ -9959,7 +10194,7 @@ index f9aab2a..b174bda 100644
  
  	VkPipeline pipeline = gpb.Create(m_device, g_vulkan_shader_cache->GetPipelineCache(true));
  	if (pipeline)
-@@ -5316,8 +5743,18 @@ VkPipeline GSDeviceVK::GetTFXPipeline(const PipelineSelector& p)
+@@ -5316,8 +5798,18 @@ VkPipeline GSDeviceVK::GetTFXPipeline(const PipelineSelector& p)
  	if (it != m_tfx_pipelines.end())
  		return it->second;
  
@@ -9978,7 +10213,7 @@ index f9aab2a..b174bda 100644
  	return pipeline;
  }
  
-@@ -5328,6 +5765,15 @@ bool GSDeviceVK::BindDrawPipeline(const PipelineSelector& p)
+@@ -5328,6 +5820,15 @@ bool GSDeviceVK::BindDrawPipeline(const PipelineSelector& p)
  		return false;
  
  	SetPipeline(pipeline);
@@ -9994,7 +10229,7 @@ index f9aab2a..b174bda 100644
  
  	return ApplyTFXState();
  }
-@@ -5336,6 +5782,10 @@ void GSDeviceVK::InitializeState()
+@@ -5336,6 +5837,10 @@ void GSDeviceVK::InitializeState()
  {
  	m_current_framebuffer = FramebufferInfo();
  	m_current_render_pass = VK_NULL_HANDLE;
@@ -10005,7 +10240,7 @@ index f9aab2a..b174bda 100644
  
  	for (u32 i = 0; i < NUM_TFX_TEXTURES; i++)
  		m_tfx_textures[i] = m_null_texture.get();
-@@ -5457,6 +5907,9 @@ void GSDeviceVK::ExecuteCommandBufferAndRestartPresent(bool wait_for_completion,
+@@ -5457,6 +5962,9 @@ void GSDeviceVK::ExecuteCommandBufferAndRestartPresent(bool wait_for_completion,
  	rp.framebuffer = fb;
  	rp.renderArea.extent.width  = swap_chain_texture->GetWidth();
  	rp.renderArea.extent.height = swap_chain_texture->GetHeight();
@@ -10015,7 +10250,7 @@ index f9aab2a..b174bda 100644
  	vkCmdBeginRenderPass(GetCurrentCommandBuffer(), &rp, VK_SUBPASS_CONTENTS_INLINE);
  }
  
-@@ -5631,6 +6084,16 @@ void GSDeviceVK::PSSetShaderResource(int i, GSTexture* sr, bool check_state, Res
+@@ -5631,6 +6139,16 @@ void GSDeviceVK::PSSetShaderResource(int i, GSTexture* sr, bool check_state, Res
  
  			vkTex->CommitClear();
  
@@ -10032,7 +10267,7 @@ index f9aab2a..b174bda 100644
  			if (vkTex->GetLayout() != layout)
  			{
  				update_layout = true;
-@@ -5669,9 +6132,18 @@ void GSDeviceVK::PSSetSampler(GSHWDrawConfig::SamplerSelector sel)
+@@ -5669,9 +6187,18 @@ void GSDeviceVK::PSSetSampler(GSHWDrawConfig::SamplerSelector sel)
  void GSDeviceVK::SetUtilityTexture(GSTexture* tex, VkSampler sampler)
  {
  	GSTextureVK* vkTex = static_cast<GSTextureVK*>(tex);
@@ -10051,7 +10286,7 @@ index f9aab2a..b174bda 100644
  		vkTex->TransitionToLayout(GSTextureVK::Layout::ShaderReadOnly);
  		vkTex->SetUseFenceCounter(GetCurrentFenceCounter());
  	}
-@@ -5680,7 +6152,11 @@ void GSDeviceVK::SetUtilityTexture(GSTexture* tex, VkSampler sampler)
+@@ -5680,7 +6207,11 @@ void GSDeviceVK::SetUtilityTexture(GSTexture* tex, VkSampler sampler)
  		vkTex = m_null_texture.get();
  	}
  
@@ -10064,7 +10299,7 @@ index f9aab2a..b174bda 100644
  		return;
  
  	m_utility_texture = vkTex;
-@@ -5728,6 +6204,9 @@ void GSDeviceVK::BeginRenderPass(VkRenderPass rp, const GSVector4i& rect)
+@@ -5728,6 +6259,9 @@ void GSDeviceVK::BeginRenderPass(VkRenderPass rp, const GSVector4i& rect)
  
  	m_current_render_pass = rp;
  	m_current_render_pass_area = rect;
@@ -10074,7 +10309,7 @@ index f9aab2a..b174bda 100644
  
  	VkRenderPassBeginInfo begin_info = {VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
  	begin_info.renderPass = m_current_render_pass;
-@@ -5736,6 +6215,9 @@ void GSDeviceVK::BeginRenderPass(VkRenderPass rp, const GSVector4i& rect)
+@@ -5736,6 +6270,9 @@ void GSDeviceVK::BeginRenderPass(VkRenderPass rp, const GSVector4i& rect)
  	begin_info.renderArea.offset.y = rect.y;
  	begin_info.renderArea.extent.width  = rect.width();
  	begin_info.renderArea.extent.height = rect.height();
@@ -10084,7 +10319,7 @@ index f9aab2a..b174bda 100644
  	vkCmdBeginRenderPass(GetCurrentCommandBuffer(), &begin_info, VK_SUBPASS_CONTENTS_INLINE);
  
  	m_command_buffer_render_passes++;
-@@ -5748,6 +6230,9 @@ void GSDeviceVK::BeginClearRenderPass(VkRenderPass rp, const GSVector4i& rect, c
+@@ -5748,6 +6285,9 @@ void GSDeviceVK::BeginClearRenderPass(VkRenderPass rp, const GSVector4i& rect, c
  
  	m_current_render_pass = rp;
  	m_current_render_pass_area = rect;
@@ -10094,7 +10329,7 @@ index f9aab2a..b174bda 100644
  
  	VkRenderPassBeginInfo begin_info = {VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
  	begin_info.renderPass = m_current_render_pass;
-@@ -5758,6 +6243,11 @@ void GSDeviceVK::BeginClearRenderPass(VkRenderPass rp, const GSVector4i& rect, c
+@@ -5758,6 +6298,11 @@ void GSDeviceVK::BeginClearRenderPass(VkRenderPass rp, const GSVector4i& rect, c
  	begin_info.renderArea.extent.height = rect.height();
  	begin_info.clearValueCount = cv_count;
  	begin_info.pClearValues = cv;
@@ -10106,7 +10341,7 @@ index f9aab2a..b174bda 100644
  	vkCmdBeginRenderPass(GetCurrentCommandBuffer(), &begin_info, VK_SUBPASS_CONTENTS_INLINE);
  
  	m_command_buffer_render_passes++;
-@@ -5797,6 +6287,10 @@ bool GSDeviceVK::BeginPresentRenderPass(VkRenderPass rp, const GSVector4i& rect,
+@@ -5797,6 +6342,10 @@ bool GSDeviceVK::BeginPresentRenderPass(VkRenderPass rp, const GSVector4i& rect,
  	begin_info.renderArea.extent.height = rect.height();
  	begin_info.clearValueCount = 1;
  	begin_info.pClearValues = &s_present_clear_color;
@@ -10117,7 +10352,7 @@ index f9aab2a..b174bda 100644
  	vkCmdBeginRenderPass(GetCurrentCommandBuffer(), &begin_info, VK_SUBPASS_CONTENTS_INLINE);
  
  	return true;
-@@ -5811,13 +6305,23 @@ void GSDeviceVK::EndRenderPass()
+@@ -5811,13 +6360,23 @@ void GSDeviceVK::EndRenderPass()
  	g_perfmon.Put(GSPerfMon::RenderPasses, 1);
  
  	vkCmdEndRenderPass(GetCurrentCommandBuffer());
@@ -10141,7 +10376,7 @@ index f9aab2a..b174bda 100644
  
  	m_is_presenting = false;
  }
-@@ -5842,6 +6346,10 @@ void GSDeviceVK::SetScissor(const GSVector4i& scissor)
+@@ -5842,6 +6401,10 @@ void GSDeviceVK::SetScissor(const GSVector4i& scissor)
  
  void GSDeviceVK::SetPipeline(VkPipeline pipeline)
  {
@@ -10152,7 +10387,7 @@ index f9aab2a..b174bda 100644
  	if (m_current_pipeline == pipeline)
  		return;
  
-@@ -6047,6 +6555,12 @@ bool GSDeviceVK::ApplyUtilityState(bool already_execed)
+@@ -6047,6 +6610,12 @@ bool GSDeviceVK::ApplyUtilityState(bool already_execed)
  		Vulkan::DescriptorSetUpdateBuilder dsub;
  		dsub.AddCombinedImageSamplerDescriptorWrite(
  			VK_NULL_HANDLE, 0, m_utility_texture->GetView(), m_utility_sampler, m_utility_texture->GetVkLayout());
@@ -10165,7 +10400,7 @@ index f9aab2a..b174bda 100644
  		dsub.PushUpdate(cmdbuf, VK_PIPELINE_BIND_POINT_GRAPHICS, m_utility_pipeline_layout, 0, false);
  	}
  
-@@ -6112,6 +6626,7 @@ void GSDeviceVK::SetupDATE(GSTexture* rt, GSTexture* ds, SetDATM datm, const GSV
+@@ -6112,6 +6681,7 @@ void GSDeviceVK::SetupDATE(GSTexture* rt, GSTexture* ds, SetDATM datm, const GSV
  GSTextureVK* GSDeviceVK::SetupPrimitiveTrackingDATE(GSHWDrawConfig& config)
  {
  	g_perfmon.Put(GSPerfMon::TextureCopies, 1);
@@ -10173,7 +10408,7 @@ index f9aab2a..b174bda 100644
  
  	// How this is done:
  	// - can't put a barrier for the image in the middle of the normal render pass, so that's out
-@@ -6210,6 +6725,7 @@ void GSDeviceVK::ExternalFeedbackBarrier(GSTextureVK* tex)
+@@ -6210,6 +6780,7 @@ void GSDeviceVK::ExternalFeedbackBarrier(GSTextureVK* tex)
  	}
  
  	g_perfmon.Put(GSPerfMon::Barriers, 1);
@@ -10181,7 +10416,7 @@ index f9aab2a..b174bda 100644
  
  	// If the current layout is not feedback loop, just do a transition.
  	if (tex->GetLayout() != GSTextureVK::Layout::FeedbackLoop)
-@@ -6233,7 +6749,24 @@ void GSDeviceVK::ExternalFeedbackBarrier(GSTextureVK* tex)
+@@ -6233,7 +6804,24 @@ void GSDeviceVK::ExternalFeedbackBarrier(GSTextureVK* tex)
  
  void GSDeviceVK::RenderHW(GSHWDrawConfig& config)
  {
@@ -10206,7 +10441,7 @@ index f9aab2a..b174bda 100644
  	{
  		if (config.rt == config.tex)
  		{
-@@ -6474,6 +7007,65 @@ void GSDeviceVK::RenderHW(GSHWDrawConfig& config)
+@@ -6474,6 +7062,65 @@ void GSDeviceVK::RenderHW(GSHWDrawConfig& config)
  		pipe.feedback_loop_flags = flags;
  	}
  
@@ -10272,7 +10507,7 @@ index f9aab2a..b174bda 100644
  	if (fb.rt && ((config.require_one_barrier && (config.IsFeedbackLoopRT(config.ps) || config.IsFeedbackLoopRT(config.alpha_second_pass.ps)))) && !m_features.texture_barrier)
  	{
  		// Requires a copy of the RT.
-@@ -6605,6 +7197,10 @@ void GSDeviceVK::RenderHW(GSHWDrawConfig& config)
+@@ -6605,6 +7252,10 @@ void GSDeviceVK::RenderHW(GSHWDrawConfig& config)
  		rc.rect.offset = {config.drawarea.left, config.drawarea.top};
  		rc.rect.extent = {static_cast<u32>(config.drawarea.width()), static_cast<u32>(config.drawarea.height())};
  		rc.layerCount = 1;
@@ -10283,7 +10518,7 @@ index f9aab2a..b174bda 100644
  		vkCmdClearAttachments(m_current_command_buffer, 1, &ca, 1, &rc);
  	}
  
-@@ -6627,6 +7223,13 @@ void GSDeviceVK::RenderHW(GSHWDrawConfig& config)
+@@ -6627,6 +7278,13 @@ void GSDeviceVK::RenderHW(GSHWDrawConfig& config)
  	if (!date_image || colclip_rt)
  		UploadHWDrawVerticesAndIndices(config);
  
@@ -10297,7 +10532,7 @@ index f9aab2a..b174bda 100644
  	// now we can do the actual draw
  	if (BindDrawPipeline(pipe))
  		SendHWDraw(config, pipe.IsRTFeedbackLoop() ? fb.rt : nullptr,
-@@ -6854,9 +7457,283 @@ void GSDeviceVK::FeedbackBarrier(GSTextureVK* rt, GSTextureVK* ds, bool by_regio
+@@ -6854,9 +7512,283 @@ void GSDeviceVK::FeedbackBarrier(GSTextureVK* rt, GSTextureVK* ds, bool by_regio
  	vkCmdPipelineBarrier2KHR(GetCurrentCommandBuffer(), &dependency);
  }
  
@@ -10380,7 +10615,7 @@ index f9aab2a..b174bda 100644
 +	// game's own settings layered in (GSGameChanged -> PS5ReadGameSettings).
 +	const bool hold = Host::GetBoolSettingValue("EmuCore/GS", "PS5HoldFeedbackLayout", false);
 +	const bool skip = Host::GetBoolSettingValue("EmuCore/GS", "PS5SkipRedundantBarriers", true);
-+	const bool no_compression_asked = Host::GetBoolSettingValue("EmuCore/GS", "PS5RTNoCompression", false);
++	const bool no_compression_asked = Host::GetBoolSettingValue("EmuCore/GS", "PS5RTNoCompression", true);
 +	const bool no_compression = no_compression_asked && m_ps5_compression_control;
 +	const bool rov_keep = Host::GetBoolSettingValue("EmuCore/GS", "PS5ROVKeepPass", true);
 +
@@ -10581,7 +10816,7 @@ index f9aab2a..b174bda 100644
  	if (!m_features.texture_barrier) [[unlikely]]
  	{
  		Draw(config);
-@@ -6867,7 +7744,7 @@ void GSDeviceVK::SendHWDraw(const GSHWDrawConfig& config, GSTextureVK* draw_rt,
+@@ -6867,7 +7799,7 @@ void GSDeviceVK::SendHWDraw(const GSHWDrawConfig& config, GSTextureVK* draw_rt,
  	if ((one_barrier || full_barrier) && !(config.IsFeedbackLoopRT(m_pipeline_selector.ps) || config.IsFeedbackLoopDepth(m_pipeline_selector.ps))) [[unlikely]]
  		Console.Warning("VK: Possible unnecessary barrier detected.");
  #endif
@@ -10590,7 +10825,7 @@ index f9aab2a..b174bda 100644
  
  	if (full_barrier)
  	{
-@@ -6877,11 +7754,20 @@ void GSDeviceVK::SendHWDraw(const GSHWDrawConfig& config, GSTextureVK* draw_rt,
+@@ -6877,11 +7809,20 @@ void GSDeviceVK::SendHWDraw(const GSHWDrawConfig& config, GSTextureVK* draw_rt,
  		const u32 draw_list_size = static_cast<u32>(config.drawlist->size());
  
  		GL_PUSH("Split the draw");
@@ -10611,7 +10846,7 @@ index f9aab2a..b174bda 100644
  
  			const u32 count = config.drawlist->at(n) * indices_per_prim;
  			Draw(config, p, count);
-@@ -6893,8 +7779,12 @@ void GSDeviceVK::SendHWDraw(const GSHWDrawConfig& config, GSTextureVK* draw_rt,
+@@ -6893,8 +7834,12 @@ void GSDeviceVK::SendHWDraw(const GSHWDrawConfig& config, GSTextureVK* draw_rt,
  
  	if (one_barrier)
  	{
@@ -10625,7 +10860,7 @@ index f9aab2a..b174bda 100644
  
  	Draw(config);
 diff --git a/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.h b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.h
-index f849fbf..efe4dde 100644
+index f849fbf..18dedbc 100644
 --- a/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.h
 +++ b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.h
 @@ -49,6 +49,8 @@ public:
@@ -10788,7 +11023,7 @@ index f849fbf..efe4dde 100644
  	void StartGPUTiming(u32 index);
  	void EndGPUTiming(u32 index);
  	void ReadGPUTiming(u32 index);
-@@ -651,6 +752,59 @@ public:
+@@ -651,12 +752,71 @@ public:
  	void FeedbackBarrier(GSTextureVK* rt, GSTextureVK* ds, bool by_region);
  	void SendHWDraw(const GSHWDrawConfig& config, GSTextureVK* draw_rt, GSTextureVK* draw_ds,
  		bool one_barrier, bool full_barrier);
@@ -10827,7 +11062,7 @@ index f849fbf..efe4dde 100644
 +	/// FeedbackBarrier (by region, inside the pass) on those of rt/ds written since their last barrier; counts
 +	/// the barriers made (Barriers) and left out (BarriersSkipped).
 +	void PS5FeedbackBarrierIfOwed(GSTextureVK* rt, GSTextureVK* ds);
-+	/// [EmuCore/GS] PS5RTNoCompression (off by default, read when the device is made and at each game start, needs the
++	/// [EmuCore/GS] PS5RTNoCompression (on by default since 2026-11-26, the owner's decision; read when the device is made and at each game start, needs the
 +	/// imageCompressionControl feature): colour render targets made without DCC (GSTextureVK::Create).
 +	bool m_ps5_rt_no_compression = false;
 +	bool m_ps5_compression_control = false; // the feature, enabled on the device
@@ -10848,7 +11083,19 @@ index f849fbf..efe4dde 100644
  
  	//////////////////////////////////////////////////////////////////////////
  	// Vulkan State
-@@ -774,6 +928,10 @@ private:
+ 	//////////////////////////////////////////////////////////////////////////
+ 
+ public:
++#ifdef __PROSPERO__
++	/// Crux2: where the graphics memory is, for the boot log: the texture cache (targets, sources, cached textures),
++	/// the device's pool, what the memory allocator holds in its blocks and how much of it is in use, and the direct
++	/// pool's free memory (in all, the largest run, the number of runs).
++	void PS5LogMemory(const char* when);
++#endif
+ 	VkFormat LookupNativeFormat(GSTexture::Format format) const;
+ 
+ 	__fi VkFramebuffer GetCurrentFramebuffer() const { return m_current_framebuffer.framebuffer; }
+@@ -774,6 +934,10 @@ private:
  
  	const GSTextureVK* m_utility_texture = nullptr;
  	VkSampler m_utility_sampler = VK_NULL_HANDLE;
@@ -14103,10 +14350,18 @@ index baaff0a..1f2dbf9 100644
  	struct TrackHash
  	{
 diff --git a/pcsx2/Host/AudioStream.cpp b/pcsx2/Host/AudioStream.cpp
-index de96b92..56bd1d9 100644
+index de96b92..dcab924 100644
 --- a/pcsx2/Host/AudioStream.cpp
 +++ b/pcsx2/Host/AudioStream.cpp
-@@ -16,8 +16,10 @@
+@@ -12,12 +12,18 @@
+ #include "common/Error.h"
+ #include "common/Pcsx2Defs.h"
+ #include "common/SettingsWrapper.h"
++#include "common/Threading.h"
++#ifdef __PROSPERO__
++#include "ps5_thread_layout.h"
++#endif
+ #include "common/SmallString.h"
  #include "common/Timer.h"
  
  #include "SoundTouch.h"
@@ -14117,7 +14372,90 @@ index de96b92..56bd1d9 100644
  #include <bit>
  #include <cmath>
  #include <cstring>
-@@ -612,6 +614,7 @@ void AudioStream::StretchAllocate()
+@@ -56,6 +62,9 @@ AudioStream::AudioStream(u32 sample_rate, const AudioStreamParameters& parameter
+ 
+ AudioStream::~AudioStream()
+ {
++#ifdef __PROSPERO__
++	PS5StopWorker();
++#endif
+ 	DestroyBuffer();
+ }
+ 
+@@ -390,6 +399,10 @@ void AudioStream::BaseInitialize(SampleReader sample_reader, bool stretch_enable
+ 	AllocateBuffer();
+ 	ExpandAllocate();
+ 	StretchAllocate();
++#ifdef __PROSPERO__
++	if (Host::GetBaseBoolSettingValue("PS5", "AudioOwnThread", true))
++		PS5StartWorker();
++#endif
+ }
+ 
+ void AudioStream::AllocateBuffer()
+@@ -401,6 +414,9 @@ void AudioStream::AllocateBuffer()
+ 
+ 	m_buffer = std::make_unique<float[]>(m_buffer_size * m_internal_channels);
+ 	m_staging_buffer = std::make_unique<float[]>(CHUNK_SIZE * m_internal_channels);
++#ifdef __PROSPERO__
++	m_ps5_stretch_out = std::make_unique<float[]>(CHUNK_SIZE * m_internal_channels);
++#endif
+ 
+ 	if (IsExpansionEnabled())
+ 		m_expand_buffer = std::make_unique<float[]>(m_parameters.expand_block_size * NUM_INPUT_CHANNELS);
+@@ -423,6 +439,9 @@ void AudioStream::DestroyBuffer()
+ 
+ void AudioStream::EmptyBuffer()
+ {
++#ifdef __PROSPERO__
++	const std::unique_lock<std::mutex> ps5_idle = PS5Quiesce();
++#endif
+ 	if (IsExpansionEnabled())
+ 	{
+ 		m_expander->Flush();
+@@ -442,11 +461,17 @@ void AudioStream::EmptyBuffer()
+ 
+ void AudioStream::SetNominalRate(float tempo)
+ {
++#ifdef __PROSPERO__
++	const std::unique_lock<std::mutex> ps5_idle = PS5Quiesce();
++#endif
+ 	m_nominal_rate = tempo;
+ }
+ 
+ void AudioStream::UpdateTargetTempo(float tempo)
+ {
++#ifdef __PROSPERO__
++	const std::unique_lock<std::mutex> ps5_idle = PS5Quiesce();
++#endif
+ 	if (!IsStretchEnabled())
+ 		return;
+ 
+@@ -468,6 +493,9 @@ void AudioStream::SetStretchEnabled(bool enabled)
+ {
+ 	if (m_stretch_enabled == enabled)
+ 		return;
++#ifdef __PROSPERO__
++	const std::unique_lock<std::mutex> ps5_idle = PS5Quiesce();
++#endif
+ 
+ 	// can't resize the buffers while paused
+ 	const bool paused = m_paused;
+@@ -552,6 +580,13 @@ void AudioStream::EndWrite(u32 num_frames)
+ 		return;
+ 
+ 	m_staging_buffer_pos = 0;
++#ifdef __PROSPERO__
++	if (m_ps5_async)
++	{
++		PS5Enqueue(m_staging_buffer.get());
++		return;
++	}
++#endif
+ 	WriteChunk(m_staging_buffer.get());
+ }
+ 
+@@ -612,6 +647,7 @@ void AudioStream::StretchAllocate()
  
  	m_stretch_reset = STRETCH_RESET_THRESHOLD;
  	m_stretch_inactive = false;
@@ -14125,7 +14463,7 @@ index de96b92..56bd1d9 100644
  	m_stretch_ok_count = 0;
  	m_dynamic_target_usage = 0.0f;
  	m_average_position = 0;
-@@ -620,6 +623,35 @@ void AudioStream::StretchAllocate()
+@@ -620,6 +656,121 @@ void AudioStream::StretchAllocate()
  	m_staging_buffer_pos = 0;
  }
  
@@ -14158,10 +14496,96 @@ index de96b92..56bd1d9 100644
 +}
 +#endif
 +
++#ifdef __PROSPERO__
++void AudioStream::PS5StartWorker()
++{
++	if (m_ps5_worker.joinable())
++		return;
++	m_ps5_queue = std::make_unique<SampleType[]>(PS5_QUEUE_CHUNKS * CHUNK_SIZE * NUM_INPUT_CHANNELS);
++	m_ps5_head = m_ps5_count = 0;
++	m_ps5_busy = m_ps5_stop = false;
++	m_ps5_worker = std::thread([this]() { PS5WorkerMain(); });
++	m_ps5_async = true;
++	INFO_LOG("Audio: expansion, stretching and output on a thread of their own (AudioOwnThread)");
++}
++
++void AudioStream::PS5StopWorker()
++{
++	if (!m_ps5_worker.joinable())
++		return;
++	{
++		std::unique_lock<std::mutex> lock(m_ps5_queue_mutex);
++		m_ps5_stop = true;
++	}
++	m_ps5_work_cv.notify_all();
++	m_ps5_space_cv.notify_all();
++	m_ps5_worker.join();
++	m_ps5_async = false;
++}
++
++void AudioStream::PS5WorkerMain()
++{
++	Threading::SetNameOfCurrentThread("SPU2 output");
++	// Under Crux2's thread layout, the processors no emulator thread holds (10-12: ps5_thread_layout.h,
++	// VMManager.cpp), not the emulation thread's core, which a thread it starts would inherit.
++	if (PS5ThreadLayout::Wanted())
++		PS5ThreadLayout::PinCallingThread((u64{1} << 10) | (u64{1} << 11) | (u64{1} << 12), "SPU2 output");
++	std::unique_ptr<SampleType[]> chunk = std::make_unique<SampleType[]>(CHUNK_SIZE * NUM_INPUT_CHANNELS);
++	for (;;)
++	{
++		{
++			std::unique_lock<std::mutex> lock(m_ps5_queue_mutex);
++			m_ps5_work_cv.wait(lock, [this]() { return m_ps5_stop || m_ps5_count != 0; });
++			if (m_ps5_count == 0)
++				break; // stopping, and nothing left
++			std::memcpy(chunk.get(), &m_ps5_queue[m_ps5_head * CHUNK_SIZE * NUM_INPUT_CHANNELS],
++				sizeof(SampleType) * CHUNK_SIZE * NUM_INPUT_CHANNELS);
++			m_ps5_head = (m_ps5_head + 1) % PS5_QUEUE_CHUNKS;
++			m_ps5_count--;
++			m_ps5_busy = true;
++		}
++		m_ps5_space_cv.notify_one();
++		{
++			const std::lock_guard<std::mutex> work(m_ps5_work_mutex);
++			WriteChunk(chunk.get());
++		}
++		{
++			std::unique_lock<std::mutex> lock(m_ps5_queue_mutex);
++			m_ps5_busy = false;
++		}
++		m_ps5_idle_cv.notify_all();
++	}
++}
++
++void AudioStream::PS5Enqueue(const SampleType* chunk)
++{
++	std::unique_lock<std::mutex> lock(m_ps5_queue_mutex);
++	m_ps5_space_cv.wait(lock, [this]() { return m_ps5_stop || m_ps5_count < PS5_QUEUE_CHUNKS; });
++	if (m_ps5_stop)
++		return;
++	const u32 slot = (m_ps5_head + m_ps5_count) % PS5_QUEUE_CHUNKS;
++	std::memcpy(&m_ps5_queue[slot * CHUNK_SIZE * NUM_INPUT_CHANNELS], chunk, sizeof(SampleType) * CHUNK_SIZE * NUM_INPUT_CHANNELS);
++	m_ps5_count++;
++	lock.unlock();
++	m_ps5_work_cv.notify_one();
++}
++
++std::unique_lock<std::mutex> AudioStream::PS5Quiesce()
++{
++	if (!m_ps5_async)
++		return {};
++	{
++		std::unique_lock<std::mutex> lock(m_ps5_queue_mutex);
++		m_ps5_idle_cv.wait(lock, [this]() { return m_ps5_stop || (m_ps5_count == 0 && !m_ps5_busy); });
++	}
++	return std::unique_lock<std::mutex>(m_ps5_work_mutex);
++}
++#endif
++
  void AudioStream::StretchDestroy()
  {
  	m_soundtouch.reset();
-@@ -629,6 +661,28 @@ void AudioStream::StretchWriteBlock(const float* block)
+@@ -629,16 +780,54 @@ void AudioStream::StretchWriteBlock(const float* block)
  {
  	if (IsStretchEnabled())
  	{
@@ -14190,7 +14614,17 @@ index de96b92..56bd1d9 100644
  		m_soundtouch->putSamples(block, CHUNK_SIZE);
  
  		u32 tempProgress;
-@@ -638,7 +692,17 @@ void AudioStream::StretchWriteBlock(const float* block)
+-		while (tempProgress = m_soundtouch->receiveSamples(m_staging_buffer.get(), CHUNK_SIZE), tempProgress != 0)
++#ifdef __PROSPERO__
++		// (Its own buffer: with AudioOwnThread the staging buffer is the mixer's, filled meanwhile.)
++		float* const stretch_out = m_ps5_stretch_out ? m_ps5_stretch_out.get() : m_staging_buffer.get();
++#else
++		float* const stretch_out = m_staging_buffer.get();
++#endif
++		while (tempProgress = m_soundtouch->receiveSamples(stretch_out, CHUNK_SIZE), tempProgress != 0)
+ 		{
+-			InternalWriteFrames(m_staging_buffer.get(), tempProgress);
++			InternalWriteFrames(stretch_out, tempProgress);
  		}
  
  		if (IsStretchEnabled())
@@ -14208,7 +14642,7 @@ index de96b92..56bd1d9 100644
  	}
  	else
  	{
-@@ -693,6 +757,19 @@ void AudioStream::UpdateStretchTempo()
+@@ -693,6 +882,19 @@ void AudioStream::UpdateStretchTempo()
  	float buffer_usage = static_cast<float>(ibuffer_usage);
  	float tempo = buffer_usage / m_dynamic_target_usage;
  	tempo = AddAndGetAverageTempo(tempo);
@@ -14228,7 +14662,7 @@ index de96b92..56bd1d9 100644
  
  	// Dampening when we get close to target.
  	if (tempo < 2.0f)
-@@ -727,6 +804,9 @@ void AudioStream::UpdateStretchTempo()
+@@ -727,6 +929,9 @@ void AudioStream::UpdateStretchTempo()
  	else if (!IsInRange(tempo, 1.0f / INACTIVE_BAD_FACTOR, INACTIVE_BAD_FACTOR))
  	{
  		LOG_UNDERRUN("~~~ Stretcher is now active @ tempo {}.", tempo);
@@ -14239,10 +14673,10 @@ index de96b92..56bd1d9 100644
  		m_stretch_ok_count = 0;
  	}
 diff --git a/pcsx2/Host/AudioStream.h b/pcsx2/Host/AudioStream.h
-index 266b654..37e33f1 100644
+index 266b654..d0b1fb5 100644
 --- a/pcsx2/Host/AudioStream.h
 +++ b/pcsx2/Host/AudioStream.h
-@@ -3,6 +3,8 @@
+@@ -3,10 +3,17 @@
  
  #pragma once
  
@@ -14251,7 +14685,16 @@ index 266b654..37e33f1 100644
  #include "Host/AudioStreamTypes.h"
  
  #include <array>
-@@ -64,6 +66,9 @@ public:
+ #include <atomic>
++#ifdef __PROSPERO__
++#include <condition_variable>
++#include <mutex>
++#include <thread>
++#endif
+ #include <memory>
+ #include <optional>
+ #include <string>
+@@ -64,6 +71,9 @@ public:
  	__fi u32 GetTargetBufferSize() const { return m_target_buffer_size; }
  	__fi u32 GetOutputVolume() const { return m_volume; }
  	__fi float GetNominalTempo() const { return m_nominal_rate; }
@@ -14261,7 +14704,7 @@ index 266b654..37e33f1 100644
  	__fi AudioExpansionMode GetExpansionMode() const { return m_parameters.expansion_mode; }
  	__fi bool IsExpansionEnabled() const { return m_parameters.expansion_mode != AudioExpansionMode::Disabled; }
  	__fi bool IsStretchEnabled() const { return m_stretch_enabled; }
-@@ -86,6 +91,10 @@ public:
+@@ -86,6 +96,10 @@ public:
  	/// Nominal rate is used for both resampling and timestretching, input samples are assumed to be this amount faster
  	/// than the sample rate.
  	void SetNominalRate(float tempo);
@@ -14272,7 +14715,7 @@ index 266b654..37e33f1 100644
  	void UpdateTargetTempo(float tempo);
  
  	void SetStretchEnabled(bool enabled);
-@@ -130,6 +139,10 @@ protected:
+@@ -130,6 +144,10 @@ protected:
  	u8 m_output_channels = 0;
  	bool m_stretch_enabled = false;
  	bool m_stretch_inactive = false;
@@ -14283,6 +14726,37 @@ index 266b654..37e33f1 100644
  	bool m_filling = false;
  	bool m_paused = false;
  
+@@ -188,6 +206,30 @@ private:
+ 	// temporary staging buffer, used for timestretching
+ 	std::unique_ptr<SampleType[]> m_staging_buffer;
+ 
++#ifdef __PROSPERO__
++	// Crux2 ([PS5] AudioOwnThread, off by default): the stream's work after the mixer (surround expansion, time
++	// stretching, the copy into the output buffer) on a thread of its own instead of the emulation thread. The
++	// emulation thread copies each finished chunk into a queue (EndWrite) and goes on; the thread runs WriteChunk.
++	// Everything that changes the stream's state from outside (EmptyBuffer, the tempo, stretching on or off, the
++	// buffers) first waits for the queue to empty and the thread to be idle, and holds it idle while it works.
++	static constexpr u32 PS5_QUEUE_CHUNKS = 64;
++	bool m_ps5_async = false;
++	std::thread m_ps5_worker;
++	std::mutex m_ps5_queue_mutex;
++	std::condition_variable m_ps5_work_cv, m_ps5_space_cv, m_ps5_idle_cv;
++	std::mutex m_ps5_work_mutex;
++	std::unique_ptr<SampleType[]> m_ps5_queue;
++	std::unique_ptr<SampleType[]> m_ps5_stretch_out; // SoundTouch's output (the staging buffer is the mixer's)
++	u32 m_ps5_head = 0, m_ps5_count = 0;
++	bool m_ps5_busy = false, m_ps5_stop = false;
++	void PS5StartWorker();
++	void PS5StopWorker();
++	void PS5WorkerMain();
++	void PS5Enqueue(const SampleType* chunk);
++	/// Waits until the queue is empty and the thread idle; the lock keeps it so.
++	std::unique_lock<std::mutex> PS5Quiesce();
++#endif
++
+ 	std::unique_ptr<FreeSurroundDecoder> m_expander;
+ 
+ 	// block buffer for expansion
 diff --git a/pcsx2/IPU/IPU.cpp b/pcsx2/IPU/IPU.cpp
 index 91abe00..c65971f 100644
 --- a/pcsx2/IPU/IPU.cpp
@@ -21664,7 +22138,7 @@ index ea33fa9..ff4007d 100644
  			if (m_cfc2_pc != apc)
  				DevCon.WriteLn("CTC2 at %08X paired with CFC2 %08X", apc, m_cfc2_pc);
 diff --git a/pcsx2/x86/ix86-32/iR5900.cpp b/pcsx2/x86/ix86-32/iR5900.cpp
-index 026197c..1df715d 100644
+index 026197c..1dd108b 100644
 --- a/pcsx2/x86/ix86-32/iR5900.cpp
 +++ b/pcsx2/x86/ix86-32/iR5900.cpp
 @@ -18,6 +18,9 @@
@@ -21695,7 +22169,23 @@ index 026197c..1df715d 100644
  
  #define PC_GETBLOCK(x) PC_GETBLOCK_(x, recLUT)
  
-@@ -638,10 +643,36 @@ static void recReserve()
+@@ -92,6 +97,15 @@ static BASEBLOCKEX* s_pCurBlockEx = nullptr;
+ u32 s_nEndBlock = 0; // what pc the current block ends
+ u32 s_branchTo;
+ static bool s_nBlockFF;
++#ifdef __PROSPERO__
++// Crux2 ([EmuCore/Speedhacks] PS5WaitLoopSpan, off by default; with WaitLoop): a wait loop across two blocks, a
++// conditional branch out of the loop (its own block) followed by loads that branch straight back to it, is
++// skipped to the next event like a one-block wait loop. s_ps5_spin_next: the not-taken address of the block being
++// compiled when it is such a loop's exit test (0: not one).
++static bool s_ps5_wait_loop_span = false;
++static u32 s_ps5_spin_next = 0;
++static u32 s_ps5_spin_logged = 0;
++#endif
+ 
+ // save states for branches
+ GPR_reg64 s_saveConstRegs[32];
+@@ -638,10 +652,38 @@ static void recReserve()
  alignas(16) static u16 manual_page[Ps2MemSize::TotalRam >> 12];
  alignas(16) static u8 manual_counter[Ps2MemSize::TotalRam >> 12];
  
@@ -21726,13 +22216,15 @@ index 026197c..1df715d 100644
  {
  	Console.WriteLn(Color_StrongBlack, "EE/iR5900 Recompiler Reset");
 +#ifdef __PROSPERO__
++	s_ps5_wait_loop_span = Host::GetBoolSettingValue("EmuCore/Speedhacks", "PS5WaitLoopSpan", true);
++	s_ps5_spin_logged = 0;
 +	// Memory may hold anything now (a state loaded, a reset) and no page is watched any more.
 +	PS5Native::Reset();
 +#endif
  
  	if (CHECK_EXTRAMEM != extraRam)
  	{
-@@ -655,7 +686,28 @@ static void recResetRaw()
+@@ -655,7 +697,28 @@ static void recResetRaw()
  	xSetPtr(SysMemory::GetEERec());
  	_DynGen_Dispatchers();
  	vtlb_DynGenDispatchers();
@@ -21761,7 +22253,7 @@ index 026197c..1df715d 100644
  
  	ClearRecLUT(recLutReserve_RAM.data(),
  		Ps2MemSize::ExposedRam + Ps2MemSize::Rom + Ps2MemSize::Rom1 + Ps2MemSize::Rom2);
-@@ -674,7 +726,6 @@ static void recResetRaw()
+@@ -674,7 +737,6 @@ static void recResetRaw()
  	vtlb_ClearLoadStoreInfo();
  
  	g_branch = 0;
@@ -21769,7 +22261,7 @@ index 026197c..1df715d 100644
  
  	memset(manual_page, 0, sizeof(manual_page));
  	memset(manual_counter, 0, sizeof(manual_counter));
-@@ -807,6 +858,10 @@ void R5900::Dynarec::OpcodeImpl::recBREAK()
+@@ -807,6 +869,10 @@ void R5900::Dynarec::OpcodeImpl::recBREAK()
  // Size is in dwords (4 bytes)
  void recClear(u32 addr, u32 size)
  {
@@ -21780,7 +22272,7 @@ index 026197c..1df715d 100644
  	if ((addr) >= maxrecmem || !(recLUT[(addr) >> 16] + (addr & ~0xFFFFUL)))
  		return;
  	addr = HWADDR(addr);
-@@ -1317,11 +1372,6 @@ static u32 scaleblockcycles()
+@@ -1317,11 +1383,6 @@ static u32 scaleblockcycles()
  
  #if 0 // Enable this to get some runtime statistics about the scaling result in practice
  	static u32 scaled_overall = 0, unscaled_overall = 0;
@@ -21792,7 +22284,7 @@ index 026197c..1df715d 100644
  	u32 unscaled = DEFAULT_SCALED_BLOCKS();
  	if (!unscaled) unscaled = 1;
  
-@@ -1341,11 +1391,6 @@ u32 scaleblockcycles_clear()
+@@ -1341,11 +1402,6 @@ u32 scaleblockcycles_clear()
  
  #if 0 // Enable this to get some runtime statistics about the scaling result in practice
  	static u32 scaled_overall = 0, unscaled_overall = 0;
@@ -21804,7 +22296,19 @@ index 026197c..1df715d 100644
  	u32 unscaled = DEFAULT_SCALED_BLOCKS();
  	if (!unscaled) unscaled = 1;
  
-@@ -2023,6 +2068,9 @@ static void PreBlockCheck(u32 blockpc)
+@@ -1388,7 +1444,11 @@ static void iBranchTest(u32 newpc)
+ 	//    cpuRegs.cycle += blockcycles;
+ 	//    if ( cpuRegs.cycle > g_nextEventCycle ) { DoEvents(); }
+ 
++#ifdef __PROSPERO__
++	if (EmuConfig.Speedhacks.WaitLoop && ((s_nBlockFF && newpc == s_branchTo) || (s_ps5_spin_next != 0 && newpc == s_ps5_spin_next)))
++#else
+ 	if (EmuConfig.Speedhacks.WaitLoop && s_nBlockFF && newpc == s_branchTo)
++#endif
+ 	{
+ 		xMOV(rax, ptr64[&cpuRegs.nextEventCycle]);
+ 		xADD(ptr64[&cpuRegs.cycle], scaleblockcycles());
+@@ -2023,6 +2083,9 @@ static void PreBlockCheck(u32 blockpc)
  void dyna_block_discard(u32 start, u32 sz)
  {
  	eeRecPerfLog.Write(Color_StrongGray, "Clearing Manual Block @ 0x%08X  [size=%d]", start, sz * 4);
@@ -21814,7 +22318,7 @@ index 026197c..1df715d 100644
  	recClear(start, sz);
  }
  
-@@ -2031,6 +2079,9 @@ void dyna_block_discard(u32 start, u32 sz)
+@@ -2031,6 +2094,9 @@ void dyna_block_discard(u32 start, u32 sz)
  // and the block is re-assigned for write protection.
  void dyna_page_reset(u32 start, u32 sz)
  {
@@ -21824,7 +22328,7 @@ index 026197c..1df715d 100644
  	recClear(start & ~0xfffUL, 0x400);
  	manual_counter[start >> 12]++;
  	mmap_MarkCountedRamPage(start);
-@@ -2189,8 +2240,79 @@ static bool recSkipTimeoutLoop(s32 reg, bool is_timeout_loop)
+@@ -2189,8 +2255,129 @@ static bool recSkipTimeoutLoop(s32 reg, bool is_timeout_loop)
  	return true;
  }
  
@@ -21896,6 +22400,56 @@ index 026197c..1df715d 100644
 +}
 +#endif
 +
++#ifdef __PROSPERO__
++// Crux2: whether the block at pc is the exit test of a wait loop across two blocks: a conditional branch (BEQ, BNE,
++// BEQL, BNEL) out of the loop, then only loads and nops that branch straight back to pc (B pc, J pc). Every
++// iteration then reads memory and tests it, nothing else: as in the one-block case (recRecompile's s_nBlockFF), the
++// loop can't end before something else (an event: an interrupt, a DMA) changes memory, so the time it would spin is
++// skipped to the next event, on the not-taken side of the test only (the test failed: the loop goes on).
++static bool PS5IsSpinExit(u32 pc)
++{
++	const u32* const words = reinterpret_cast<const u32*>(PSM(pc));
++	if (!words)
++		return false;
++	const auto is_load = [](u32 code) {
++		const u32 op = code >> 26;
++		return (op & 070) == 040 || (op & 076) == 032 || op == 067; // LB..LWU, LDL/LDR, LD
++	};
++	const u32 test = words[0];
++	const u32 test_op = test >> 26;
++	if (test_op != 4 && test_op != 5 && test_op != 20 && test_op != 21)
++		return false;
++	// A BEQ/BNE's delay slot runs on every iteration: a load or a nop only.
++	if ((test_op == 4 || test_op == 5) && words[1] != 0 && !is_load(words[1]))
++		return false;
++	constexpr int MAX_BODY = 8;
++	for (int n = 2; n < 2 + MAX_BODY; n++)
++	{
++		const u32* const w = reinterpret_cast<const u32*>(PSM(pc + n * 4));
++		if (!w)
++			return false;
++		const u32 code = *w;
++		const u32 op = code >> 26;
++		const u32 here = pc + n * 4;
++		const bool back_b = (op == 4 && ((code >> 21) & 31) == 0 && ((code >> 16) & 31) == 0 &&
++							 here + 4 + static_cast<u32>(static_cast<s32>(static_cast<s16>(code & 0xffff)) * 4) == pc);
++		const bool back_j = (op == 2 && (((code & 0x03ffffff) << 2) | ((here + 4) & 0xf0000000)) == pc);
++		if (back_b || back_j)
++		{
++			const u32* const delay = reinterpret_cast<const u32*>(PSM(here + 4));
++			if (!delay || (*delay != 0 && !is_load(*delay)))
++				return false;
++			// The test's target is out of the loop.
++			const u32 target = pc + 4 + static_cast<u32>(static_cast<s32>(static_cast<s16>(test & 0xffff)) * 4);
++			return target < pc || target > here + 4;
++		}
++		if (code != 0 && !is_load(code))
++			return false;
++	}
++	return false;
++}
++#endif
++
  static void recRecompile(const u32 startpc)
  {
 +#ifdef __PROSPERO__
@@ -21904,7 +22458,7 @@ index 026197c..1df715d 100644
  	u32 i = 0;
  	u32 willbranch3 = 0;
  
-@@ -2316,6 +2438,13 @@ static void recRecompile(const u32 startpc)
+@@ -2316,6 +2503,13 @@ static void recRecompile(const u32 startpc)
  	const int n1 = isBreakpointNeeded(i);
  	const int n2 = isMemcheckNeeded(i);
  	const int n = std::max<int>(n1, n2);
@@ -21918,8 +22472,28 @@ index 026197c..1df715d 100644
  	if (n != 0)
  	{
  		s_nEndBlock = i + n * 4;
+@@ -2551,6 +2745,19 @@ StartRecomp:
+ 		is_timeout_loop = false;
+ 	}
+ 
++#ifdef __PROSPERO__
++	s_ps5_spin_next = 0;
++	if (s_ps5_wait_loop_span && EmuConfig.Speedhacks.WaitLoop && !s_nBlockFF && s_nEndBlock == startpc + 8 && PS5IsSpinExit(startpc))
++	{
++		s_ps5_spin_next = startpc + 8;
++		if (s_ps5_spin_logged < 8)
++		{
++			s_ps5_spin_logged++;
++			Console.WriteLn("EE: a wait loop across two blocks at %08x: skipped to the next event (PS5WaitLoopSpan)", startpc);
++		}
++	}
++#endif
++
+ 	// rec info //
+ 	bool has_cop2_instructions = false;
+ 	{
 diff --git a/pcsx2/x86/microVU.cpp b/pcsx2/x86/microVU.cpp
-index 0f628f7..c801f81 100644
+index 0f628f7..7d92fcd 100644
 --- a/pcsx2/x86/microVU.cpp
 +++ b/pcsx2/x86/microVU.cpp
 @@ -3,9 +3,14 @@
@@ -22083,7 +22657,22 @@ index 0f628f7..c801f81 100644
  		list->push_front(mVU.prog.cur);
  		//mVUprintUniqueRatio(mVU);
  		return entryPoint;
-@@ -331,7 +418,7 @@ void recMicroVU1::Shutdown()
+@@ -302,8 +389,14 @@ _mVUt __fi void* mVUsearchProg(u32 startPC, uptr pState)
+ // recMicroVU0 / recMicroVU1
+ //------------------------------------------------------------------
+ 
++#ifdef __PROSPERO__
++// Crux2: apart from microVU1's fields the VU thread writes (microVU.h).
++alignas(__cachelinesize) recMicroVU0 CpuMicroVU0;
++alignas(__cachelinesize) recMicroVU1 CpuMicroVU1;
++#else
+ recMicroVU0 CpuMicroVU0;
+ recMicroVU1 CpuMicroVU1;
++#endif
+ 
+ recMicroVU0::recMicroVU0() { m_Idx = 0; IsInterpreter = false; }
+ recMicroVU1::recMicroVU1() { m_Idx = 1; IsInterpreter = false; }
+@@ -331,7 +424,7 @@ void recMicroVU1::Shutdown()
  
  void recMicroVU0::Reset()
  {
@@ -22092,7 +22681,7 @@ index 0f628f7..c801f81 100644
  }
  
  void recMicroVU0::Step()
-@@ -342,7 +429,7 @@ void recMicroVU1::Reset()
+@@ -342,7 +435,7 @@ void recMicroVU1::Reset()
  {
  	vu1Thread.WaitVU();
  	vu1Thread.Get_MTVUChanges();
@@ -22101,7 +22690,7 @@ index 0f628f7..c801f81 100644
  }
  
  void recMicroVU0::SetStartPC(u32 startPC)
-@@ -418,68 +505,3 @@ bool SaveStateBase::vuJITFreeze()
+@@ -418,68 +511,3 @@ bool SaveStateBase::vuJITFreeze()
  	Freeze(microVU1.prog.lpState);
  	return IsOkay();
  }
@@ -22171,7 +22760,7 @@ index 0f628f7..c801f81 100644
 -
 -#endif
 diff --git a/pcsx2/x86/microVU.h b/pcsx2/x86/microVU.h
-index 0950a0d..249cee6 100644
+index 0950a0d..4ec7abe 100644
 --- a/pcsx2/x86/microVU.h
 +++ b/pcsx2/x86/microVU.h
 @@ -20,6 +20,9 @@
@@ -22270,7 +22859,7 @@ index 0950a0d..249cee6 100644
  	microBlockManager()
  	{
  		qListI = fListI = 0;
-@@ -249,28 +311,6 @@ public:
+@@ -249,41 +311,28 @@ public:
  		}
  		return nullptr;
  	}
@@ -22299,7 +22888,18 @@ index 0950a0d..249cee6 100644
  };
  
  // microVU rec structs
-@@ -279,11 +319,10 @@ alignas(16) microVU microVU1;
++#ifdef __PROSPERO__
++// Crux2: each on cache lines of its own. The VU1 code running on the VU thread (MTVU) updates microVU1's last
++// fields (cycles) in every block, and CpuMicroVU0/CpuMicroVU1 (microVU.cpp), which the EE thread reads twice in
++// every event test (BaseVUmicroCPU::ExecuteBlock), were laid out on that same line: a miss on the EE thread for
++// each read (perf on a PC at the pin: 3-9% of the EE thread's work on the load of CpuMicroVU1's m_Idx; the PS5
++// build had the same layout). Only where the data sits changes.
++alignas(__cachelinesize) microVU microVU0;
++alignas(__cachelinesize) microVU microVU1;
++#else
+ alignas(16) microVU microVU0;
+ alignas(16) microVU microVU1;
++#endif
  
  // Debug Helper
  int mVUdebugNow = 0;
@@ -22312,7 +22912,7 @@ index 0950a0d..249cee6 100644
  extern void* mVUblockFetch(microVU& mVU, u32 startPC, uptr pState);
  _mVUt extern void* mVUcompileJIT(u32 startPC, uptr ptr);
  
-@@ -299,7 +338,6 @@ extern void mVUdeleteProg(microVU& mVU, microProgram*& prog);
+@@ -299,7 +348,6 @@ extern void mVUdeleteProg(microVU& mVU, microProgram*& prog);
  _mVUt extern void* mVUsearchProg(u32 startPC, uptr pState);
  extern void* mVUexecuteVU0(u32 startPC, u32 cycles);
  extern void* mVUexecuteVU1(u32 startPC, u32 cycles);
