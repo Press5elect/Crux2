@@ -24866,7 +24866,7 @@ index 3356134..1324012 100644
  
  	static void pad_handle_data(USBDevice* dev, USBPacket* p)
 diff --git a/pcsx2/VMManager.cpp b/pcsx2/VMManager.cpp
-index f6fda22..febf580 100644
+index f6fda22..78c2ee2 100644
 --- a/pcsx2/VMManager.cpp
 +++ b/pcsx2/VMManager.cpp
 @@ -40,9 +40,24 @@
@@ -25114,7 +25114,7 @@ index f6fda22..febf580 100644
  }
  
  void VMManager::UpdateELFInfo(std::string elf_path)
-@@ -1259,6 +1373,464 @@ bool VMManager::HasBootedELF()
+@@ -1259,6 +1373,465 @@ bool VMManager::HasBootedELF()
  	return s_current_crc != 0 && s_elf_executed;
  }
  
@@ -25154,7 +25154,8 @@ index f6fda22..febf580 100644
 +	{
 +		u32 version, region;
 +		std::string description, zone;
-+		if (fd.Size < (4u << 20) || !IsBIOS(fd.FileName.c_str(), version, description, region, zone) || zone != "COH-H")
++		// (No size limit: a System 256 board's BIOS dump is smaller than a PlayStation 2's. IsBIOS reads its ROMDIR.)
++		if (!IsBIOS(fd.FileName.c_str(), version, description, region, zone) || zone != "COH-H")
 +			continue;
 +		std::string& slot = (description.find("System 256") != std::string::npos) ? s256 : other;
 +		if (slot.empty())
@@ -25579,7 +25580,7 @@ index f6fda22..febf580 100644
  bool VMManager::AutoDetectSource(const std::string& filename, Error* error)
  {
  	if (!filename.empty())
-@@ -1292,6 +1864,10 @@ bool VMManager::AutoDetectSource(const std::string& filename, Error* error)
+@@ -1292,6 +1865,10 @@ bool VMManager::AutoDetectSource(const std::string& filename, Error* error)
  			s_elf_override = filename;
  			return true;
  		}
@@ -25590,7 +25591,7 @@ index f6fda22..febf580 100644
  		else
  		{
  			// TODO: Maybe we should check if it's a valid iso here...
-@@ -1373,6 +1949,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
+@@ -1373,6 +1950,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
  	// cancel any game list scanning, we need to use CDVD!
  	// TODO: we can get rid of this once, we make CDVD not use globals...
  	// (or make it thread-local, but that seems silly.)
@@ -25600,7 +25601,7 @@ index f6fda22..febf580 100644
  	Host::CancelGameListRefresh();
  
  	s_state.store(VMState::Initializing, std::memory_order_release);
-@@ -1386,6 +1965,12 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
+@@ -1386,6 +1966,12 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
  
  		s_elf_override = {};
  		s_game_settings_override = {};
@@ -25613,7 +25614,7 @@ index f6fda22..febf580 100644
  		ClearELFInfo();
  		ClearDiscDetails();
  
-@@ -1403,6 +1988,7 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
+@@ -1403,6 +1989,7 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
  	std::string state_to_load;
  
  	s_elf_override = boot_params.elf_override;
@@ -25621,7 +25622,7 @@ index f6fda22..febf580 100644
  	if (!boot_params.save_state.empty())
  		state_to_load = boot_params.save_state;
  
-@@ -1457,6 +2043,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
+@@ -1457,6 +2044,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
  	// Playing GS dumps don't need a BIOS.
  	if (!GSDumpReplayer::IsReplayingDump())
  	{
@@ -25631,7 +25632,7 @@ index f6fda22..febf580 100644
  		Console.WriteLn("Loading BIOS...");
  		if (!LoadBIOS())
  		{
-@@ -1475,7 +2064,16 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
+@@ -1475,7 +2065,16 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
  		cdvdLoadNVRAM();
  	}
  
@@ -25648,7 +25649,7 @@ index f6fda22..febf580 100644
  	Console.WriteLn("Opening CDVD...");
  	if (!DoCDVDopen(&cdvd_error))
  	{
-@@ -1560,6 +2158,8 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
+@@ -1560,6 +2159,8 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
  	s_cpu_implementation_changed = false;
  	UpdateCPUImplementations();
  	mmap_ResetBlockTracking();
@@ -25657,7 +25658,7 @@ index f6fda22..febf580 100644
  	memSetExtraMemMode(EmuConfig.Cpu.ExtraMemory);
  	Internal::ClearCPUExecutionCaches();
  	FPControlRegister::SetCurrent(EmuConfig.Cpu.FPUFPCR);
-@@ -1569,6 +2169,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
+@@ -1569,6 +2170,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
  
  	Console.WriteLn("Opening GS...");
  	s_gs_open_on_initialize = MTGS::IsOpen();
@@ -25667,7 +25668,7 @@ index f6fda22..febf580 100644
  	if (!s_gs_open_on_initialize && !MTGS::WaitForOpen())
  	{
  		// we assume GS is going to report its own error
-@@ -1582,6 +2185,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
+@@ -1582,6 +2186,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
  	};
  
  	Console.WriteLn("Opening SPU2...");
@@ -25677,7 +25678,7 @@ index f6fda22..febf580 100644
  	if (!SPU2::Open())
  	{
  		Error::SetString(error, TRANSLATE_STR("VMManager", "Failed to initialize SPU2."));
-@@ -1591,6 +2197,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
+@@ -1591,6 +2198,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
  
  
  	Console.WriteLn("Initializing Pad...");
@@ -25687,7 +25688,7 @@ index f6fda22..febf580 100644
  	if (!Pad::Initialize())
  	{
  		Error::SetString(error, TRANSLATE_STR("VMManager", "Failed to initialize PAD."));
-@@ -1600,6 +2209,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
+@@ -1600,6 +2210,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
  	ScopedGuard close_pad = &Pad::Shutdown;
  
  	Console.WriteLn("Initializing SIO2...");
@@ -25697,7 +25698,7 @@ index f6fda22..febf580 100644
  	if (!g_Sio2.Initialize())
  	{
  		Error::SetString(error, TRANSLATE_STR("VMManager", "Failed to initialize SIO2."));
-@@ -1620,6 +2232,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
+@@ -1620,6 +2233,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
  	};
  
  	Console.WriteLn("Opening DEV9...");
@@ -25707,7 +25708,7 @@ index f6fda22..febf580 100644
  	if (DEV9init() != 0 || DEV9open() != 0)
  	{
  		Error::SetString(error, TRANSLATE_STR("VMManager", "Failed to initialize DEV9."));
-@@ -1631,6 +2246,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
+@@ -1631,6 +2247,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
  	};
  
  	Console.WriteLn("Opening USB...");
@@ -25717,7 +25718,7 @@ index f6fda22..febf580 100644
  	if (!USBopen())
  	{
  		Error::SetString(error, TRANSLATE_STR("VMManager", "Failed to initialize USB."));
-@@ -1772,11 +2390,26 @@ void VMManager::Shutdown(bool save_resume_state)
+@@ -1772,11 +2391,26 @@ void VMManager::Shutdown(bool save_resume_state)
  	if (GSDumpReplayer::IsReplayingDump())
  		GSDumpReplayer::Shutdown();
  	else
@@ -25744,7 +25745,7 @@ index f6fda22..febf580 100644
  	FullscreenUI::OnVMDestroyed();
  	SaveStateSelectorUI::Clear();
  	UpdateInhibitScreensaver(false);
-@@ -1935,6 +2568,21 @@ std::string VMManager::GetCurrentSaveStateFileName(s32 slot, bool backup)
+@@ -1935,6 +2569,21 @@ std::string VMManager::GetCurrentSaveStateFileName(s32 slot, bool backup)
  	return GetSaveStateFileName(s_disc_serial.c_str(), s_disc_crc, slot, backup);
  }
  
@@ -25766,7 +25767,7 @@ index f6fda22..febf580 100644
  bool VMManager::DoLoadState(const char* filename, Error* error)
  {
  	if (GSDumpReplayer::IsReplayingDump())
-@@ -1942,6 +2590,25 @@ bool VMManager::DoLoadState(const char* filename, Error* error)
+@@ -1942,6 +2591,25 @@ bool VMManager::DoLoadState(const char* filename, Error* error)
  		Error::SetString(error, TRANSLATE_STR("VMManager", "Cannot load state while replaying a GS dump."));
  		return false;
  	}
@@ -25792,7 +25793,7 @@ index f6fda22..febf580 100644
  	GSCapture::FlushAudioOnly();
  	Host::OnSaveStateLoading(filename);
  
-@@ -2251,6 +2918,9 @@ void VMManager::UpdateTargetSpeed()
+@@ -2251,6 +2919,9 @@ void VMManager::UpdateTargetSpeed()
  	s_target_speed_can_sync_to_host = false;
  	s_target_speed_synced_to_host = false;
  	s_use_vsync_for_timing = false;
@@ -25802,7 +25803,7 @@ index f6fda22..febf580 100644
  
  	if (EmuConfig.EmulationSpeed.SyncToHostRefreshRate)
  	{
-@@ -2258,13 +2928,55 @@ void VMManager::UpdateTargetSpeed()
+@@ -2258,13 +2929,55 @@ void VMManager::UpdateTargetSpeed()
  		// We can at least avoid the query in the first place if we're not using sync to host.
  		if (const std::optional<float> host_refresh_rate = GSGetHostRefreshRate(); host_refresh_rate.has_value())
  		{
@@ -25859,7 +25860,7 @@ index f6fda22..febf580 100644
  
  			Console.WriteLn("Refresh rate: Host=%fhz Guest=%fhz Ratio=%f - %s %s",
  				host_refresh_rate.value(), frame_rate, host_to_guest_ratio,
-@@ -2308,10 +3020,64 @@ float VMManager::GetFrameRate()
+@@ -2308,10 +3021,64 @@ float VMManager::GetFrameRate()
  void VMManager::ResetFrameLimiter()
  {
  	s_limiter_frame_start = GetCPUTicks();
@@ -25924,7 +25925,7 @@ index f6fda22..febf580 100644
  	if (s_target_speed == 0.0f || s_use_vsync_for_timing)
  		return;
  
-@@ -2329,6 +3095,13 @@ void VMManager::Internal::Throttle(bool vsync_start)
+@@ -2329,6 +3096,13 @@ void VMManager::Internal::Throttle(bool vsync_start)
  		return;
  	}
  
@@ -25938,7 +25939,7 @@ index f6fda22..febf580 100644
  	// Conversion of delta from CPU ticks (microseconds) to milliseconds
  	const s32 msec = static_cast<s32>((sDeltaTime * -1000) / static_cast<s64>(GetTickFrequency()));
  
-@@ -2345,6 +3118,7 @@ void VMManager::Internal::Throttle(bool vsync_start)
+@@ -2345,6 +3119,7 @@ void VMManager::Internal::Throttle(bool vsync_start)
  	while (GetCPUTicks() < uExpectedEnd)
  	{
  	}
@@ -25946,7 +25947,7 @@ index f6fda22..febf580 100644
  
  	if (!vsync_start)
  	{
-@@ -2464,6 +3238,11 @@ bool VMManager::ChangeGSDump(const std::string& path)
+@@ -2464,6 +3239,11 @@ bool VMManager::ChangeGSDump(const std::string& path)
  	return true;
  }
  
@@ -25958,7 +25959,7 @@ index f6fda22..febf580 100644
  bool VMManager::IsElfFileName(const std::string_view path)
  {
  	return StringUtil::EndsWithNoCase(path, ".elf");
-@@ -2500,7 +3279,8 @@ bool VMManager::IsDiscFileName(const std::string_view path)
+@@ -2500,7 +3280,8 @@ bool VMManager::IsDiscFileName(const std::string_view path)
  
  bool VMManager::IsLoadableFileName(const std::string_view path)
  {
@@ -25968,7 +25969,7 @@ index f6fda22..febf580 100644
  }
  
  #ifdef _WIN32
-@@ -2760,7 +3540,7 @@ void VMManager::UpdateCPUImplementations()
+@@ -2760,7 +3541,7 @@ void VMManager::UpdateCPUImplementations()
  	psxCpu = CHECK_IOPREC ? &psxRec : &psxInt;
  
  	CpuVU0 = EmuConfig.Cpu.Recompiler.EnableVU0 ? static_cast<BaseVUmicroCPU*>(&CpuMicroVU0) : static_cast<BaseVUmicroCPU*>(&CpuIntVU0);
@@ -25977,7 +25978,7 @@ index f6fda22..febf580 100644
  #else
  	Cpu = &intCpu;
  	psxCpu = &psxInt;
-@@ -3005,6 +3785,10 @@ void VMManager::CheckForCPUConfigChanges(const Pcsx2Config& old_config)
+@@ -3005,6 +3786,10 @@ void VMManager::CheckForCPUConfigChanges(const Pcsx2Config& old_config)
  
  	Console.WriteLn("Updating CPU configuration...");
  	FPControlRegister::SetCurrent(EmuConfig.Cpu.FPUFPCR);
@@ -25988,7 +25989,7 @@ index f6fda22..febf580 100644
  	Internal::ClearCPUExecutionCaches();
  	memBindConditionalHandlers();
  
-@@ -3043,6 +3827,13 @@ void VMManager::CheckForGSConfigChanges(const Pcsx2Config& old_config)
+@@ -3043,6 +3828,13 @@ void VMManager::CheckForGSConfigChanges(const Pcsx2Config& old_config)
  		UpdateTargetSpeed();
  		MTGS::UpdateVSyncMode();
  	}
@@ -26002,7 +26003,7 @@ index f6fda22..febf580 100644
  
  	MTGS::ApplySettings();
  }
-@@ -3188,7 +3979,7 @@ void VMManager::ReloadPatches(bool reload_files, bool reload_enabled_list, bool
+@@ -3188,7 +3980,7 @@ void VMManager::ReloadPatches(bool reload_files, bool reload_enabled_list, bool
  	if (!HasValidVM())
  		return;
  
@@ -26011,7 +26012,7 @@ index f6fda22..febf580 100644
  
  	// Might change widescreen mode.
  	if (Patch::ReloadPatchAffectingOptions())
-@@ -3707,7 +4498,21 @@ void VMManager::SetHardwareDependentDefaultSettings(SettingsInterface& si)
+@@ -3707,7 +4499,21 @@ void VMManager::SetHardwareDependentDefaultSettings(SettingsInterface& si)
  
  static void InitializeProcessorList()
  {
@@ -26033,7 +26034,7 @@ index f6fda22..febf580 100644
  }
  
  void VMManager::SetHardwareDependentDefaultSettings(SettingsInterface& si)
-@@ -3722,8 +4527,66 @@ void VMManager::EnsureCPUInfoInitialized()
+@@ -3722,8 +4528,66 @@ void VMManager::EnsureCPUInfoInitialized()
  	std::call_once(s_processor_list_initialized, InitializeProcessorList);
  }
  
