@@ -1490,8 +1490,9 @@ public:
 	// ---- settings
 	bool openGame(const bp::GameInfo& game) override
 	{
-		// (The emulator takes a game's own settings only for a game it has a CRC of.)
-		if (game.crc == 0)
+		// (The emulator takes a game's own settings only for a game it has a CRC of; an arcade game's are its
+		// gameid's with CRC 0, NMxxxxx_00000000.ini, VMManager::UpdateGameSettingsLayer.)
+		if (game.crc == 0 && !bp::isArcadeGame(game))
 			return false;
 		const auto began = std::chrono::steady_clock::now();
 		SaveOwn();

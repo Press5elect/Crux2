@@ -1546,7 +1546,7 @@ void lookUp(const Game& g, bool selectDisc)
 	if (selectDisc)
 		return;
 	// (A game's own settings are read with them open, and closed again at once.)
-	if (g.info.crc != 0 && !be->running().valid && be->openGame(g.info))
+	if ((g.info.crc != 0 || isArcadeGame(g.info)) && !be->running().valid && be->openGame(g.info))
 	{
 		ownSettingsChanged();
 		f.own = true;
