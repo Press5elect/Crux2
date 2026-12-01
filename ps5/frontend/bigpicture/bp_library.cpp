@@ -273,7 +273,7 @@ bool refreshGames()
 			g.title = !g.info.serial.empty() ? g.info.serial : std::string("The disc in the drive");
 		g.fullTitle = g.setTitle = g.title;
 		std::string rest;
-		if (g.info.kind != GameInfo::Program && g.info.source != DiscDrive && splitDisc(base, rest, g.discOrder))
+		if (g.info.kind != GameInfo::Program && g.info.kind != GameInfo::Arcade && g.info.source != DiscDrive && splitDisc(base, rest, g.discOrder))
 		{
 			// A set is of one source and one dump: the name's other tags stay in the key.
 			g.set = std::to_string(g.info.source) + "\n" + rest;
@@ -944,7 +944,7 @@ size_t listsKey(bool selectDisc)
 bool listed(const Game& g, bool selectDisc)
 {
 	// (A disc is chosen for a running game from all there are: nothing is narrowed there.)
-	return ofPlace(g) && (!selectDisc || g.info.kind != GameInfo::Program) && !hiddenDisc(g, selectDisc) &&
+	return ofPlace(g) && (!selectDisc || (g.info.kind != GameInfo::Program && g.info.kind != GameInfo::Arcade)) && !hiddenDisc(g, selectDisc) &&
 		   (selectDisc || lib.source == DiscDrive || matches(g));
 }
 
@@ -1183,13 +1183,14 @@ void buildShelves(bool selectDisc)
 		if (!own.items.empty())
 			shelves.push_back(std::move(own));
 	}
-	Shelf all, ps1, programs;
+	Shelf all, ps1, programs, arcade;
 	all.name = (lib.source == DiscDrive) ? (drive.games.size() > 1 ? "In the drives" : "In the drive") : selectDisc ? "Choose a disc" :
 	           (quickNow >= 0 && quickNow < static_cast<int>(quickViews.size())) ? quickViews[static_cast<size_t>(quickNow)].name.c_str() :
 	           (nar.show == ShowHidden) ? "Hidden games" : !nar.collection.empty() ? nar.collection.c_str() :
 	           (nar.show == ShowFavourites) ? "Favourites only" : narrowed() ? "Found" : "All games";
 	ps1.name = "PlayStation";
 	programs.name = "Programs";
+	arcade.name = "Arcade";
 	const bool sorted = !selectDisc && lib.source != DiscDrive; // by what each is, on shelves of their own
 	for (size_t i = 0; i < games.size(); i++)
 	{
@@ -1199,10 +1200,12 @@ void buildShelves(bool selectDisc)
 			ps1.items.push_back(i);
 		else if (sorted && games[i].info.kind == GameInfo::Program)
 			programs.items.push_back(i);
+		else if (sorted && games[i].info.kind == GameInfo::Arcade)
+			arcade.items.push_back(i);
 		else
 			all.items.push_back(i);
 	}
-	for (Shelf* shelf : {&all, &ps1, &programs})
+	for (Shelf* shelf : {&all, &ps1, &programs, &arcade})
 	{
 		const bool inOrder = !selectDisc && lib.source != DiscDrive;
 		std::sort(shelf->items.begin(), shelf->items.end(), inOrder ? ordered : byTitle);
@@ -1452,6 +1455,8 @@ std::vector<int> tabsOf(const Game& g)
 		tabs.push_back(GameOwn);
 		tabs.push_back(GamePatches);
 	}
+	else if (isArcadeGame(g.info))
+		tabs.push_back(GameOwn); // an arcade game's settings are kept by its serial (NMxxxxx_00000000.ini)
 	if (be->texturePackShelf() != nullptr && !g.info.serial.empty() && g.info.kind == GameInfo::PS2)
 		tabs.push_back(GameTextures);
 	return tabs;
@@ -1543,7 +1548,7 @@ void lookUp(const Game& g, bool selectDisc)
 	if (selectDisc)
 		return;
 	// (A game's own settings are read with them open, and closed again at once.)
-	if (g.info.crc != 0 && !be->running().valid && be->openGame(g.info))
+	if ((g.info.crc != 0 || isArcadeGame(g.info)) && !be->running().valid && be->openGame(g.info))
 	{
 		ownSettingsChanged();
 		f.own = true;

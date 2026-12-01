@@ -15,6 +15,8 @@ all documentation is [`docs/README.md`](docs/README.md).
    `vendor/pcsx2/CLAUDE.md` (PCSX2's AGENTS.md) applies only to upstream contributions.
 3. **Work on the assigned branch**; commit and push only there. No pull requests, tags or GitHub
    releases unless the owner asks. Never publish a release without being asked.
+   The owner's decision (2026-12-01): a prepared release is pushed to main (a pull request from the
+   branch, squash-merged), as v1.0.25 and v1.0.26 were.
 4. **No game titles** in commit messages, release notes or anything published: serials/IDs only.
    Exception (the owner's decision, 2026-11-15): settings descriptions taken word for word from
    PCSX2 keep the games they name.

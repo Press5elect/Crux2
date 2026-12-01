@@ -73,7 +73,8 @@ Everything is in the title's folder, `/data/homebrew/PPSA99249/` (which the titl
 
 | File or folder | What |
 |---|---|
-| `bios/` | Your BIOS |
+| `bios/` | Your BIOS (also an arcade board's) |
+| `arcade/` | Arcade games' boot programs, one folder per game ID: `arcade/NM00026/boot.elf` ([Arcade games](#arcade-games-namco-system-246-and-256-new)) |
 | `games/` | Your games |
 | `memcards/` | Memory cards (PCSX2 makes two 8 MB cards the first time a game starts; with "A memory card for each game", one named by each game's serial) |
 | `sstates/` | Save states (`<serial> (<CRC>).auto.p2s`: the one saved by itself; `.undo.p2s`: the game before the last load) |
@@ -513,6 +514,76 @@ so) the drive is not used at all. It takes as much memory as the disc is large a
 when that much can be spared with 2.5 GB left over. Settings > Games and saves > Game List > **Cache Disc in
 Memory** switches it off (512 MB of what was read last is kept then), and **Keep Disc
 Spinning** reads a little every 20 seconds so that the drive does not stop.
+
+## Arcade games: Namco System 246 and 256 (new)
+
+Crux2 runs arcade games made for Namco's System 246, System 256 and Super System 256 boards (a
+PlayStation 2 inside), with the code of [PCSX2x6](https://github.com/PS2Homebrew-arcade/pcsx2x6). Nothing for them is
+included: you need the board's BIOS, the game's dongle and its media, dumped from hardware you
+own, and a boot program for the board (PCSX2x6's documentation says where theirs comes from). A System
+256 DVD game (NM00026) has been played on a console; CD, hard disk, light gun and driving games have not
+been tried yet. **Where each file goes** (in the title folder, `/data/homebrew/PPSA99249/`, unless said):
+
+| File | Where | Example |
+| --- | --- | --- |
+| The board's BIOS (COH-H) | `bios/` | `bios/r27v1602f.8g` (a System 256's, 2 MB) |
+| The game's media | a games folder, named for its game ID | `NM00026 TED1 DVD0 (DVD-ROM).iso` |
+| The boot program | `arcade/<gameid>/boot.elf`, or beside the media | `arcade/NM00026/boot.elf` |
+| The dongle | `memcards/`, or beside the media | `memcards/NM00026 TED1, Ver.A13 ....bin` |
+| An `.acgame` (optional) | beside the media's folder | `NM00026.acgame` |
+
+A game's own settings (Settings tab on its game page, or the quick menu while it runs) are kept in
+`gamesettings/<gameid>_00000000.ini`; the board's service-menu settings in `arcade/<gameid>/sram.bin`.
+
+- **The BIOS**: put the arcade (COH-H) BIOS in `bios/` with your PlayStation 2 BIOS. An arcade game
+  takes it by itself; your PlayStation 2 games keep theirs. A System 256 game needs a System 256 board's
+  BIOS (Settings lists it as "COH-H System 256"): a System 246 board's maps only 32 MB, and such a game
+  stops at its start (a message says so). A System 246 game runs on either.
+- **The game**: its media (a CD, a DVD or a hard disk image, `.chd` or `.iso`) in a games folder, named
+  so its game ID starts the name: `NM00026.chd`, `NM00026 TED1 DVD0 (DVD-ROM).iso`, or any image in a
+  folder named `NM00026`. The rest of the name is shown in the library, so two discs of a game are told
+  apart. That is enough for a game the database knows. An arcade disc dumped as an ISO holds only the game's data
+  files (`.dat`; its program is on the dongle), so nothing in it names the game: an ISO that is not a
+  PlayStation disc is matched by its file name (or its folder's) to the database's names, `Some Game 4
+  (Japan).iso` or `somegame4.iso` for "Some Game 4"; a name it cannot place is left out, and naming the file
+  `NMxxxxx.iso` always works. To set anything, add `<gameid>.acgame` (an INI file) beside
+  the image's folder (PCSX2x6's layout: `NM00004.acgame`, and `NM00004/` holding `NM00004.chd` and
+  `boot.elf`); then the `.acgame` is the game in the library. The smallest `.acgame`:
+
+  ```ini
+  [game]
+  gameid=NM00004
+  ```
+
+  The board, the media's kind and the name come from the game database. `[data]` can say otherwise:
+  `media=` (CD, DVD or HDD), `mediasrc=` (the image's name), `elf=` (the boot program), `dongle=`,
+  `card=` (a second card, for games that save to one), `subdir=`, `256Region=` (ASIA4, ASIA5 or JAPAN
+  for a System 256 game), `jvsmode=` (lightgun, fighting, racing, standard, drum, twinstick, touch).
+- **The boot program**: each game's `boot.elf` (PCSX2x6's Proverb loader, built for that game: its
+  `bin/<gameid>/boot.elf`, not the generic `proverb.elf`), beside the image or in `arcade/<gameid>/` of
+  the title folder. One found elsewhere (a network share) is copied to `arcade/<gameid>/` and used from
+  there: the board opens it through `host:`, which reaches only the console's own storage. The board's
+  settings (its SRAM, `sram.bin`) are kept in that folder too.
+- **The dongle**: `<gameid>.ps2` in `memcards/`, or a dump named for the game (`NM00026.bin`, `NM00026
+  TED1, Ver.A13 ....bin`) in `memcards/` or beside the image. With several, the one named exactly for the
+  game is taken first, then the one whose code (`TED1`) is the disc's, a Live Monitor one last. A dump from beside the image is copied into `memcards/` once and used from there (a game
+  writes to its dongle; your dump stays as it was). An arcade game puts it in slot 1 for itself; your
+  memory card settings are not changed.
+- **In the library**: arcade games have a shelf of their own, **Arcade**.
+
+**Controls.** The cabinet's controls are the JVS board's. The first time a game starts, each one it
+uses gets a button of player 1's controller (player 2's for P2): a fighting game's buttons on the
+face buttons, a driving game's wheel on the left stick and its pedals on R2 and L2. A **coin** is the
+touch pad's left half, **Service** is R3 and the **Test** switch is L3. Test is the board's switch: it
+stays on until pressed again (a message says which), and while it is on the board starts in its
+service menu, also after the menu's Exit restarts it. Turn it off (L3) before Exit, and the game starts
+with the settings you chose (they are kept in `arcade/<gameid>/sram.bin` and the dongle). A binding you
+change stays yours.
+
+**Light gun games** use the GunCon 2 aim Crux2 already has: the controller's motion sensor (the
+steady aim, R3 to centre it) or a PlayStation Move through Move Management. R2 is the trigger, R1 a
+shot off the screen (a reload), Cross the pedal, the touch pad Start, its left half a coin. A game
+for two guns aims the second with player 2's controller.
 
 ## The network adapter and the hard drive
 

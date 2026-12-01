@@ -46,9 +46,13 @@ message: serials and IDs only. No model identifiers.
    linked), Build versions (Crux2 commit and build number, PCSX2, RADV, PS5_Vulkan, PS5_PayloadSDK,
    paraLLEl-GS, MihawkGen) and the ZIP's SHA-256. Say plainly what was tested on a console. Add a
    row to [`../releases/README.md`](../releases/README.md).
-6. **Hand over** to the owner: the ZIP, the recomp kit, `SHA256SUMS`, the notes, and the commit to tag. The tag and
+6. **Push it to main** (the owner's decision of 2026-12-01): a pull request from the branch to main,
+   squash-merged, titled `Crux2 vX.Y.Z`. Main holds the squashed releases only, so first record it as
+   merged in the branch (`git fetch origin main && git merge -s ours origin/main`, after checking that
+   main's tree is the last release's commit of the branch: `git diff <that commit> origin/main` empty).
+7. **Hand over** to the owner: the ZIP, the recomp kit, `SHA256SUMS`, the notes, and the commit to tag. The tag and
    the GitHub release are made when the owner says so.
-7. **Read back** once published: fetch the release (`gh api repos/Press5elect/Crux2/releases/tags/vX.Y.Z`),
+8. **Read back** once published: fetch the release (`gh api repos/Press5elect/Crux2/releases/tags/vX.Y.Z`),
    compare the asset's SHA-256 with the notes, check the body names no game, and that
    `docs/releases/vX.Y.Z.md` matches it.
 

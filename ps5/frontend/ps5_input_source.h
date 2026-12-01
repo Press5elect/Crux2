@@ -74,7 +74,9 @@ public:
 	/// d-pad. Port 1's are player 2's controller (SDL-1) when port 0 has a GunCon too, player 1's
 	/// otherwise (a game that wants its one gun in the second port). Bindings the user already has
 	/// are kept. R3 centres the aim (not a binding: the input source does it while aiming).
-	static void SetGunCon2Defaults(SettingsInterface& si, u32 usb_port);
+	// player: whose controller presses the buttons (-1: the second port's is player 2's when si has a GunCon on the
+	// first port as well; the arcade code says, since its ports are in a layer of the game).
+	static void SetGunCon2Defaults(SettingsInterface& si, u32 usb_port, int player = -1);
 
 	/// Measure the screen for the steady aim: the next time player 1 aims a GunCon, they are asked
 	/// to point at the screen's top-left and bottom-right corners (as holding R3 for two seconds

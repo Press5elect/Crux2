@@ -1698,14 +1698,15 @@ TinyString PS5InputSource::ConvertKeyToIcon(InputBindingKey key)
 	return ret;
 }
 
-void PS5InputSource::SetGunCon2Defaults(SettingsInterface& si, u32 usb_port)
+void PS5InputSource::SetGunCon2Defaults(SettingsInterface& si, u32 usb_port, int player_override)
 {
 	if (usb_port >= 2)
 		return;
 	const std::string section = USB::GetConfigSection(static_cast<int>(usb_port));
 	// The second port's GunCon is player 2's while the first port has one too (UpdateSteadyAim aims
 	// it with player 2's controller); alone, it is player 1's.
-	const u32 player = (usb_port == 1 && USB::GetConfigDevice(si, 0) == "guncon2") ? 1 : 0;
+	const u32 player = player_override >= 0 ? static_cast<u32>(player_override) :
+		(usb_port == 1 && USB::GetConfigDevice(si, 0) == "guncon2") ? 1 : 0;
 	// clang-format off
 	static constexpr std::pair<const char*, const char*> bindings[] = {
 		{"Trigger", "+RightTrigger"},

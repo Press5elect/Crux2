@@ -1108,6 +1108,8 @@ public:
 	{
 		VMBootParameters params;
 		params.filename = game.path;
+		if (game.kind == bp::GameInfo::Arcade && !VMManager::IsArcadeGameFileName(game.path))
+			params.arcade_game_id = game.serial; // an arcade disc known by its name
 		if (game.source == 3)
 		{
 			// From a disc drive: the watcher gets out of that drive first, and stays out until the
@@ -1130,6 +1132,8 @@ public:
 	{
 		VMBootParameters params;
 		params.filename = game.path;
+		if (game.kind == bp::GameInfo::Arcade && !VMManager::IsArcadeGameFileName(game.path))
+			params.arcade_game_id = game.serial; // an arcade disc known by its name
 		params.save_state = statePath;
 		Boot(std::move(params));
 	}
@@ -1486,8 +1490,9 @@ public:
 	// ---- settings
 	bool openGame(const bp::GameInfo& game) override
 	{
-		// (The emulator takes a game's own settings only for a game it has a CRC of.)
-		if (game.crc == 0)
+		// (The emulator takes a game's own settings only for a game it has a CRC of; an arcade game's are its
+		// gameid's with CRC 0, NMxxxxx_00000000.ini, VMManager::UpdateGameSettingsLayer.)
+		if (game.crc == 0 && !bp::isArcadeGame(game))
 			return false;
 		const auto began = std::chrono::steady_clock::now();
 		SaveOwn();
@@ -7044,6 +7049,7 @@ private:
 		game.crc = entry.crc;
 		game.kind = (entry.type == GameList::EntryType::PS1Disc) ? bp::GameInfo::PS1 :
 					(entry.type == GameList::EntryType::ELF)	 ? bp::GameInfo::Program :
+					(entry.type == GameList::EntryType::ARCADE)  ? bp::GameInfo::Arcade :
 																   bp::GameInfo::PS2;
 		game.compatibility = std::clamp(static_cast<int>(entry.compatibility_rating), 0, 6);
 		game.lastPlayed = entry.last_played_time;
@@ -7449,7 +7455,7 @@ void FullscreenUI::GamepadLayoutChanged()
 {
 }
 
-void FullscreenUI::PreferEnglishGameListChanged()
+void FullscreenUI::AppearanceSettingsChanged()
 {
 	s_games_generation.fetch_add(1, std::memory_order_acq_rel);
 }

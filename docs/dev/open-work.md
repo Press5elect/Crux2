@@ -388,6 +388,36 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
   stays on the EE thread: the next step is splitting what no game reads (the final mix) from it.
   To check: a `profile all` run with it on: SoundTouch and the output copy gone from the emulation thread.
 
+## Arcade games, PCSX2x6's code (2026-12-01): one game played on a console
+
+- From [PCSX2x6](https://github.com/PS2Homebrew-arcade/pcsx2x6) `253df1c6c072` (based on PCSX2 of 2026-06-06):
+  the board's devices (`pcsx2/DEV9/AC*`, `common/ARCADE.h`) as they are; their hooks in the core redone on the
+  pin, each behind `g_arcade_active` (true from an `.acgame`'s boot to its end): CDVD (mechacon version, NVRAM,
+  i.LINK region, seek time in IOP cycles), the GS FINISH after the draw latency, SIO2's interrupt after its
+  serial time, the dongle's terminator and no auto-eject, SIF0's busy bit, no ROM1 (PCSX2x6's 0xB0000000 ran past
+  the 512 MB physical map and over vtlbdata's pointers: on a console the EE jumped to 0xFFFFFFFF), the NVRAM kept
+  as it is (no PS2 language check) and no forced console language, no PS1 mode,
+  SPU2's one-shot DMA write and S/PDIF mix, the sample rate of a System 256, the IOP's memory map (JVS, ATA,
+  RAM, SRAM, UART), DEV9's DMA8 and async, the DAEMON thread workaround, the OSDSYS scan of a COH-H EELOAD.
+  The EE/IOP clocks are variables (`PS2CLK`, `PSXCLK`): 4/3 on a System 256, 3/2 on a Super 256.
+- Left out: their audio rewrite, bezels, Raw Input/evdev, the Qt windows, the retail DEV9's removal (it is
+  bypassed while an arcade game runs), the GunCon binding list cut down (Crux2's are kept), the RPC and IRX
+  name tables (debug only), the patch list's enabled-by-default change.
+- Crux2's: the board's 128 MiB RAM is allocated per arcade game (PCSX2x6 added it to every game's IOP block);
+  the dongle, card, gun ports, BIOS and Extra Memory go in an unsaved layer of the game (PCSX2x6 wrote them into
+  the user's settings); the arcade BIOS is `[Arcade] BIOS` or the first COH-H one in `bios/`; DEV9's DMA sizes
+  are bytes (PCSX2's b67a81f, after PCSX2x6's base); `ps5_arcade.cpp` gives the JVS controls their defaults;
+  the GunCon's Shoot Offscreen is a reload on every gun board; a second gun's aim reaches the board through
+  `usb_lightgun::SetPortPointer`.
+- Played on a console (v1.0.26): NM00026, a System 256 DVD game, with the System 256 BIOS, its dongle and
+  per-game `boot.elf`: boots, plays, coin/Service/Test, the service menu's settings kept (`sram.bin`), the
+  game's own settings. A System 246 BIOS (32 MB) stops a System 256 game (a message says so).
+- Still to check on a console: a CD and a hard disk game; a gun game with the motion sensor and with a Move; a two-gun game; a fighting and a
+  driving game's controls; coin, Service, Test; a state saved and loaded; a PlayStation 2 game afterwards
+  (nothing of the arcade left: `g_arcade_active` false, clocks back, the user's memory cards and USB ports).
+- Not done: a Big Picture page for the JVS bindings (they are in `[JVS]`; the defaults are written once), the
+  drum (Taiko) sensors have no default buttons, the touch panel games' touch.
+
 ## Known problems
 
 - PCSX2 `f17c4c8` shows **Depth Feedback Mode** (`EmuCore/GS` `DepthFeedbackMode`: None, Auto, Depth,

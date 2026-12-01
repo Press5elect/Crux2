@@ -47,7 +47,7 @@ struct Texture
 /// A game of the library.
 struct GameInfo
 {
-	enum Kind { PS2, PS1, Program };
+	enum Kind { PS2, PS1, Program, Arcade }; // Arcade: a System 246/256 game's .acgame
 
 	std::string path;         // as the emulator opens it
 	std::string fileName;     // its last part
@@ -72,6 +72,23 @@ struct GameInfo
 	bool hasTextures = false; // a texture pack for it is in the title folder
 	bool renamed = false;     // its title is one it was given here (setTitle)
 };
+
+/// An arcade game (a System 246/256 game's .acgame or image): its kind, or a serial that is a gameid
+/// (NM and five digits: no PlayStation 2 disc's), for a running game the library does not list.
+inline bool isArcadeGame(const GameInfo& g)
+{
+	if (g.kind == GameInfo::Arcade)
+		return true;
+	const std::string& s = g.serial;
+	if (s.size() != 7 || s[0] != 'N' || s[1] != 'M')
+		return false;
+	for (size_t i = 2; i < 7; i++)
+	{
+		if (s[i] < '0' || s[i] > '9')
+			return false;
+	}
+	return true;
+}
 
 /// What a game is, from an encyclopedia (Backend::about).
 struct GameAbout
