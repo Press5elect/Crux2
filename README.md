@@ -562,8 +562,11 @@ have not run an arcade game on a console yet.
 **Controls.** The cabinet's controls are the JVS board's. The first time a game starts, each one it
 uses gets a button of player 1's controller (player 2's for P2): a fighting game's buttons on the
 face buttons, a driving game's wheel on the left stick and its pedals on R2 and L2. A **coin** is the
-touch pad's left half, **Service** is R3 and the **Test** switch is L3 (pressed once to enter the
-board's test menu, once more to leave). A binding you change stays yours.
+touch pad's left half, **Service** is R3 and the **Test** switch is L3. Test is the board's switch: it
+stays on until pressed again (a message says which), and while it is on the board starts in its
+service menu, also after the menu's Exit restarts it. Turn it off (L3) before Exit, and the game starts
+with the settings you chose (they are kept in `arcade/<gameid>/sram.bin` and the dongle). A binding you
+change stays yours.
 
 **Light gun games** use the GunCon 2 aim Crux2 already has: the controller's motion sensor (the
 steady aim, R3 to centre it) or a PlayStation Move through Move Management. R2 is the trigger, R1 a

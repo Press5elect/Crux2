@@ -21150,10 +21150,10 @@ index a984613..7938416 100644
  			if (!s_speed_line.empty())
  			{
 diff --git a/pcsx2/Input/InputManager.cpp b/pcsx2/Input/InputManager.cpp
-index 14bef99..e283099 100644
+index 14bef99..4ba62b6 100644
 --- a/pcsx2/Input/InputManager.cpp
 +++ b/pcsx2/Input/InputManager.cpp
-@@ -2,6 +2,8 @@
+@@ -2,11 +2,14 @@
  // SPDX-License-Identifier: GPL-3.0+
  
  #include "ImGui/ImGuiManager.h"
@@ -21162,7 +21162,13 @@ index 14bef99..e283099 100644
  #include "Input/InputManager.h"
  #include "Input/InputSource.h"
  #include "SIO/Pad/Pad.h"
-@@ -108,6 +110,7 @@ namespace InputManager
+ #include "SIO/Sio.h"
+ #include "USB/USB.h"
++#include "Host.h"
+ #include "VMManager.h"
+ #include "LayeredSettingsInterface.h"
+ 
+@@ -108,6 +111,7 @@ namespace InputManager
  	static float ApplySingleBindingScale(float sensitivity, float deadzone, float value);
  
  	static void AddHotkeyBindings(SettingsInterface& si, bool is_profile);
@@ -21170,7 +21176,7 @@ index 14bef99..e283099 100644
  	static void AddPadBindings(SettingsInterface& si, u32 pad, bool is_profile, SettingsInterface* nav_si);
  	static void AddUSBBindings(SettingsInterface& si, u32 port, bool is_profile);
  	static void UpdateContinuedVibration();
-@@ -181,6 +184,7 @@ static std::array<float, 2> s_pointer_axis_speed;
+@@ -181,6 +185,7 @@ static std::array<float, 2> s_pointer_axis_speed;
  static std::array<float, 2> s_pointer_axis_dead_zone;
  static std::array<float, 2> s_pointer_axis_range;
  static std::array<float, 2> s_pointer_pos = {0.0f, 0.0f};
@@ -21178,7 +21184,7 @@ index 14bef99..e283099 100644
  static float s_pointer_inertia = 0.0f;
  
  using PointerMoveCallback = std::function<void(InputBindingKey key, float value)>;
-@@ -255,7 +259,7 @@ std::optional<InputBindingKey> InputManager::ParseInputBindingKey(const std::str
+@@ -255,7 +260,7 @@ std::optional<InputBindingKey> InputManager::ParseInputBindingKey(const std::str
  	{
  		for (u32 i = FIRST_EXTERNAL_INPUT_SOURCE; i < LAST_EXTERNAL_INPUT_SOURCE; i++)
  		{
@@ -21187,7 +21193,7 @@ index 14bef99..e283099 100644
  			{
  				std::optional<InputBindingKey> key = s_input_sources[i]->ParseKeyString(source, sub_binding);
  				if (key.has_value())
-@@ -275,7 +279,7 @@ bool InputManager::ParseBindingAndGetSource(const std::string_view binding, Inpu
+@@ -275,7 +280,7 @@ bool InputManager::ParseBindingAndGetSource(const std::string_view binding, Inpu
  
  	for (u32 i = FIRST_EXTERNAL_INPUT_SOURCE; i < LAST_EXTERNAL_INPUT_SOURCE; i++)
  	{
@@ -21196,7 +21202,7 @@ index 14bef99..e283099 100644
  		{
  			std::optional<InputBindingKey> parsed_key = s_input_sources[i]->ParseKeyString(source_string, sub_binding);
  			if (parsed_key.has_value())
-@@ -1001,6 +1005,191 @@ void InputManager::AddPadBindings(SettingsInterface& si, u32 pad_index, bool is_
+@@ -1001,6 +1006,203 @@ void InputManager::AddPadBindings(SettingsInterface& si, u32 pad_index, bool is_
  	}
  }
  
@@ -21216,7 +21222,19 @@ index 14bef99..e283099 100644
 +
 +		AddBindings(bindings, InputButtonEventHandler{[dip_switch_index = static_cast<u32>(bi.bind_index)](s32 pressed) {
 +			if (pressed > 0 && g_arcade_active)
++			{
 +				ACJV::ToggleDIPSwitchState(dip_switch_index);
++				// Crux2: a DIP switch stays as it is set (Test Mode on: the board starts in its service menu, also
++				// after the menu's Exit restarts it): say how it is now.
++				const ACJV::DIPSwitchInfo& dip = ACJV::GetDIPSwitches()[dip_switch_index];
++				const bool on = ACJV::GetDIPSwitchState(dip_switch_index);
++				Host::AddKeyedOSDMessage(fmt::format("ArcadeDIP{}", dip_switch_index),
++					(dip_switch_index == 0) ?
++						(on ? std::string("Test switch ON: the board starts in its service menu (turn it off before Exit).") :
++							  std::string("Test switch OFF: the game starts normally.")) :
++						fmt::format("{}: {}", dip.display_name, on ? "on" : "off"),
++					4.0f);
++			}
 +		}}, InputBindingInfo::Type::Button, si, ACJV::CONFIG_SECTION, bi.name, is_profile);
 +	}
 +
@@ -21388,7 +21406,7 @@ index 14bef99..e283099 100644
  void InputManager::AddUSBBindings(SettingsInterface& si, u32 port, bool is_profile)
  {
  	const std::string device(USB::GetConfigDevice(si, port));
-@@ -1111,6 +1300,15 @@ bool InputManager::IsAxisHandler(const InputEventHandler& handler)
+@@ -1111,6 +1313,15 @@ bool InputManager::IsAxisHandler(const InputEventHandler& handler)
  bool InputManager::InvokeEvents(InputBindingKey key, float value, GenericInputBinding generic_key,
  	GenericInputBinding axis_neg_key, GenericInputBinding axis_pos_key)
  {
@@ -21404,7 +21422,7 @@ index 14bef99..e283099 100644
  	if (DoEventHook(key, value))
  		return true;
  
-@@ -1650,6 +1848,7 @@ void InputManager::ReloadBindings(SettingsInterface& si, SettingsInterface& bind
+@@ -1650,6 +1861,7 @@ void InputManager::ReloadBindings(SettingsInterface& si, SettingsInterface& bind
  
  	// Hotkeys use the base configuration, except if the custom hotkeys option is enabled.
  	AddHotkeyBindings(hotkey_binding_si, is_hotkey_profile);
@@ -21412,7 +21430,7 @@ index 14bef99..e283099 100644
  
  	// nav_si is always the base config, so per-game profiles can't affect UI navigation.
  	const LayeredSettingsInterface& lsi = static_cast<LayeredSettingsInterface&>(si);
-@@ -1708,7 +1907,7 @@ bool InputManager::ReloadDevices()
+@@ -1708,7 +1920,7 @@ bool InputManager::ReloadDevices()
  
  	for (u32 i = FIRST_EXTERNAL_INPUT_SOURCE; i < LAST_EXTERNAL_INPUT_SOURCE; i++)
  	{
@@ -21421,7 +21439,7 @@ index 14bef99..e283099 100644
  			changed |= s_input_sources[i]->ReloadDevices();
  	}
  
-@@ -1731,7 +1930,7 @@ void InputManager::PollSources()
+@@ -1731,7 +1943,7 @@ void InputManager::PollSources()
  {
  	for (u32 i = FIRST_EXTERNAL_INPUT_SOURCE; i < LAST_EXTERNAL_INPUT_SOURCE; i++)
  	{
@@ -21430,7 +21448,7 @@ index 14bef99..e283099 100644
  			s_input_sources[i]->PollEvents();
  	}
  
-@@ -1751,7 +1950,7 @@ std::vector<std::pair<std::string, std::string>> InputManager::EnumerateDevices(
+@@ -1751,7 +1963,7 @@ std::vector<std::pair<std::string, std::string>> InputManager::EnumerateDevices(
  
  	for (u32 i = FIRST_EXTERNAL_INPUT_SOURCE; i < LAST_EXTERNAL_INPUT_SOURCE; i++)
  	{
@@ -21439,7 +21457,7 @@ index 14bef99..e283099 100644
  		{
  			std::vector<std::pair<std::string, std::string>> devs(s_input_sources[i]->EnumerateDevices());
  			if (ret.empty())
-@@ -1770,7 +1969,7 @@ std::vector<InputBindingKey> InputManager::EnumerateMotors()
+@@ -1770,7 +1982,7 @@ std::vector<InputBindingKey> InputManager::EnumerateMotors()
  
  	for (u32 i = FIRST_EXTERNAL_INPUT_SOURCE; i < LAST_EXTERNAL_INPUT_SOURCE; i++)
  	{
@@ -21448,7 +21466,7 @@ index 14bef99..e283099 100644
  		{
  			std::vector<InputBindingKey> devs(s_input_sources[i]->EnumerateMotors());
  			if (ret.empty())
-@@ -1830,7 +2029,7 @@ InputManager::GenericInputBindingMapping InputManager::GetGenericBindingMapping(
+@@ -1830,7 +2042,7 @@ InputManager::GenericInputBindingMapping InputManager::GetGenericBindingMapping(
  	{
  		for (u32 i = FIRST_EXTERNAL_INPUT_SOURCE; i < LAST_EXTERNAL_INPUT_SOURCE; i++)
  		{
@@ -21457,7 +21475,7 @@ index 14bef99..e283099 100644
  				break;
  		}
  	}
-@@ -1840,6 +2039,13 @@ InputManager::GenericInputBindingMapping InputManager::GetGenericBindingMapping(
+@@ -1840,6 +2052,13 @@ InputManager::GenericInputBindingMapping InputManager::GetGenericBindingMapping(
  
  bool InputManager::IsInputSourceEnabled(SettingsInterface& si, InputSourceType type)
  {
@@ -21471,7 +21489,7 @@ index 14bef99..e283099 100644
  	return si.GetBoolValue("InputSources", InputManager::InputSourceToString(type), InputManager::GetInputSourceDefaultEnabled(type));
  }
  
-@@ -1878,7 +2084,14 @@ void InputManager::UpdateInputSourceState(SettingsInterface& si, std::unique_loc
+@@ -1878,7 +2097,14 @@ void InputManager::UpdateInputSourceState(SettingsInterface& si, std::unique_loc
  	}
  }
  
@@ -21486,7 +21504,7 @@ index 14bef99..e283099 100644
  
  #ifdef _WIN32
  #include "Input/DInputSource.h"
-@@ -1893,3 +2106,15 @@ void InputManager::ReloadSources(SettingsInterface& si, std::unique_lock<std::mu
+@@ -1893,3 +2119,15 @@ void InputManager::ReloadSources(SettingsInterface& si, std::unique_lock<std::mu
  	UpdateInputSourceState<XInputSource>(si, settings_lock, InputSourceType::XInput);
  #endif
  }
