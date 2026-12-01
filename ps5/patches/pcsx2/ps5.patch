@@ -2215,7 +2215,7 @@ index 410cb39..3db0ba0 100644
  			if (ImGuiManager::InitializeFullscreenUI())
  			{
 diff --git a/pcsx2/CDVD/CDVD.cpp b/pcsx2/CDVD/CDVD.cpp
-index 3b6ab2e..114c92d 100644
+index 3b6ab2e..4acdc08 100644
 --- a/pcsx2/CDVD/CDVD.cpp
 +++ b/pcsx2/CDVD/CDVD.cpp
 @@ -33,6 +33,10 @@
@@ -2285,7 +2285,16 @@ index 3b6ab2e..114c92d 100644
  
  		ERROR_LOG("Failed to open or read MEC file at {}: {}, creating default.", Path::GetFileName(nvmfile),
  			error.GetDescription());
-@@ -355,6 +363,13 @@ s32 cdvdReadConfig(u8* config)
+@@ -202,6 +210,8 @@ void cdvdLoadNVRAM()
+ 			Host::ReportErrorAsync("Error", "Failed to write MEC file. Check your BIOS setup/permission settings.");
+ 	}
+ 	DEV_LOG("Mechacon version: 0x{:08X}", s_mecha_version);
++	if (g_arcade_active)
++		Console.WarningFmt("ACGAME: mechacon version 0x{:08X} ({})", s_mecha_version, Path::GetFileName(mecfile));
+ }
+ 
+ void cdvdSaveNVRAM()
+@@ -355,6 +365,13 @@ s32 cdvdReadConfig(u8* config)
  				// HACK: Set the "initialized" flag when fast booting, otherwise some games crash (e.g. Jak 1).
  				config[2] |= 0x80;
  			}
@@ -2299,7 +2308,7 @@ index 3b6ab2e..114c92d 100644
  
  			cdvd.CBlockIndex++;
  		}
-@@ -1494,12 +1509,12 @@ static uint cdvdStartSeek(uint newsector, CDVD_MODE_TYPE mode, bool transition_t
+@@ -1494,12 +1511,12 @@ static uint cdvdStartSeek(uint newsector, CDVD_MODE_TYPE mode, bool transition_t
  		{
  			// Full Seek
  			CDVD_LOG("CdSeek Begin > to sector %d, from %d - delta=%d [FULL]", cdvd.SeekToSector, cdvd.CurrentSector, delta);
@@ -2314,7 +2323,7 @@ index 3b6ab2e..114c92d 100644
  		}
  		isSeeking = true;
  	}
-@@ -2592,6 +2607,16 @@ static void cdvdWrite16(u8 rt) // SCOMMAND
+@@ -2592,6 +2609,16 @@ static void cdvdWrite16(u8 rt) // SCOMMAND
  			case 0x12: // sceCdReadILinkId (0:9)
  				SetSCMDResultSize(9);
  				cdvdReadILinkID(&cdvd.SCMDResultBuff[1]);
@@ -2331,7 +2340,7 @@ index 3b6ab2e..114c92d 100644
  				if ((!cdvd.SCMDResultBuff[3]) && (!cdvd.SCMDResultBuff[4])) // nvm file is missing correct iLinkId, return hardcoded one
  				{
  					cdvd.SCMDResultBuff[0] = 0x00;
-@@ -2608,7 +2633,7 @@ static void cdvdWrite16(u8 rt) // SCOMMAND
+@@ -2608,7 +2635,7 @@ static void cdvdWrite16(u8 rt) // SCOMMAND
  
  			case 0x13: // sceCdWriteILinkID (8:1)
  				SetSCMDResultSize(1);
@@ -24857,7 +24866,7 @@ index 3356134..1324012 100644
  
  	static void pad_handle_data(USBDevice* dev, USBPacket* p)
 diff --git a/pcsx2/VMManager.cpp b/pcsx2/VMManager.cpp
-index f6fda22..cc6fcda 100644
+index f6fda22..7a7efdb 100644
 --- a/pcsx2/VMManager.cpp
 +++ b/pcsx2/VMManager.cpp
 @@ -40,9 +40,24 @@
@@ -24917,7 +24926,22 @@ index f6fda22..cc6fcda 100644
  
  // Used to track play time. We use a monotonic timer here, in case of clock changes.
  static u64 s_session_resume_timestamp = 0;
-@@ -721,6 +747,9 @@ bool VMManager::HasAnyBindingsForPad(const SettingsInterface& si, u32 port)
+@@ -508,10 +534,12 @@ void VMManager::UpdateLoggingSettings(SettingsInterface& si)
+ 
+ 	const bool any_logging_sinks = system_console_enabled || log_window_enabled || file_logging_enabled || debug_console_enabled;
+ 
+-	const bool ee_console_enabled = any_logging_sinks && si.GetBoolValue("Logging", "EnableEEConsole", false);
++	// Crux2: an arcade game's EE and IOP consoles always (what its boot loader and modules say: the boot log
++	// carries it for a minute, ps5_arcade.cpp).
++	const bool ee_console_enabled = g_arcade_active || (any_logging_sinks && si.GetBoolValue("Logging", "EnableEEConsole", false));
+ 	ConsoleLogging.eeConsole.Enabled = ee_console_enabled;
+ 
+-	ConsoleLogging.iopConsole.Enabled = any_logging_sinks && si.GetBoolValue("Logging", "EnableIOPConsole", false);
++	ConsoleLogging.iopConsole.Enabled = g_arcade_active || (any_logging_sinks && si.GetBoolValue("Logging", "EnableIOPConsole", false));
+ 	TraceLogging.IOP.R3000A.Enabled = true;
+ 	TraceLogging.IOP.COP2.Enabled = true;
+ 	TraceLogging.IOP.Memory.Enabled = true;
+@@ -721,6 +749,9 @@ bool VMManager::HasAnyBindingsForPad(const SettingsInterface& si, u32 port)
  
  void VMManager::WarnAboutUnconfiguredController()
  {
@@ -24927,7 +24951,7 @@ index f6fda22..cc6fcda 100644
  	std::unique_lock<std::mutex> lock = Host::GetSettingsLock();
  	SettingsInterface* si = Host::GetSettingsInterface();
  	if (!si || HasAnyBindingsForPad(*si, 0))
-@@ -732,6 +761,21 @@ void VMManager::WarnAboutUnconfiguredController()
+@@ -732,6 +763,21 @@ void VMManager::WarnAboutUnconfiguredController()
  
  void VMManager::ApplyGameFixes()
  {
@@ -24949,7 +24973,7 @@ index f6fda22..cc6fcda 100644
  	if (!HasBootedELF() && !GSDumpReplayer::IsReplayingDump())
  	{
  		// Instant DMA needs to be on for this BIOS (font rendering is broken without it, possible cache issues).
-@@ -739,6 +783,10 @@ void VMManager::ApplyGameFixes()
+@@ -739,6 +785,10 @@ void VMManager::ApplyGameFixes()
  
  		// Disable user's manual hardware fixes, it might be problematic.
  		EmuConfig.GS.ManualUserHacks = false;
@@ -24960,7 +24984,7 @@ index f6fda22..cc6fcda 100644
  		return;
  	}
  
-@@ -747,11 +795,27 @@ void VMManager::ApplyGameFixes()
+@@ -747,11 +797,27 @@ void VMManager::ApplyGameFixes()
  		return;
  
  	game->applyGameFixes(EmuConfig, EmuConfig.EnableGameFixes);
@@ -24988,7 +25012,7 @@ index f6fda22..cc6fcda 100644
  }
  
  void VMManager::ApplySettings()
-@@ -983,6 +1047,8 @@ std::string VMManager::GetSerialForGameSettings()
+@@ -983,6 +1049,8 @@ std::string VMManager::GetSerialForGameSettings()
  	// If we're running an ELF, we don't want to use the serial for any ISO override
  	// for game settings, since the game settings is where we define the override.
  	std::unique_lock lock(s_info_mutex);
@@ -24997,7 +25021,7 @@ index f6fda22..cc6fcda 100644
  	return s_elf_override.empty() ? std::string(s_disc_serial) : std::string();
  }
  
-@@ -1014,6 +1080,33 @@ bool VMManager::UpdateGameSettingsLayer()
+@@ -1014,6 +1082,33 @@ bool VMManager::UpdateGameSettingsLayer()
  		}
  	}
  
@@ -25031,7 +25055,7 @@ index f6fda22..cc6fcda 100644
  	std::string input_profile_name;
  	if (new_interface)
  		new_interface->GetStringValue("EmuCore", "InputProfileName", &input_profile_name);
-@@ -1064,7 +1157,17 @@ void VMManager::UpdateDiscDetails(bool booting)
+@@ -1064,7 +1159,17 @@ void VMManager::UpdateDiscDetails(bool booting)
  		bool serial_is_valid = false;
  		std::string title;
  
@@ -25050,7 +25074,7 @@ index f6fda22..cc6fcda 100644
  		{
  			s_disc_serial = GSDumpReplayer::GetDumpSerial();
  			s_disc_crc = GSDumpReplayer::GetDumpCRC();
-@@ -1095,7 +1198,7 @@ void VMManager::UpdateDiscDetails(bool booting)
+@@ -1095,7 +1200,7 @@ void VMManager::UpdateDiscDetails(bool booting)
  		}
  
  		// If we're booting an ELF, use its CRC, not the disc (if any).
@@ -25059,7 +25083,7 @@ index f6fda22..cc6fcda 100644
  			s_disc_crc = cdvdGetElfCRC(s_elf_override);
  
  		if (!booting && s_disc_serial == old_serial && s_disc_crc == old_crc)
-@@ -1169,7 +1272,7 @@ void VMManager::UpdateDiscDetails(bool booting)
+@@ -1169,7 +1274,7 @@ void VMManager::UpdateDiscDetails(bool booting)
  	ApplySettings();
  
  	// Patches are game-dependent, thus should get applied after game settings ia loaded.
@@ -25068,7 +25092,7 @@ index f6fda22..cc6fcda 100644
  
  	ReportGameChangeToHost();
  	if (MTGS::IsOpen())
-@@ -1202,12 +1305,21 @@ void VMManager::HandleELFChange(bool verbose_patches_if_changed)
+@@ -1202,12 +1307,21 @@ void VMManager::HandleELFChange(bool verbose_patches_if_changed)
  	// point is in the patch (e.g. WRC 4). So. Gross, but the only way to handle it really.
  	const u32 crc_to_report = HasBootedELF() ? s_current_crc : 0;
  
@@ -25090,7 +25114,7 @@ index f6fda22..cc6fcda 100644
  }
  
  void VMManager::UpdateELFInfo(std::string elf_path)
-@@ -1259,6 +1371,410 @@ bool VMManager::HasBootedELF()
+@@ -1259,6 +1373,410 @@ bool VMManager::HasBootedELF()
  	return s_current_crc != 0 && s_elf_executed;
  }
  
@@ -25492,7 +25516,7 @@ index f6fda22..cc6fcda 100644
 +		layer("USB2", "Type", "None");
 +	EmuConfig.BaseFilenames.Bios = bios;
 +
-+	Console.WriteLnFmt(Color_Green, "ACGAME: {} ({}), System {}, {} media '{}', boot '{}', BIOS '{}', dongle '{}', JVS mode {}{}",
++	Console.WarningFmt("ACGAME: {} ({}), System {}, {} media '{}', boot '{}', BIOS '{}', dongle '{}', JVS mode {}{}",
 +		serial, title, platform, media, ACATA::imgpath, s_elf_override, bios, dongle, static_cast<int>(mode),
 +		lightgun ? (two_guns ? ", two guns" : ", one gun") : "");
 +	return true;
@@ -25501,7 +25525,7 @@ index f6fda22..cc6fcda 100644
  bool VMManager::AutoDetectSource(const std::string& filename, Error* error)
  {
  	if (!filename.empty())
-@@ -1292,6 +1808,10 @@ bool VMManager::AutoDetectSource(const std::string& filename, Error* error)
+@@ -1292,6 +1810,10 @@ bool VMManager::AutoDetectSource(const std::string& filename, Error* error)
  			s_elf_override = filename;
  			return true;
  		}
@@ -25512,7 +25536,7 @@ index f6fda22..cc6fcda 100644
  		else
  		{
  			// TODO: Maybe we should check if it's a valid iso here...
-@@ -1373,6 +1893,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
+@@ -1373,6 +1895,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
  	// cancel any game list scanning, we need to use CDVD!
  	// TODO: we can get rid of this once, we make CDVD not use globals...
  	// (or make it thread-local, but that seems silly.)
@@ -25522,7 +25546,7 @@ index f6fda22..cc6fcda 100644
  	Host::CancelGameListRefresh();
  
  	s_state.store(VMState::Initializing, std::memory_order_release);
-@@ -1386,6 +1909,12 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
+@@ -1386,6 +1911,12 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
  
  		s_elf_override = {};
  		s_game_settings_override = {};
@@ -25535,7 +25559,7 @@ index f6fda22..cc6fcda 100644
  		ClearELFInfo();
  		ClearDiscDetails();
  
-@@ -1403,6 +1932,7 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
+@@ -1403,6 +1934,7 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
  	std::string state_to_load;
  
  	s_elf_override = boot_params.elf_override;
@@ -25543,7 +25567,7 @@ index f6fda22..cc6fcda 100644
  	if (!boot_params.save_state.empty())
  		state_to_load = boot_params.save_state;
  
-@@ -1457,6 +1987,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
+@@ -1457,6 +1989,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
  	// Playing GS dumps don't need a BIOS.
  	if (!GSDumpReplayer::IsReplayingDump())
  	{
@@ -25553,12 +25577,15 @@ index f6fda22..cc6fcda 100644
  		Console.WriteLn("Loading BIOS...");
  		if (!LoadBIOS())
  		{
-@@ -1475,7 +2008,13 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
+@@ -1475,7 +2010,16 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
  		cdvdLoadNVRAM();
  	}
  
 +	if (g_arcade_active)
++	{
 +		ACSRAM::ReadFile(); // PCSX2x6: the board's settings SRAM
++		Console.WarningFmt("ACGAME: BIOS: {} (zone {}, version {:04x})", BiosDescription, BiosZone, BiosVersion);
++	}
 +
  	Error cdvd_error;
 +#ifdef __PROSPERO__
@@ -25567,7 +25594,7 @@ index f6fda22..cc6fcda 100644
  	Console.WriteLn("Opening CDVD...");
  	if (!DoCDVDopen(&cdvd_error))
  	{
-@@ -1560,6 +2099,8 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
+@@ -1560,6 +2104,8 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
  	s_cpu_implementation_changed = false;
  	UpdateCPUImplementations();
  	mmap_ResetBlockTracking();
@@ -25576,7 +25603,7 @@ index f6fda22..cc6fcda 100644
  	memSetExtraMemMode(EmuConfig.Cpu.ExtraMemory);
  	Internal::ClearCPUExecutionCaches();
  	FPControlRegister::SetCurrent(EmuConfig.Cpu.FPUFPCR);
-@@ -1569,6 +2110,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
+@@ -1569,6 +2115,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
  
  	Console.WriteLn("Opening GS...");
  	s_gs_open_on_initialize = MTGS::IsOpen();
@@ -25586,7 +25613,7 @@ index f6fda22..cc6fcda 100644
  	if (!s_gs_open_on_initialize && !MTGS::WaitForOpen())
  	{
  		// we assume GS is going to report its own error
-@@ -1582,6 +2126,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
+@@ -1582,6 +2131,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
  	};
  
  	Console.WriteLn("Opening SPU2...");
@@ -25596,7 +25623,7 @@ index f6fda22..cc6fcda 100644
  	if (!SPU2::Open())
  	{
  		Error::SetString(error, TRANSLATE_STR("VMManager", "Failed to initialize SPU2."));
-@@ -1591,6 +2138,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
+@@ -1591,6 +2143,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
  
  
  	Console.WriteLn("Initializing Pad...");
@@ -25606,7 +25633,7 @@ index f6fda22..cc6fcda 100644
  	if (!Pad::Initialize())
  	{
  		Error::SetString(error, TRANSLATE_STR("VMManager", "Failed to initialize PAD."));
-@@ -1600,6 +2150,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
+@@ -1600,6 +2155,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
  	ScopedGuard close_pad = &Pad::Shutdown;
  
  	Console.WriteLn("Initializing SIO2...");
@@ -25616,7 +25643,7 @@ index f6fda22..cc6fcda 100644
  	if (!g_Sio2.Initialize())
  	{
  		Error::SetString(error, TRANSLATE_STR("VMManager", "Failed to initialize SIO2."));
-@@ -1620,6 +2173,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
+@@ -1620,6 +2178,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
  	};
  
  	Console.WriteLn("Opening DEV9...");
@@ -25626,7 +25653,7 @@ index f6fda22..cc6fcda 100644
  	if (DEV9init() != 0 || DEV9open() != 0)
  	{
  		Error::SetString(error, TRANSLATE_STR("VMManager", "Failed to initialize DEV9."));
-@@ -1631,6 +2187,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
+@@ -1631,6 +2192,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
  	};
  
  	Console.WriteLn("Opening USB...");
@@ -25636,7 +25663,7 @@ index f6fda22..cc6fcda 100644
  	if (!USBopen())
  	{
  		Error::SetString(error, TRANSLATE_STR("VMManager", "Failed to initialize USB."));
-@@ -1772,11 +2331,26 @@ void VMManager::Shutdown(bool save_resume_state)
+@@ -1772,11 +2336,26 @@ void VMManager::Shutdown(bool save_resume_state)
  	if (GSDumpReplayer::IsReplayingDump())
  		GSDumpReplayer::Shutdown();
  	else
@@ -25663,7 +25690,7 @@ index f6fda22..cc6fcda 100644
  	FullscreenUI::OnVMDestroyed();
  	SaveStateSelectorUI::Clear();
  	UpdateInhibitScreensaver(false);
-@@ -1935,6 +2509,21 @@ std::string VMManager::GetCurrentSaveStateFileName(s32 slot, bool backup)
+@@ -1935,6 +2514,21 @@ std::string VMManager::GetCurrentSaveStateFileName(s32 slot, bool backup)
  	return GetSaveStateFileName(s_disc_serial.c_str(), s_disc_crc, slot, backup);
  }
  
@@ -25685,7 +25712,7 @@ index f6fda22..cc6fcda 100644
  bool VMManager::DoLoadState(const char* filename, Error* error)
  {
  	if (GSDumpReplayer::IsReplayingDump())
-@@ -1942,6 +2531,25 @@ bool VMManager::DoLoadState(const char* filename, Error* error)
+@@ -1942,6 +2536,25 @@ bool VMManager::DoLoadState(const char* filename, Error* error)
  		Error::SetString(error, TRANSLATE_STR("VMManager", "Cannot load state while replaying a GS dump."));
  		return false;
  	}
@@ -25711,7 +25738,7 @@ index f6fda22..cc6fcda 100644
  	GSCapture::FlushAudioOnly();
  	Host::OnSaveStateLoading(filename);
  
-@@ -2251,6 +2859,9 @@ void VMManager::UpdateTargetSpeed()
+@@ -2251,6 +2864,9 @@ void VMManager::UpdateTargetSpeed()
  	s_target_speed_can_sync_to_host = false;
  	s_target_speed_synced_to_host = false;
  	s_use_vsync_for_timing = false;
@@ -25721,7 +25748,7 @@ index f6fda22..cc6fcda 100644
  
  	if (EmuConfig.EmulationSpeed.SyncToHostRefreshRate)
  	{
-@@ -2258,13 +2869,55 @@ void VMManager::UpdateTargetSpeed()
+@@ -2258,13 +2874,55 @@ void VMManager::UpdateTargetSpeed()
  		// We can at least avoid the query in the first place if we're not using sync to host.
  		if (const std::optional<float> host_refresh_rate = GSGetHostRefreshRate(); host_refresh_rate.has_value())
  		{
@@ -25778,7 +25805,7 @@ index f6fda22..cc6fcda 100644
  
  			Console.WriteLn("Refresh rate: Host=%fhz Guest=%fhz Ratio=%f - %s %s",
  				host_refresh_rate.value(), frame_rate, host_to_guest_ratio,
-@@ -2308,10 +2961,64 @@ float VMManager::GetFrameRate()
+@@ -2308,10 +2966,64 @@ float VMManager::GetFrameRate()
  void VMManager::ResetFrameLimiter()
  {
  	s_limiter_frame_start = GetCPUTicks();
@@ -25843,7 +25870,7 @@ index f6fda22..cc6fcda 100644
  	if (s_target_speed == 0.0f || s_use_vsync_for_timing)
  		return;
  
-@@ -2329,6 +3036,13 @@ void VMManager::Internal::Throttle(bool vsync_start)
+@@ -2329,6 +3041,13 @@ void VMManager::Internal::Throttle(bool vsync_start)
  		return;
  	}
  
@@ -25857,7 +25884,7 @@ index f6fda22..cc6fcda 100644
  	// Conversion of delta from CPU ticks (microseconds) to milliseconds
  	const s32 msec = static_cast<s32>((sDeltaTime * -1000) / static_cast<s64>(GetTickFrequency()));
  
-@@ -2345,6 +3059,7 @@ void VMManager::Internal::Throttle(bool vsync_start)
+@@ -2345,6 +3064,7 @@ void VMManager::Internal::Throttle(bool vsync_start)
  	while (GetCPUTicks() < uExpectedEnd)
  	{
  	}
@@ -25865,7 +25892,7 @@ index f6fda22..cc6fcda 100644
  
  	if (!vsync_start)
  	{
-@@ -2464,6 +3179,11 @@ bool VMManager::ChangeGSDump(const std::string& path)
+@@ -2464,6 +3184,11 @@ bool VMManager::ChangeGSDump(const std::string& path)
  	return true;
  }
  
@@ -25877,7 +25904,7 @@ index f6fda22..cc6fcda 100644
  bool VMManager::IsElfFileName(const std::string_view path)
  {
  	return StringUtil::EndsWithNoCase(path, ".elf");
-@@ -2500,7 +3220,8 @@ bool VMManager::IsDiscFileName(const std::string_view path)
+@@ -2500,7 +3225,8 @@ bool VMManager::IsDiscFileName(const std::string_view path)
  
  bool VMManager::IsLoadableFileName(const std::string_view path)
  {
@@ -25887,7 +25914,7 @@ index f6fda22..cc6fcda 100644
  }
  
  #ifdef _WIN32
-@@ -2760,7 +3481,7 @@ void VMManager::UpdateCPUImplementations()
+@@ -2760,7 +3486,7 @@ void VMManager::UpdateCPUImplementations()
  	psxCpu = CHECK_IOPREC ? &psxRec : &psxInt;
  
  	CpuVU0 = EmuConfig.Cpu.Recompiler.EnableVU0 ? static_cast<BaseVUmicroCPU*>(&CpuMicroVU0) : static_cast<BaseVUmicroCPU*>(&CpuIntVU0);
@@ -25896,7 +25923,7 @@ index f6fda22..cc6fcda 100644
  #else
  	Cpu = &intCpu;
  	psxCpu = &psxInt;
-@@ -3005,6 +3726,10 @@ void VMManager::CheckForCPUConfigChanges(const Pcsx2Config& old_config)
+@@ -3005,6 +3731,10 @@ void VMManager::CheckForCPUConfigChanges(const Pcsx2Config& old_config)
  
  	Console.WriteLn("Updating CPU configuration...");
  	FPControlRegister::SetCurrent(EmuConfig.Cpu.FPUFPCR);
@@ -25907,7 +25934,7 @@ index f6fda22..cc6fcda 100644
  	Internal::ClearCPUExecutionCaches();
  	memBindConditionalHandlers();
  
-@@ -3043,6 +3768,13 @@ void VMManager::CheckForGSConfigChanges(const Pcsx2Config& old_config)
+@@ -3043,6 +3773,13 @@ void VMManager::CheckForGSConfigChanges(const Pcsx2Config& old_config)
  		UpdateTargetSpeed();
  		MTGS::UpdateVSyncMode();
  	}
@@ -25921,7 +25948,7 @@ index f6fda22..cc6fcda 100644
  
  	MTGS::ApplySettings();
  }
-@@ -3188,7 +3920,7 @@ void VMManager::ReloadPatches(bool reload_files, bool reload_enabled_list, bool
+@@ -3188,7 +3925,7 @@ void VMManager::ReloadPatches(bool reload_files, bool reload_enabled_list, bool
  	if (!HasValidVM())
  		return;
  
@@ -25930,7 +25957,7 @@ index f6fda22..cc6fcda 100644
  
  	// Might change widescreen mode.
  	if (Patch::ReloadPatchAffectingOptions())
-@@ -3707,7 +4439,21 @@ void VMManager::SetHardwareDependentDefaultSettings(SettingsInterface& si)
+@@ -3707,7 +4444,21 @@ void VMManager::SetHardwareDependentDefaultSettings(SettingsInterface& si)
  
  static void InitializeProcessorList()
  {
@@ -25952,7 +25979,7 @@ index f6fda22..cc6fcda 100644
  }
  
  void VMManager::SetHardwareDependentDefaultSettings(SettingsInterface& si)
-@@ -3722,8 +4468,66 @@ void VMManager::EnsureCPUInfoInitialized()
+@@ -3722,8 +4473,66 @@ void VMManager::EnsureCPUInfoInitialized()
  	std::call_once(s_processor_list_initialized, InitializeProcessorList);
  }
  

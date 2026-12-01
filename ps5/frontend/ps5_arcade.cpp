@@ -28,10 +28,13 @@
 #include "USB/USB.h"
 #include "VMManager.h"
 
+#include "common/Console.h"
 #include "common/SettingsInterface.h"
+#include "common/Timer.h"
 
 #include "fmt/format.h"
 
+#include <atomic>
 #include <span>
 #include <utility>
 #include <string>
@@ -89,6 +92,19 @@ namespace
 	};
 } // namespace
 
+namespace
+{
+	std::atomic<bool> s_log_window{false};
+	std::atomic<double> s_log_window_opened{0.0};
+} // namespace
+
+bool PS5Arcade::LogWindow()
+{
+	if (!s_log_window.load(std::memory_order_relaxed))
+		return false;
+	return Common::Timer::ConvertValueToSeconds(Common::Timer::GetCurrentValue()) - s_log_window_opened.load(std::memory_order_relaxed) < 60.0;
+}
+
 void PS5Arcade::GameChanged()
 {
 	static bool s_arcade = false; // the last game was an arcade game: its JVS bindings are to go
@@ -96,8 +112,19 @@ void PS5Arcade::GameChanged()
 	if (!VMManager::IsArcadeGameRunning() || VMManager::GetDiscSerial().empty())
 	{
 		if (std::exchange(s_arcade, false))
+		{
+			s_log_window.store(false, std::memory_order_relaxed);
+			SetHostLogInfo(false);
 			VMManager::ReloadInputBindings(true);
+		}
 		return;
+	}
+	if (!s_arcade)
+	{
+		// The emulator's info lines into the boot log for a minute (LogWindow).
+		s_log_window_opened.store(Common::Timer::ConvertValueToSeconds(Common::Timer::GetCurrentValue()), std::memory_order_relaxed);
+		s_log_window.store(true, std::memory_order_relaxed);
+		SetHostLogInfo(true);
 	}
 	s_arcade = true;
 

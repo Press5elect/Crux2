@@ -784,15 +784,18 @@ void PS5Host::ApplyGameFolders()
 
 void PS5Host::LogCallback(LOGLEVEL level, ConsoleColors color, std::string_view message)
 {
-	// Errors and warnings also go into the boot log, which is the file a user is asked for.
-	if (level > LOGLEVEL_WARNING || message.empty())
+	// Errors and warnings also go into the boot log, which is the file a user is asked for; for the first
+	// minute of an arcade game, everything the emulator says (its EE and IOP consoles: the boot loader's and
+	// the board's modules' words), PS5Arcade::LogWindow.
+	const bool arcade_window = PS5Arcade::LogWindow();
+	if ((level > LOGLEVEL_WARNING && !(arcade_window && level <= LOGLEVEL_INFO)) || message.empty())
 		return;
 
 	// Not more than a few of them a second, though: each line is a write to the title folder and a
 	// call into the kernel's log, made on whichever thread warns, and a game that warns on every
 	// frame (or on every page of a memory card) would be slowed by its own log. What is left out
 	// is counted, and the emulator's own log (logs/emulog.txt) has every line.
-	static constexpr u32 LINES_PER_SECOND = 20;
+	const u32 LINES_PER_SECOND = arcade_window ? 200 : 20;
 	static std::mutex s_mutex;
 	static Common::Timer s_window;
 	static u32 s_lines = 0;
@@ -818,7 +821,13 @@ void PS5Host::LogCallback(LOGLEVEL level, ConsoleColors color, std::string_view 
 
 	if (dropped_before > 0)
 		ps5px_log("(%u more warnings in the second before this were not written here)", dropped_before);
-	ps5px_log("%s: %.*s", (level == LOGLEVEL_ERROR) ? "error" : "warning", static_cast<int>(message.size()), message.data());
+	ps5px_log("%s: %.*s", (level == LOGLEVEL_ERROR) ? "error" : (level == LOGLEVEL_WARNING) ? "warning" : "emu",
+		static_cast<int>(message.size()), message.data());
+}
+
+void PS5Arcade::SetHostLogInfo(bool info)
+{
+	Log::SetHostOutputLevel(info ? LOGLEVEL_INFO : LOGLEVEL_WARNING, &PS5Host::LogCallback);
 }
 
 void Host::LoadSettings(SettingsInterface& si, std::unique_lock<std::mutex>& lock)

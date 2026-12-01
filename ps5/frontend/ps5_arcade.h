@@ -12,4 +12,11 @@ namespace PS5Arcade
 	// gun game's GunCon 2 ports their buttons; the bindings are loaded again (the JVS ones are registered
 	// only while an arcade game runs).
 	void GameChanged();
+
+	// For a minute from an arcade game's start: the boot log takes the emulator's info lines too (its EE and
+	// IOP consoles), PS5Host::LogCallback. The host output takes info lines from the game's start to its end (SetHostLogInfo).
+	bool LogWindow();
+
+	// The emulator's info lines to the host's log callback, or only its warnings and errors (ps5_host.cpp).
+	void SetHostLogInfo(bool info);
 } // namespace PS5Arcade
