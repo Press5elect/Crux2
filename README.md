@@ -524,9 +524,11 @@ have not run an arcade game on a console yet.
 
 - **The BIOS**: put the arcade (COH-H) BIOS in `bios/` with your PlayStation 2 BIOS. An arcade game
   takes it by itself; your PlayStation 2 games keep theirs.
-- **The game**: a file named `<gameid>.acgame` (an INI file) in a games folder, beside a folder named
-  after the game's ID that holds its media (`<gameid>.chd`, a CD, a DVD or a hard disk image) and its
-  boot program (`boot.elf`). The smallest `.acgame`:
+- **The game**: its media as `<gameid>.chd` (a CD, a DVD or a hard disk image; `NM00004.chd`, or any
+  image in a folder named `NM00004`) with its boot program `boot.elf` beside it, in a games folder. That
+  is enough for a game the database knows. To set anything, add `<gameid>.acgame` (an INI file) beside
+  the image's folder (PCSX2x6's layout: `NM00004.acgame`, and `NM00004/` holding `NM00004.chd` and
+  `boot.elf`); then the `.acgame` is the game in the library. The smallest `.acgame`:
 
   ```ini
   [game]

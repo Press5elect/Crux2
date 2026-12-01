@@ -9,7 +9,7 @@ not shown). The full notes of each published release are in
 ## Unreleased
 
 - Added: **Arcade games** (Namco System 246, System 256 and Super System 256), with PCSX2x6's code: an
-  `.acgame` file in a games folder boots the game with its arcade BIOS, dongle and media (CD, DVD or a hard
+  `.acgame` file in a games folder (or the game's image alone, named for its ID) boots the game with its arcade BIOS, dongle and media (CD, DVD or a hard
   disk image), on a shelf of its own in the library. The cabinet's controls get the controllers' buttons the
   first time a game starts (a coin on the touch pad's left half, Service on R3, Test on L3); light gun games
   aim with the motion sensor or a PlayStation Move, as GunCon 2 games do. PlayStation 2 games run as before:
