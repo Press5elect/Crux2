@@ -1455,6 +1455,8 @@ std::vector<int> tabsOf(const Game& g)
 		tabs.push_back(GameOwn);
 		tabs.push_back(GamePatches);
 	}
+	else if (isArcadeGame(g.info))
+		tabs.push_back(GameOwn); // an arcade game's settings are kept by its serial (NMxxxxx_00000000.ini)
 	if (be->texturePackShelf() != nullptr && !g.info.serial.empty() && g.info.kind == GameInfo::PS2)
 		tabs.push_back(GameTextures);
 	return tabs;

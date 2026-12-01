@@ -203,7 +203,7 @@ GameInfo runningGame(const Running& running, bool fromDisc)
 
 bool openOwn(const Running& running)
 {
-	if (!qm.ownOpen && running.valid && running.crc != 0)
+	if (!qm.ownOpen && running.valid && (running.crc != 0 || bp::isArcadeGame(runningGame(running, false))))
 	{
 		qm.ownOpen = be->openGame(runningGame(running, false));
 		ownSettingsChanged();
