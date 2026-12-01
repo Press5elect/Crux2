@@ -545,9 +545,11 @@ have not run an arcade game on a console yet.
   `media=` (CD, DVD or HDD), `mediasrc=` (the image's name), `elf=` (the boot program), `dongle=`,
   `card=` (a second card, for games that save to one), `subdir=`, `256Region=` (ASIA4, ASIA5 or JAPAN
   for a System 256 game), `jvsmode=` (lightgun, fighting, racing, standard, drum, twinstick, touch).
-- **The boot program**: each game's `boot.elf` (PCSX2x6's Proverb loader, built for that game), beside
-  the image or in `arcade/<gameid>/` of the title folder: Proverb's `bin/` folder, put there as
-  `arcade/`, serves every game.
+- **The boot program**: each game's `boot.elf` (PCSX2x6's Proverb loader, built for that game: its
+  `bin/<gameid>/boot.elf`, not the generic `proverb.elf`), beside the image or in `arcade/<gameid>/` of
+  the title folder. One found elsewhere (a network share) is copied to `arcade/<gameid>/` and used from
+  there: the board opens it through `host:`, which reaches only the console's own storage. The board's
+  settings (its SRAM, `sram.bin`) are kept in that folder too.
 - **The dongle**: `<gameid>.ps2` in `memcards/`, or a dump named for the game (`NM00026 TED1, Ver.A13
   ....bin`) in `memcards/` or beside the image. With several, the one whose code (`TED1`) is the disc's
   is taken. A dump from beside the image is copied into `memcards/` once and used from there (a game
