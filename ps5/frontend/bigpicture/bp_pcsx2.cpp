@@ -1108,6 +1108,8 @@ public:
 	{
 		VMBootParameters params;
 		params.filename = game.path;
+		if (game.kind == bp::GameInfo::Arcade && !VMManager::IsArcadeGameFileName(game.path))
+			params.arcade_game_id = game.serial; // an arcade disc known by its name
 		if (game.source == 3)
 		{
 			// From a disc drive: the watcher gets out of that drive first, and stays out until the
@@ -1130,6 +1132,8 @@ public:
 	{
 		VMBootParameters params;
 		params.filename = game.path;
+		if (game.kind == bp::GameInfo::Arcade && !VMManager::IsArcadeGameFileName(game.path))
+			params.arcade_game_id = game.serial; // an arcade disc known by its name
 		params.save_state = statePath;
 		Boot(std::move(params));
 	}

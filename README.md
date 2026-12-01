@@ -526,7 +526,11 @@ have not run an arcade game on a console yet.
   takes it by itself; your PlayStation 2 games keep theirs.
 - **The game**: its media as `<gameid>.chd` (a CD, a DVD or a hard disk image; `NM00004.chd`, or any
   image in a folder named `NM00004`) with its boot program `boot.elf` beside it, in a games folder. That
-  is enough for a game the database knows. To set anything, add `<gameid>.acgame` (an INI file) beside
+  is enough for a game the database knows. An arcade disc dumped as an ISO holds only the game's data
+  files (`.dat`; its program is on the dongle), so nothing in it names the game: an ISO that is not a
+  PlayStation disc is matched by its file name (or its folder's) to the database's names, `Some Game 4
+  (Japan).iso` or `somegame4.iso` for "Some Game 4"; a name it cannot place is left out, and naming the file
+  `NMxxxxx.iso` always works. To set anything, add `<gameid>.acgame` (an INI file) beside
   the image's folder (PCSX2x6's layout: `NM00004.acgame`, and `NM00004/` holding `NM00004.chd` and
   `boot.elf`); then the `.acgame` is the game in the library. The smallest `.acgame`:
 
