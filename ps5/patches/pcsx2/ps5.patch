@@ -19931,7 +19931,7 @@ index baaff0a..00003a3 100644
  	struct TrackHash
  	{
 diff --git a/pcsx2/GameList.cpp b/pcsx2/GameList.cpp
-index 85adc52..6e140e9 100644
+index 85adc52..2177a53 100644
 --- a/pcsx2/GameList.cpp
 +++ b/pcsx2/GameList.cpp
 @@ -37,7 +37,7 @@ namespace GameList
@@ -19939,7 +19939,7 @@ index 85adc52..6e140e9 100644
  	{
  		GAME_LIST_CACHE_SIGNATURE = 0x45434C47,
 -		GAME_LIST_CACHE_VERSION = 34,
-+		GAME_LIST_CACHE_VERSION = 36, // Crux2: 35 the arcade games (EntryType::ARCADE), 36 their images known by name
++		GAME_LIST_CACHE_VERSION = 37, // Crux2: 35 the arcade games (EntryType::ARCADE), 36-37 their images
  
  
  		PLAYED_TIME_SERIAL_LENGTH = 32,
@@ -20005,7 +20005,7 @@ index 85adc52..6e140e9 100644
  	else
  	{
  		params->filename.clear();
-@@ -273,6 +291,55 @@ bool GameList::GetIsoSerialAndCRC(const std::string& path, s32* disc_type, std::
+@@ -273,6 +291,65 @@ bool GameList::GetIsoSerialAndCRC(const std::string& path, s32* disc_type, std::
  	return true;
  }
  
@@ -20054,6 +20054,16 @@ index 85adc52..6e140e9 100644
 +	}
 +	if (entry->title.empty())
 +		entry->title = Path::GetFileTitle(path);
++	else if (!VMManager::IsArcadeGameFileName(path) && Path::GetFileTitle(path).size() > 7 &&
++			 StringUtil::StartsWithNoCase(Path::GetFileTitle(path), entry->serial))
++	{
++		// Crux2: an image named "<gameid> <version> ..." keeps its version in the title (a game's discs differ).
++		std::string_view rest = Path::GetFileTitle(path).substr(7);
++		while (!rest.empty() && (rest.front() == ' ' || rest.front() == '_' || rest.front() == '-'))
++			rest.remove_prefix(1);
++		if (!rest.empty())
++			entry->title = fmt::format("{} ({})", entry->title, rest);
++	}
 +	Console.WriteLn("GameList: arcade game %s (%s): %s", entry->serial.c_str(), entry->title.c_str(), path.c_str());
 +	return true;
 +}
@@ -20061,7 +20071,7 @@ index 85adc52..6e140e9 100644
  bool GameList::GetElfListEntry(const std::string& path, GameList::Entry* entry)
  {
  	// Avoid loading the whole file into memory in one go.
-@@ -373,6 +440,12 @@ GameList::Region GameList::ParseDatabaseRegion(const std::string_view db_region)
+@@ -373,6 +450,12 @@ GameList::Region GameList::ParseDatabaseRegion(const std::string_view db_region)
  		return Region::PAL_S;
  	else if (db_region.starts_with("PAL-UK"))
  		return Region::PAL_UK;
@@ -20074,7 +20084,7 @@ index 85adc52..6e140e9 100644
  	else
  		return Region::Other;
  	// clang-format on
-@@ -384,9 +457,29 @@ bool GameList::GetIsoListEntry(const std::string& path, GameList::Entry* entry)
+@@ -384,9 +467,29 @@ bool GameList::GetIsoListEntry(const std::string& path, GameList::Entry* entry)
  	if (!FileSystem::StatFile(path.c_str(), &sd))
  		return false;
  
@@ -20107,7 +20117,7 @@ index 85adc52..6e140e9 100644
  
  	switch (disc_type)
  	{
-@@ -440,6 +533,19 @@ bool GameList::PopulateEntryFromPath(const std::string& path, GameList::Entry* e
+@@ -440,6 +543,19 @@ bool GameList::PopulateEntryFromPath(const std::string& path, GameList::Entry* e
  {
  	if (VMManager::IsElfFileName(path.c_str()))
  		return GetElfListEntry(path, entry);
@@ -24834,7 +24844,7 @@ index 3356134..1324012 100644
  
  	static void pad_handle_data(USBDevice* dev, USBPacket* p)
 diff --git a/pcsx2/VMManager.cpp b/pcsx2/VMManager.cpp
-index f6fda22..5403f43 100644
+index f6fda22..cc6fcda 100644
 --- a/pcsx2/VMManager.cpp
 +++ b/pcsx2/VMManager.cpp
 @@ -40,9 +40,24 @@
@@ -25067,7 +25077,7 @@ index f6fda22..5403f43 100644
  }
  
  void VMManager::UpdateELFInfo(std::string elf_path)
-@@ -1259,6 +1371,314 @@ bool VMManager::HasBootedELF()
+@@ -1259,6 +1371,410 @@ bool VMManager::HasBootedELF()
  	return s_current_crc != 0 && s_elf_executed;
  }
  
@@ -25119,14 +25129,26 @@ index f6fda22..5403f43 100644
 +	return true;
 +}
 +
++// The gameid a name starts with: "NM00026", "NM00026 TED1 DVD0 (DVD-ROM)", "nm00026_ted1" (dumps are named so).
++static std::string ArcadeGameIdOfName(std::string_view name)
++{
++	if (name.size() < 7)
++		return {};
++	std::string id = StringUtil::toUpper(name.substr(0, 7));
++	if (!IsArcadeGameId(id) || (name.size() > 7 && std::isalnum(static_cast<unsigned char>(name[7]))))
++		return {};
++	return id;
++}
++
 +bool VMManager::GetArcadeImageGameId(const std::string_view path, std::string* gameid)
 +{
++	// (Not a .bin: arcade dumps name their dongles <gameid> ... .bin.)
 +	if (!IsDiscFileName(path) || StringUtil::EndsWithNoCase(path, ".bin"))
 +		return false;
-+	std::string id(Path::GetFileTitle(path));
-+	if (!IsArcadeGameId(id))
-+		id = std::string(Path::GetFileName(Path::GetDirectory(path)));
-+	if (!IsArcadeGameId(id))
++	std::string id = ArcadeGameIdOfName(Path::GetFileTitle(path));
++	if (id.empty())
++		id = ArcadeGameIdOfName(Path::GetFileName(Path::GetDirectory(path)));
++	if (id.empty())
 +		return false;
 +	const GameDatabaseSchema::GameEntry* db = GameDatabase::findGame(id);
 +	if (!db || db->arcade.media.empty())
@@ -25212,6 +25234,70 @@ index f6fda22..5403f43 100644
 +	PSXCLK = 36864000;
 +}
 +
++// Crux2: the dongle of an arcade game, when its .acgame names none: <gameid>.ps2 in the memory card folder,
++// else a dump named for the game ("NM00026 TED1, Ver.A13 ....bin", .ps2 or .mc2) in the memory card folder,
++// beside the game's image or .acgame, or in its folder; one sharing the image's version code (the word
++// after the gameid: TED1) first. One from outside the memory card folder is copied into it once (a game
++// writes to its dongle: the dump stays as it was) and used from there. Its name there, or empty.
++static std::string FindArcadeDongle(const std::string& serial, const std::string& image, const std::string& acgame_dir, const std::string& basedir)
++{
++	if (FileSystem::FileExists(Path::Combine(EmuFolders::MemoryCards, serial + ".ps2").c_str()))
++		return serial + ".ps2";
++
++	const auto code_of = [&serial](std::string_view name) {
++		// The first word after the gameid, in capitals: "NM00026 TED1, Ver.A13" -> "TED1".
++		std::string_view rest = name.size() > serial.size() ? name.substr(serial.size()) : std::string_view();
++		while (!rest.empty() && !std::isalnum(static_cast<unsigned char>(rest.front())))
++			rest.remove_prefix(1);
++		size_t n = 0;
++		while (n < rest.size() && std::isalnum(static_cast<unsigned char>(rest[n])))
++			n++;
++		return StringUtil::toUpper(rest.substr(0, n));
++	};
++	const std::string want = image.empty() ? std::string() : code_of(Path::GetFileTitle(image));
++
++	std::string best;
++	int best_score = -1;
++	std::vector<std::string> dirs = {EmuFolders::MemoryCards, acgame_dir, basedir};
++	if (!image.empty())
++		dirs.emplace_back(Path::GetDirectory(image));
++	for (const std::string& dir : dirs)
++	{
++		FileSystem::FindResultsArray files;
++		FileSystem::FindFiles(dir.c_str(), "*", FILESYSTEM_FIND_FILES | FILESYSTEM_FIND_HIDDEN_FILES, &files);
++		std::sort(files.begin(), files.end(), [](const auto& a, const auto& b) { return a.FileName < b.FileName; });
++		for (const FILESYSTEM_FIND_DATA& fd : files)
++		{
++			const std::string_view name = Path::GetFileName(fd.FileName);
++			if (ArcadeGameIdOfName(name) != serial || fd.Size < (1 << 20) ||
++				!(StringUtil::EndsWithNoCase(name, ".bin") || StringUtil::EndsWithNoCase(name, ".ps2") || StringUtil::EndsWithNoCase(name, ".mc2")))
++				continue;
++			const std::string_view title = Path::GetFileTitle(name);
++			const int score = (!want.empty() && code_of(title) == want ? 2 : 0) + (title.find("Live Monitor") == std::string_view::npos ? 1 : 0);
++			if (score > best_score)
++			{
++				best_score = score;
++				best = fd.FileName;
++			}
++		}
++	}
++	if (best.empty())
++		return {};
++
++	const std::string name(Path::GetFileName(best));
++	const std::string in_cards = Path::Combine(EmuFolders::MemoryCards, name);
++	if (!FileSystem::FileExists(in_cards.c_str()))
++	{
++		if (!FileSystem::CopyFilePath(best.c_str(), in_cards.c_str(), false))
++		{
++			Console.ErrorFmt("ACGAME: cannot copy the dongle '{}' to the memory card folder", best);
++			return {};
++		}
++		Console.WriteLnFmt(Color_Green, "ACGAME: dongle '{}' copied to the memory card folder", best);
++	}
++	return name;
++}
++
 +static bool LoadArcadeGame(const std::string& filename, Error* error)
 +{
 +	ClearArcadeGame();
@@ -25287,10 +25373,13 @@ index f6fda22..5403f43 100644
 +	}
 +
 +	// Slot 1 (mc0:) is the dongle (boot modules), slot 2 (mc1:) a game's own card, if it has one.
-+	const std::string dongle = ini.GetStringValue("data", "dongle", fmt::format("{}.ps2", serial).c_str());
-+	if (!FileSystem::FileExists(Path::Combine(EmuFolders::MemoryCards, dongle).c_str()))
++	std::string dongle = ini.GetStringValue("data", "dongle", "");
++	if (dongle.empty())
++		dongle = FindArcadeDongle(serial, image ? filename : std::string(), acgame_dir, basedir);
++	if (dongle.empty() || !FileSystem::FileExists(Path::Combine(EmuFolders::MemoryCards, dongle).c_str()))
 +	{
-+		Error::SetStringFmt(error, "The dongle '{}' is not in the memory card folder.", dongle);
++		Error::SetStringFmt(error, "No dongle for {}: put it ({}.ps2, or a dump named {} ....bin) in the memory card folder or beside the game.",
++			serial, serial, serial);
 +		return false;
 +	}
 +	const std::string card = ini.GetStringValue("data", "card", "");
@@ -25300,11 +25389,28 @@ index f6fda22..5403f43 100644
 +		return false;
 +	}
 +
-+	std::string elf = ini.GetStringValue("data", "elf", "boot.elf");
-+	elf = Path::IsAbsolute(elf) ? elf : Path::Combine(basedir, elf);
-+	if (!FileSystem::FileExists(elf.c_str()))
++	// The boot program: elf= (beside the game), else boot.elf beside the game, in a folder of the gameid beside
++	// it, or (Crux2) in arcade/<gameid>/ of the title folder (where Proverb's bin/ folder goes, one for all).
++	const std::string elf_name = ini.GetStringValue("data", "elf", "");
++	std::string elf;
++	if (!elf_name.empty())
++		elf = Path::IsAbsolute(elf_name) ? elf_name : Path::Combine(basedir, elf_name);
++	else
 +	{
-+		Error::SetStringFmt(error, "The boot program '{}' does not exist.", elf);
++		for (const std::string& candidate : {Path::Combine(basedir, "boot.elf"), Path::Combine(Path::Combine(basedir, serial), "boot.elf"),
++				 Path::Combine(Path::Combine(Path::Combine(EmuFolders::DataRoot, "arcade"), serial), "boot.elf")})
++		{
++			if (FileSystem::FileExists(candidate.c_str()))
++			{
++				elf = candidate;
++				break;
++			}
++		}
++	}
++	if (elf.empty() || !FileSystem::FileExists(elf.c_str()))
++	{
++		Error::SetStringFmt(error, "No boot program for {}: put its boot.elf beside the game or in arcade/{}/ of the title folder.",
++			serial, serial);
 +		return false;
 +	}
 +
@@ -25382,7 +25488,7 @@ index f6fda22..5403f43 100644
  bool VMManager::AutoDetectSource(const std::string& filename, Error* error)
  {
  	if (!filename.empty())
-@@ -1292,6 +1712,10 @@ bool VMManager::AutoDetectSource(const std::string& filename, Error* error)
+@@ -1292,6 +1808,10 @@ bool VMManager::AutoDetectSource(const std::string& filename, Error* error)
  			s_elf_override = filename;
  			return true;
  		}
@@ -25393,7 +25499,7 @@ index f6fda22..5403f43 100644
  		else
  		{
  			// TODO: Maybe we should check if it's a valid iso here...
-@@ -1373,6 +1797,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
+@@ -1373,6 +1893,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
  	// cancel any game list scanning, we need to use CDVD!
  	// TODO: we can get rid of this once, we make CDVD not use globals...
  	// (or make it thread-local, but that seems silly.)
@@ -25403,7 +25509,7 @@ index f6fda22..5403f43 100644
  	Host::CancelGameListRefresh();
  
  	s_state.store(VMState::Initializing, std::memory_order_release);
-@@ -1386,6 +1813,12 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
+@@ -1386,6 +1909,12 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
  
  		s_elf_override = {};
  		s_game_settings_override = {};
@@ -25416,7 +25522,7 @@ index f6fda22..5403f43 100644
  		ClearELFInfo();
  		ClearDiscDetails();
  
-@@ -1403,6 +1836,7 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
+@@ -1403,6 +1932,7 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
  	std::string state_to_load;
  
  	s_elf_override = boot_params.elf_override;
@@ -25424,7 +25530,7 @@ index f6fda22..5403f43 100644
  	if (!boot_params.save_state.empty())
  		state_to_load = boot_params.save_state;
  
-@@ -1457,6 +1891,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
+@@ -1457,6 +1987,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
  	// Playing GS dumps don't need a BIOS.
  	if (!GSDumpReplayer::IsReplayingDump())
  	{
@@ -25434,7 +25540,7 @@ index f6fda22..5403f43 100644
  		Console.WriteLn("Loading BIOS...");
  		if (!LoadBIOS())
  		{
-@@ -1475,7 +1912,13 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
+@@ -1475,7 +2008,13 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
  		cdvdLoadNVRAM();
  	}
  
@@ -25448,7 +25554,7 @@ index f6fda22..5403f43 100644
  	Console.WriteLn("Opening CDVD...");
  	if (!DoCDVDopen(&cdvd_error))
  	{
-@@ -1560,6 +2003,8 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
+@@ -1560,6 +2099,8 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
  	s_cpu_implementation_changed = false;
  	UpdateCPUImplementations();
  	mmap_ResetBlockTracking();
@@ -25457,7 +25563,7 @@ index f6fda22..5403f43 100644
  	memSetExtraMemMode(EmuConfig.Cpu.ExtraMemory);
  	Internal::ClearCPUExecutionCaches();
  	FPControlRegister::SetCurrent(EmuConfig.Cpu.FPUFPCR);
-@@ -1569,6 +2014,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
+@@ -1569,6 +2110,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
  
  	Console.WriteLn("Opening GS...");
  	s_gs_open_on_initialize = MTGS::IsOpen();
@@ -25467,7 +25573,7 @@ index f6fda22..5403f43 100644
  	if (!s_gs_open_on_initialize && !MTGS::WaitForOpen())
  	{
  		// we assume GS is going to report its own error
-@@ -1582,6 +2030,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
+@@ -1582,6 +2126,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
  	};
  
  	Console.WriteLn("Opening SPU2...");
@@ -25477,7 +25583,7 @@ index f6fda22..5403f43 100644
  	if (!SPU2::Open())
  	{
  		Error::SetString(error, TRANSLATE_STR("VMManager", "Failed to initialize SPU2."));
-@@ -1591,6 +2042,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
+@@ -1591,6 +2138,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
  
  
  	Console.WriteLn("Initializing Pad...");
@@ -25487,7 +25593,7 @@ index f6fda22..5403f43 100644
  	if (!Pad::Initialize())
  	{
  		Error::SetString(error, TRANSLATE_STR("VMManager", "Failed to initialize PAD."));
-@@ -1600,6 +2054,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
+@@ -1600,6 +2150,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
  	ScopedGuard close_pad = &Pad::Shutdown;
  
  	Console.WriteLn("Initializing SIO2...");
@@ -25497,7 +25603,7 @@ index f6fda22..5403f43 100644
  	if (!g_Sio2.Initialize())
  	{
  		Error::SetString(error, TRANSLATE_STR("VMManager", "Failed to initialize SIO2."));
-@@ -1620,6 +2077,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
+@@ -1620,6 +2173,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
  	};
  
  	Console.WriteLn("Opening DEV9...");
@@ -25507,7 +25613,7 @@ index f6fda22..5403f43 100644
  	if (DEV9init() != 0 || DEV9open() != 0)
  	{
  		Error::SetString(error, TRANSLATE_STR("VMManager", "Failed to initialize DEV9."));
-@@ -1631,6 +2091,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
+@@ -1631,6 +2187,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
  	};
  
  	Console.WriteLn("Opening USB...");
@@ -25517,7 +25623,7 @@ index f6fda22..5403f43 100644
  	if (!USBopen())
  	{
  		Error::SetString(error, TRANSLATE_STR("VMManager", "Failed to initialize USB."));
-@@ -1772,11 +2235,26 @@ void VMManager::Shutdown(bool save_resume_state)
+@@ -1772,11 +2331,26 @@ void VMManager::Shutdown(bool save_resume_state)
  	if (GSDumpReplayer::IsReplayingDump())
  		GSDumpReplayer::Shutdown();
  	else
@@ -25544,7 +25650,7 @@ index f6fda22..5403f43 100644
  	FullscreenUI::OnVMDestroyed();
  	SaveStateSelectorUI::Clear();
  	UpdateInhibitScreensaver(false);
-@@ -1935,6 +2413,21 @@ std::string VMManager::GetCurrentSaveStateFileName(s32 slot, bool backup)
+@@ -1935,6 +2509,21 @@ std::string VMManager::GetCurrentSaveStateFileName(s32 slot, bool backup)
  	return GetSaveStateFileName(s_disc_serial.c_str(), s_disc_crc, slot, backup);
  }
  
@@ -25566,7 +25672,7 @@ index f6fda22..5403f43 100644
  bool VMManager::DoLoadState(const char* filename, Error* error)
  {
  	if (GSDumpReplayer::IsReplayingDump())
-@@ -1942,6 +2435,25 @@ bool VMManager::DoLoadState(const char* filename, Error* error)
+@@ -1942,6 +2531,25 @@ bool VMManager::DoLoadState(const char* filename, Error* error)
  		Error::SetString(error, TRANSLATE_STR("VMManager", "Cannot load state while replaying a GS dump."));
  		return false;
  	}
@@ -25592,7 +25698,7 @@ index f6fda22..5403f43 100644
  	GSCapture::FlushAudioOnly();
  	Host::OnSaveStateLoading(filename);
  
-@@ -2251,6 +2763,9 @@ void VMManager::UpdateTargetSpeed()
+@@ -2251,6 +2859,9 @@ void VMManager::UpdateTargetSpeed()
  	s_target_speed_can_sync_to_host = false;
  	s_target_speed_synced_to_host = false;
  	s_use_vsync_for_timing = false;
@@ -25602,7 +25708,7 @@ index f6fda22..5403f43 100644
  
  	if (EmuConfig.EmulationSpeed.SyncToHostRefreshRate)
  	{
-@@ -2258,13 +2773,55 @@ void VMManager::UpdateTargetSpeed()
+@@ -2258,13 +2869,55 @@ void VMManager::UpdateTargetSpeed()
  		// We can at least avoid the query in the first place if we're not using sync to host.
  		if (const std::optional<float> host_refresh_rate = GSGetHostRefreshRate(); host_refresh_rate.has_value())
  		{
@@ -25659,7 +25765,7 @@ index f6fda22..5403f43 100644
  
  			Console.WriteLn("Refresh rate: Host=%fhz Guest=%fhz Ratio=%f - %s %s",
  				host_refresh_rate.value(), frame_rate, host_to_guest_ratio,
-@@ -2308,10 +2865,64 @@ float VMManager::GetFrameRate()
+@@ -2308,10 +2961,64 @@ float VMManager::GetFrameRate()
  void VMManager::ResetFrameLimiter()
  {
  	s_limiter_frame_start = GetCPUTicks();
@@ -25724,7 +25830,7 @@ index f6fda22..5403f43 100644
  	if (s_target_speed == 0.0f || s_use_vsync_for_timing)
  		return;
  
-@@ -2329,6 +2940,13 @@ void VMManager::Internal::Throttle(bool vsync_start)
+@@ -2329,6 +3036,13 @@ void VMManager::Internal::Throttle(bool vsync_start)
  		return;
  	}
  
@@ -25738,7 +25844,7 @@ index f6fda22..5403f43 100644
  	// Conversion of delta from CPU ticks (microseconds) to milliseconds
  	const s32 msec = static_cast<s32>((sDeltaTime * -1000) / static_cast<s64>(GetTickFrequency()));
  
-@@ -2345,6 +2963,7 @@ void VMManager::Internal::Throttle(bool vsync_start)
+@@ -2345,6 +3059,7 @@ void VMManager::Internal::Throttle(bool vsync_start)
  	while (GetCPUTicks() < uExpectedEnd)
  	{
  	}
@@ -25746,7 +25852,7 @@ index f6fda22..5403f43 100644
  
  	if (!vsync_start)
  	{
-@@ -2464,6 +3083,11 @@ bool VMManager::ChangeGSDump(const std::string& path)
+@@ -2464,6 +3179,11 @@ bool VMManager::ChangeGSDump(const std::string& path)
  	return true;
  }
  
@@ -25758,7 +25864,7 @@ index f6fda22..5403f43 100644
  bool VMManager::IsElfFileName(const std::string_view path)
  {
  	return StringUtil::EndsWithNoCase(path, ".elf");
-@@ -2500,7 +3124,8 @@ bool VMManager::IsDiscFileName(const std::string_view path)
+@@ -2500,7 +3220,8 @@ bool VMManager::IsDiscFileName(const std::string_view path)
  
  bool VMManager::IsLoadableFileName(const std::string_view path)
  {
@@ -25768,7 +25874,7 @@ index f6fda22..5403f43 100644
  }
  
  #ifdef _WIN32
-@@ -2760,7 +3385,7 @@ void VMManager::UpdateCPUImplementations()
+@@ -2760,7 +3481,7 @@ void VMManager::UpdateCPUImplementations()
  	psxCpu = CHECK_IOPREC ? &psxRec : &psxInt;
  
  	CpuVU0 = EmuConfig.Cpu.Recompiler.EnableVU0 ? static_cast<BaseVUmicroCPU*>(&CpuMicroVU0) : static_cast<BaseVUmicroCPU*>(&CpuIntVU0);
@@ -25777,7 +25883,7 @@ index f6fda22..5403f43 100644
  #else
  	Cpu = &intCpu;
  	psxCpu = &psxInt;
-@@ -3005,6 +3630,10 @@ void VMManager::CheckForCPUConfigChanges(const Pcsx2Config& old_config)
+@@ -3005,6 +3726,10 @@ void VMManager::CheckForCPUConfigChanges(const Pcsx2Config& old_config)
  
  	Console.WriteLn("Updating CPU configuration...");
  	FPControlRegister::SetCurrent(EmuConfig.Cpu.FPUFPCR);
@@ -25788,7 +25894,7 @@ index f6fda22..5403f43 100644
  	Internal::ClearCPUExecutionCaches();
  	memBindConditionalHandlers();
  
-@@ -3043,6 +3672,13 @@ void VMManager::CheckForGSConfigChanges(const Pcsx2Config& old_config)
+@@ -3043,6 +3768,13 @@ void VMManager::CheckForGSConfigChanges(const Pcsx2Config& old_config)
  		UpdateTargetSpeed();
  		MTGS::UpdateVSyncMode();
  	}
@@ -25802,7 +25908,7 @@ index f6fda22..5403f43 100644
  
  	MTGS::ApplySettings();
  }
-@@ -3188,7 +3824,7 @@ void VMManager::ReloadPatches(bool reload_files, bool reload_enabled_list, bool
+@@ -3188,7 +3920,7 @@ void VMManager::ReloadPatches(bool reload_files, bool reload_enabled_list, bool
  	if (!HasValidVM())
  		return;
  
@@ -25811,7 +25917,7 @@ index f6fda22..5403f43 100644
  
  	// Might change widescreen mode.
  	if (Patch::ReloadPatchAffectingOptions())
-@@ -3707,7 +4343,21 @@ void VMManager::SetHardwareDependentDefaultSettings(SettingsInterface& si)
+@@ -3707,7 +4439,21 @@ void VMManager::SetHardwareDependentDefaultSettings(SettingsInterface& si)
  
  static void InitializeProcessorList()
  {
@@ -25833,7 +25939,7 @@ index f6fda22..5403f43 100644
  }
  
  void VMManager::SetHardwareDependentDefaultSettings(SettingsInterface& si)
-@@ -3722,8 +4372,66 @@ void VMManager::EnsureCPUInfoInitialized()
+@@ -3722,8 +4468,66 @@ void VMManager::EnsureCPUInfoInitialized()
  	std::call_once(s_processor_list_initialized, InitializeProcessorList);
  }
  

@@ -73,7 +73,8 @@ Everything is in the title's folder, `/data/homebrew/PPSA99249/` (which the titl
 
 | File or folder | What |
 |---|---|
-| `bios/` | Your BIOS |
+| `bios/` | Your BIOS (also an arcade board's) |
+| `arcade/` | Arcade games' boot programs, one folder per game ID: `arcade/NM00026/boot.elf` ([Arcade games](#arcade-games-namco-system-246-and-256-new-untested-on-a-console)) |
 | `games/` | Your games |
 | `memcards/` | Memory cards (PCSX2 makes two 8 MB cards the first time a game starts; with "A memory card for each game", one named by each game's serial) |
 | `sstates/` | Save states (`<serial> (<CRC>).auto.p2s`: the one saved by itself; `.undo.p2s`: the game before the last load) |
@@ -524,9 +525,10 @@ have not run an arcade game on a console yet.
 
 - **The BIOS**: put the arcade (COH-H) BIOS in `bios/` with your PlayStation 2 BIOS. An arcade game
   takes it by itself; your PlayStation 2 games keep theirs.
-- **The game**: its media as `<gameid>.chd` (a CD, a DVD or a hard disk image; `NM00004.chd`, or any
-  image in a folder named `NM00004`) with its boot program `boot.elf` beside it, in a games folder. That
-  is enough for a game the database knows. An arcade disc dumped as an ISO holds only the game's data
+- **The game**: its media (a CD, a DVD or a hard disk image, `.chd` or `.iso`) in a games folder, named
+  so its game ID starts the name: `NM00026.chd`, `NM00026 TED1 DVD0 (DVD-ROM).iso`, or any image in a
+  folder named `NM00026`. The rest of the name is shown in the library, so two discs of a game are told
+  apart. That is enough for a game the database knows. An arcade disc dumped as an ISO holds only the game's data
   files (`.dat`; its program is on the dongle), so nothing in it names the game: an ISO that is not a
   PlayStation disc is matched by its file name (or its folder's) to the database's names, `Some Game 4
   (Japan).iso` or `somegame4.iso` for "Some Game 4"; a name it cannot place is left out, and naming the file
@@ -543,8 +545,14 @@ have not run an arcade game on a console yet.
   `media=` (CD, DVD or HDD), `mediasrc=` (the image's name), `elf=` (the boot program), `dongle=`,
   `card=` (a second card, for games that save to one), `subdir=`, `256Region=` (ASIA4, ASIA5 or JAPAN
   for a System 256 game), `jvsmode=` (lightgun, fighting, racing, standard, drum, twinstick, touch).
-- **The dongle**: a memory card file, `<gameid>.ps2` (or the one `dongle=` names), in `memcards/`.
-  An arcade game puts it in slot 1 for itself; your memory card settings are not changed.
+- **The boot program**: each game's `boot.elf` (PCSX2x6's Proverb loader, built for that game), beside
+  the image or in `arcade/<gameid>/` of the title folder: Proverb's `bin/` folder, put there as
+  `arcade/`, serves every game.
+- **The dongle**: `<gameid>.ps2` in `memcards/`, or a dump named for the game (`NM00026 TED1, Ver.A13
+  ....bin`) in `memcards/` or beside the image. With several, the one whose code (`TED1`) is the disc's
+  is taken. A dump from beside the image is copied into `memcards/` once and used from there (a game
+  writes to its dongle; your dump stays as it was). An arcade game puts it in slot 1 for itself; your
+  memory card settings are not changed.
 - **In the library**: arcade games have a shelf of their own, **Arcade**.
 
 **Controls.** The cabinet's controls are the JVS board's. The first time a game starts, each one it
