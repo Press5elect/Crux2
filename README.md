@@ -550,9 +550,9 @@ have not run an arcade game on a console yet.
   the title folder. One found elsewhere (a network share) is copied to `arcade/<gameid>/` and used from
   there: the board opens it through `host:`, which reaches only the console's own storage. The board's
   settings (its SRAM, `sram.bin`) are kept in that folder too.
-- **The dongle**: `<gameid>.ps2` in `memcards/`, or a dump named for the game (`NM00026 TED1, Ver.A13
-  ....bin`) in `memcards/` or beside the image. With several, the one whose code (`TED1`) is the disc's
-  is taken. A dump from beside the image is copied into `memcards/` once and used from there (a game
+- **The dongle**: `<gameid>.ps2` in `memcards/`, or a dump named for the game (`NM00026.bin`, `NM00026
+  TED1, Ver.A13 ....bin`) in `memcards/` or beside the image. With several, the one named exactly for the
+  game is taken first, then the one whose code (`TED1`) is the disc's, a Live Monitor one last. A dump from beside the image is copied into `memcards/` once and used from there (a game
   writes to its dongle; your dump stays as it was). An arcade game puts it in slot 1 for itself; your
   memory card settings are not changed.
 - **In the library**: arcade games have a shelf of their own, **Arcade**.
