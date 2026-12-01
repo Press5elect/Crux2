@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Additional term (GPL-3.0 section 7(b)): keep the attribution "Crux2 by Press5elect"; see NOTICE.
 # Crux2 - the banner (1920x1080) for the repository, release pages and posts: the name CRUX2 as the
-# console's pictures draw it (make-title-art.py's crux_name, Saira ExtraBold), what Crux2 is, the
-# ARCADE 2x6 badge (Namco System 246 and 256) and the features. No version number: it does not
+# console's pictures draw it (make-title-art.py's crux_name, Saira ExtraBold), what Crux2 is and the
+# ARCADE 2x6 badge (Namco System 246 and 256). No version number: it does not
 # go stale with a release.
 #
 #   python3 ps5/tools/make-banner.py [--out FILE]      (default docs/art/banner.png)
@@ -100,15 +100,12 @@ def badge(canvas, cx, top):
 def draw() -> Image.Image:
     canvas = ground()
     name = art.crux_name(250 * S)
-    left, top = int(W / 2 - name.size[0] / 2), int(190 * S)
+    left, top = int(W / 2 - name.size[0] / 2), int(235 * S)
     canvas = art.paste_with_shadow(canvas, name, left, top, name.size[1] / 10)
     y = top + name.size[1] + 40 * S
 
     y = centred(canvas, "PLAYSTATION 2 EMULATION FOR PS5", W / 2, y, ImageFont.truetype(str(SAIRA), 62 * S), CREAM + (255,), 0.06)
-    y = badge(canvas, W / 2, y + 56 * S)
-
-    feats = "4K   ·   FSR   ·   RADV   ·   BIG PICTURE   ·   SYSTEM 246 / 256"
-    y = centred(canvas, feats, W / 2, y + 64 * S, ImageFont.truetype(str(ROBOTO), 34 * S), (243, 236, 228, 200), 0.04)
+    badge(canvas, W / 2, y + 56 * S)
 
     # the foot: a hairline and the credit
     d = ImageDraw.Draw(canvas)
