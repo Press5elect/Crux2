@@ -528,7 +528,7 @@ namespace PS5Native
 			st.pc = pc;
 			for (int i = 0; i < 32; i++)
 				st.fpr[i] = fpuRegs.fpr[i].UL;
-			st.fcr31 = fpuRegs.fprc[31];
+			st.fcr31 = fpuRegs.fcr31;
 			st.facc = fpuRegs.ACC.UL;
 			st.count = 0;
 			st.exit_reason = 0;
@@ -546,7 +546,7 @@ namespace PS5Native
 			cpuRegs.sa = st.sa;
 			for (int i = 0; i < 32; i++)
 				fpuRegs.fpr[i].UL = st.fpr[i];
-			fpuRegs.fprc[31] = st.fcr31;
+			fpuRegs.fcr31 = st.fcr31;
 			fpuRegs.ACC.UL = st.facc;
 			cpuRegs.pc = st.pc;
 		}
@@ -615,8 +615,8 @@ namespace PS5Native
 			}
 			if (native.facc != fpuRegs.ACC.UL)
 				note(fmt::format("acc native {:08x} interpreter {:08x}", native.facc, fpuRegs.ACC.UL), false);
-			if ((native.fcr31 ^ fpuRegs.fprc[31]) & 0x00800000u)
-				note(fmt::format("fpu condition native {} interpreter {}", (native.fcr31 >> 23) & 1, (fpuRegs.fprc[31] >> 23) & 1), true);
+			if ((native.fcr31 ^ fpuRegs.fcr31) & 0x00800000u)
+				note(fmt::format("fpu condition native {} interpreter {}", (native.fcr31 >> 23) & 1, (fpuRegs.fcr31 >> 23) & 1), true);
 			size_t bytes = 0;
 			u32 first = 0;
 			for (const auto& [host, b] : s_shadow)

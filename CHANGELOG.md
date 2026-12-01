@@ -6,6 +6,13 @@ where Settings > Network > Updates > What's New reads it: keep the `## vX.Y.Z (d
 not shown). The full notes of each published release are in
 [`docs/releases/`](docs/releases/README.md).
 
+## Unreleased
+
+- Changed: built on PCSX2 master of 2026-11-30 (`8b37ff4`: v2.9.206 and a newer controller database;
+  48 commits after v1.0.25's): fixes to the EE and VU square root flags, an unaligned LWR in the EE
+  recompiler, VU0 FBRST ordering, a VIF unpack mask, and the ordered view (ROV) draws in a pipeline
+  layout of their own. Save states made by v1.0.25 and older do not load (PCSX2 changed their format).
+
 ## v1.0.25 (2026-11-28)
 
 - Added: **Audio Output On Its Own Thread** (Settings > PlayStation 5, THE CONSOLE; on by default): the work

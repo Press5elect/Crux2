@@ -1,4 +1,4 @@
-Crux2's changes to PCSX2 (the PS5 port), on PCSX2 840774630f7a1a456e50575df62ec0b72cc00a98.
+Crux2's changes to PCSX2 (the PS5 port), on PCSX2 8b37ff471f8fbe72c3579e1241c8d30778a779ba.
 Copyright (C) 2026 Press5elect. GPL-3.0-or-later, with the attribution term of NOTICE
 (GPL-3.0 section 7(b)): keep "Crux2 by Press5elect". PCSX2 itself: PCSX2 Dev Team.
 
@@ -197,7 +197,7 @@ index b0c3945..220d859 100644
  endif()
  
 diff --git a/bin/resources/GameIndex.yaml b/bin/resources/GameIndex.yaml
-index 9d6fc6b..22ec633 100644
+index be05f5c..3e038a7 100644
 --- a/bin/resources/GameIndex.yaml
 +++ b/bin/resources/GameIndex.yaml
 @@ -2046,6 +2046,7 @@ SCAJ-20125:
@@ -240,7 +240,7 @@ index 9d6fc6b..22ec633 100644
      getSkipCount: "GSC_NamcoGames"
  SCES-53247:
    name: "WRC Rally Evolved"
-@@ -70654,6 +70659,7 @@ SLUS-21059:
+@@ -70655,6 +70660,7 @@ SLUS-21059:
      alignSprite: 1 # Fixes vertical lines.
      nativeScaling: 1 # Fixes depth of field effect.
      textureInsideRT: 1 # Fixes heat haze half screen problem.
@@ -248,7 +248,7 @@ index 9d6fc6b..22ec633 100644
      getSkipCount: "GSC_NamcoGames"
  SLUS-21060:
    name: "WWE SmackDown! vs. RAW"
-@@ -71234,6 +71240,7 @@ SLUS-21160:
+@@ -71235,6 +71241,7 @@ SLUS-21160:
      alignSprite: 1 # Fixes vertical lines.
      nativeScaling: 1 # Fixes depth of field effect.
      textureInsideRT: 1 # Fixes heat haze half screen problem.
@@ -340,10 +340,10 @@ index a44f07a..240d510 100644
  
  bool CrashHandler::Install()
 diff --git a/common/FileSystem.cpp b/common/FileSystem.cpp
-index 24eddeb..d8b5728 100644
+index 1e68f1e..1325130 100644
 --- a/common/FileSystem.cpp
 +++ b/common/FileSystem.cpp
-@@ -23,7 +23,16 @@
+@@ -24,7 +24,16 @@
  #include <sys/param.h>
  #endif
  
@@ -361,7 +361,7 @@ index 24eddeb..d8b5728 100644
  #include <sys/sysctl.h>
  #endif
  
-@@ -287,6 +296,12 @@ bool Path::IsAbsolute(const std::string_view path)
+@@ -288,6 +297,12 @@ bool Path::IsAbsolute(const std::string_view path)
  
  std::string Path::RealPath(const std::string_view path)
  {
@@ -374,7 +374,7 @@ index 24eddeb..d8b5728 100644
  	// Resolve non-absolute paths first.
  	std::vector<std::string_view> components;
  	// We need to keep the full combined path in scope
-@@ -823,6 +838,28 @@ std::vector<std::string> FileSystem::GetRootDirectoryList()
+@@ -824,6 +839,28 @@ std::vector<std::string> FileSystem::GetRootDirectoryList()
  			ptr += len + 1u;
  		}
  	}
@@ -403,7 +403,7 @@ index 24eddeb..d8b5728 100644
  #else
  	const char* home_path = std::getenv("HOME");
  	if (home_path)
-@@ -971,6 +1008,22 @@ std::string Path::CreateFileURL(std::string_view path)
+@@ -972,6 +1009,22 @@ std::string Path::CreateFileURL(std::string_view path)
  	return ret;
  }
  
@@ -426,7 +426,7 @@ index 24eddeb..d8b5728 100644
  std::FILE* FileSystem::OpenCFile(const char* filename, const char* mode, Error* error)
  {
  #ifdef _WIN32
-@@ -1002,6 +1055,10 @@ std::FILE* FileSystem::OpenCFile(const char* filename, const char* mode, Error*
+@@ -1003,6 +1056,10 @@ std::FILE* FileSystem::OpenCFile(const char* filename, const char* mode, Error*
  	std::FILE* fp = std::fopen(filename, mode);
  	if (!fp)
  		Error::SetErrno(error, errno);
@@ -437,7 +437,7 @@ index 24eddeb..d8b5728 100644
  	return fp;
  #endif
  }
-@@ -1025,13 +1082,21 @@ std::FILE* FileSystem::OpenCFileTryIgnoreCase(const char* filename, const char*
+@@ -1026,13 +1083,21 @@ std::FILE* FileSystem::OpenCFileTryIgnoreCase(const char* filename, const char*
  				if (StringUtil::compareNoCase(file.FileName, filename))
  				{
  					fp = std::fopen(file.FileName.c_str(), mode);
@@ -460,7 +460,7 @@ index 24eddeb..d8b5728 100644
  	return fp;
  #endif
  }
-@@ -1049,6 +1114,10 @@ int FileSystem::OpenFDFile(const char* filename, int flags, int mode, Error* err
+@@ -1050,6 +1115,10 @@ int FileSystem::OpenFDFile(const char* filename, int flags, int mode, Error* err
  	const int fd = open(filename, flags, mode);
  	if (fd < 0)
  		Error::SetErrno(error, errno);
@@ -471,7 +471,7 @@ index 24eddeb..d8b5728 100644
  	return fd;
  #endif
  }
-@@ -1099,6 +1168,10 @@ std::FILE* FileSystem::OpenSharedCFile(const char* filename, const char* mode, F
+@@ -1100,6 +1169,10 @@ std::FILE* FileSystem::OpenSharedCFile(const char* filename, const char* mode, F
  	std::FILE* fp = std::fopen(filename, mode);
  	if (!fp)
  		Error::SetErrno(error, errno);
@@ -482,7 +482,7 @@ index 24eddeb..d8b5728 100644
  	return fp;
  #endif
  }
-@@ -2120,6 +2193,27 @@ bool FileSystem::DeleteSymbolicLink(const char* path, Error* error)
+@@ -2121,6 +2194,27 @@ bool FileSystem::DeleteSymbolicLink(const char* path, Error* error)
  // No 32-bit file offsets breaking stuff please.
  static_assert(sizeof(off_t) == sizeof(s64));
  
@@ -510,7 +510,7 @@ index 24eddeb..d8b5728 100644
  static u32 RecursiveFindFiles(const char* OriginPath, const char* ParentPath, const char* Path, const char* Pattern,
  	u32 Flags, FileSystem::FindResultsArray* pResults, std::vector<std::string>& visited, ProgressCallback* cancel)
  {
-@@ -2139,10 +2233,6 @@ static u32 RecursiveFindFiles(const char* OriginPath, const char* ParentPath, co
+@@ -2140,10 +2234,6 @@ static u32 RecursiveFindFiles(const char* OriginPath, const char* ParentPath, co
  		tempStr = fmt::format("{}", OriginPath);
  	}
  
@@ -521,7 +521,7 @@ index 24eddeb..d8b5728 100644
  	// small speed optimization for '*' case
  	bool hasWildCards = false;
  	bool wildCardMatchAll = false;
-@@ -2153,6 +2243,102 @@ static u32 RecursiveFindFiles(const char* OriginPath, const char* ParentPath, co
+@@ -2154,6 +2244,102 @@ static u32 RecursiveFindFiles(const char* OriginPath, const char* ParentPath, co
  		wildCardMatchAll = (std::strcmp(Pattern, "*") == 0);
  	}
  
@@ -624,7 +624,7 @@ index 24eddeb..d8b5728 100644
  	// iterate results
  	struct dirent* pDirEnt;
  	while ((pDirEnt = readdir(pDir)) != nullptr)
-@@ -2166,6 +2352,25 @@ static u32 RecursiveFindFiles(const char* OriginPath, const char* ParentPath, co
+@@ -2167,6 +2353,25 @@ static u32 RecursiveFindFiles(const char* OriginPath, const char* ParentPath, co
  				continue;
  		}
  
@@ -650,7 +650,7 @@ index 24eddeb..d8b5728 100644
  		std::string full_path;
  		if (ParentPath)
  			full_path = fmt::format("{}/{}/{}/{}", OriginPath, ParentPath, Path, pDirEnt->d_name);
-@@ -2178,7 +2383,7 @@ static u32 RecursiveFindFiles(const char* OriginPath, const char* ParentPath, co
+@@ -2179,7 +2384,7 @@ static u32 RecursiveFindFiles(const char* OriginPath, const char* ParentPath, co
  		outData.Attributes = 0;
  
  		struct stat sDir;
@@ -659,7 +659,7 @@ index 24eddeb..d8b5728 100644
  			continue;
  
  		if (S_ISDIR(sDir.st_mode))
-@@ -2297,11 +2502,16 @@ bool FileSystem::FindFiles(const char* path, const char* pattern, u32 flags, Fin
+@@ -2298,11 +2503,16 @@ bool FileSystem::FindFiles(const char* path, const char* pattern, u32 flags, Fin
  
  bool FileSystem::StatFile(const char* path, struct stat* st)
  {
@@ -677,7 +677,7 @@ index 24eddeb..d8b5728 100644
  	const int fd = fileno(fp);
  	if (fd < 0)
  		return false;
-@@ -2317,7 +2527,7 @@ bool FileSystem::StatFile(const char* path, FILESYSTEM_STAT_DATA* sd)
+@@ -2318,7 +2528,7 @@ bool FileSystem::StatFile(const char* path, FILESYSTEM_STAT_DATA* sd)
  
  	// stat file
  	struct stat sysStatData;
@@ -686,7 +686,7 @@ index 24eddeb..d8b5728 100644
  		return false;
  
  	// parse attributes
-@@ -2339,6 +2549,17 @@ bool FileSystem::StatFile(const char* path, FILESYSTEM_STAT_DATA* sd)
+@@ -2340,6 +2550,17 @@ bool FileSystem::StatFile(const char* path, FILESYSTEM_STAT_DATA* sd)
  
  bool FileSystem::StatFile(std::FILE* fp, FILESYSTEM_STAT_DATA* sd)
  {
@@ -704,7 +704,7 @@ index 24eddeb..d8b5728 100644
  	const int fd = fileno(fp);
  	if (fd < 0)
  		return false;
-@@ -2373,7 +2594,7 @@ bool FileSystem::FileExists(const char* path)
+@@ -2374,7 +2595,7 @@ bool FileSystem::FileExists(const char* path)
  
  	// stat file
  	struct stat sysStatData;
@@ -713,7 +713,7 @@ index 24eddeb..d8b5728 100644
  		return false;
  
  	if (S_ISDIR(sysStatData.st_mode))
-@@ -2390,7 +2611,7 @@ bool FileSystem::DirectoryExists(const char* path)
+@@ -2391,7 +2612,7 @@ bool FileSystem::DirectoryExists(const char* path)
  
  	// stat file
  	struct stat sysStatData;
@@ -722,7 +722,7 @@ index 24eddeb..d8b5728 100644
  		return false;
  
  	if (S_ISDIR(sysStatData.st_mode))
-@@ -2423,6 +2644,17 @@ bool FileSystem::DirectoryIsEmpty(const char* path)
+@@ -2424,6 +2645,17 @@ bool FileSystem::DirectoryIsEmpty(const char* path)
  	return true;
  }
  
@@ -740,7 +740,7 @@ index 24eddeb..d8b5728 100644
  bool FileSystem::CreateDirectoryPath(const char* path, bool recursive, Error* error)
  {
  	// has a path
-@@ -2431,7 +2663,7 @@ bool FileSystem::CreateDirectoryPath(const char* path, bool recursive, Error* er
+@@ -2432,7 +2664,7 @@ bool FileSystem::CreateDirectoryPath(const char* path, bool recursive, Error* er
  		return false;
  
  	// try just flat-out, might work if there's no other segments that have to be made
@@ -749,7 +749,7 @@ index 24eddeb..d8b5728 100644
  		return true;
  
  	// check error
-@@ -2440,7 +2672,7 @@ bool FileSystem::CreateDirectoryPath(const char* path, bool recursive, Error* er
+@@ -2441,7 +2673,7 @@ bool FileSystem::CreateDirectoryPath(const char* path, bool recursive, Error* er
  	{
  		// check the attributes
  		struct stat sysStatData;
@@ -758,7 +758,7 @@ index 24eddeb..d8b5728 100644
  			return true;
  	}
  
-@@ -2462,7 +2694,7 @@ bool FileSystem::CreateDirectoryPath(const char* path, bool recursive, Error* er
+@@ -2463,7 +2695,7 @@ bool FileSystem::CreateDirectoryPath(const char* path, bool recursive, Error* er
  		{
  			if (i > 0 && path[i] == '/')
  			{
@@ -767,7 +767,7 @@ index 24eddeb..d8b5728 100644
  				{
  					lastError = errno;
  					if (lastError != EEXIST) // fine, continue to next path segment
-@@ -2479,7 +2711,7 @@ bool FileSystem::CreateDirectoryPath(const char* path, bool recursive, Error* er
+@@ -2480,7 +2712,7 @@ bool FileSystem::CreateDirectoryPath(const char* path, bool recursive, Error* er
  		// re-create the end if it's not a separator, check / as well because windows can interpret them
  		if (path[pathLength - 1] != '/')
  		{
@@ -776,7 +776,7 @@ index 24eddeb..d8b5728 100644
  			{
  				lastError = errno;
  				if (lastError != EEXIST)
-@@ -2510,7 +2742,7 @@ bool FileSystem::DeleteFilePath(const char* path, Error* error)
+@@ -2511,7 +2743,7 @@ bool FileSystem::DeleteFilePath(const char* path, Error* error)
  	}
  
  	struct stat sysStatData;
@@ -785,7 +785,7 @@ index 24eddeb..d8b5728 100644
  	{
  		Error::SetStringView(error, "File does not exist.");
  		return false;
-@@ -2533,6 +2765,58 @@ bool FileSystem::RenamePath(const char* old_path, const char* new_path, Error* e
+@@ -2534,6 +2766,58 @@ bool FileSystem::RenamePath(const char* old_path, const char* new_path, Error* e
  		return false;
  	}
  
@@ -844,7 +844,7 @@ index 24eddeb..d8b5728 100644
  	if (rename(old_path, new_path) != 0)
  	{
  		const int err = errno;
-@@ -2550,7 +2834,7 @@ bool FileSystem::DeleteDirectory(const char* path)
+@@ -2551,7 +2835,7 @@ bool FileSystem::DeleteDirectory(const char* path)
  		return false;
  
  	struct stat sysStatData;
@@ -853,7 +853,7 @@ index 24eddeb..d8b5728 100644
  		return false;
  
  	return (rmdir(path) == 0);
-@@ -2626,6 +2910,10 @@ std::string FileSystem::GetProgramPath()
+@@ -2627,6 +2911,10 @@ std::string FileSystem::GetProgramPath()
  		buffer = static_cast<char*>(std::realloc(buffer, curSize + 1));
  	}
  
@@ -864,7 +864,7 @@ index 24eddeb..d8b5728 100644
  #elif defined(__FreeBSD__)
  	int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PATHNAME, -1};
  	char buffer[PATH_MAX];
-@@ -2643,6 +2931,11 @@ std::string FileSystem::GetProgramPath()
+@@ -2644,6 +2932,11 @@ std::string FileSystem::GetProgramPath()
  
  std::string FileSystem::GetWorkingDirectory()
  {
@@ -876,7 +876,7 @@ index 24eddeb..d8b5728 100644
  	std::string buffer;
  	buffer.resize(PATH_MAX);
  	while (!getcwd(buffer.data(), buffer.size()))
-@@ -2675,7 +2968,7 @@ bool FileSystem::CreateSymLink(const char* link, const char* target)
+@@ -2676,7 +2969,7 @@ bool FileSystem::CreateSymLink(const char* link, const char* target)
  bool FileSystem::IsSymbolicLink(const char* path)
  {
  	struct stat sysStatData;
@@ -1660,7 +1660,7 @@ index 0c70b8a..55abeab 100644
  
  	void xImpl_DwordShift::operator()(const xIndirectVoid& dest, const xRegister16or32or64& from, const xRegisterCL& /* clreg */) const
 diff --git a/pcsx2/Achievements.cpp b/pcsx2/Achievements.cpp
-index 51d8a6c..b8c9622 100644
+index 410cb39..3db0ba0 100644
 --- a/pcsx2/Achievements.cpp
 +++ b/pcsx2/Achievements.cpp
 @@ -35,6 +35,11 @@
@@ -3504,7 +3504,7 @@ index a962a74..0178070 100644
  
  SocketAdapter::~SocketAdapter()
 diff --git a/pcsx2/FPU.cpp b/pcsx2/FPU.cpp
-index 89d0504..77d5c7c 100644
+index f4b2a0b..2e017ad 100644
 --- a/pcsx2/FPU.cpp
 +++ b/pcsx2/FPU.cpp
 @@ -2,6 +2,7 @@
@@ -3672,7 +3672,7 @@ index 89d0504..77d5c7c 100644
  }
  
  void BC1F() {
-@@ -258,28 +354,65 @@ void CVT_W() {
+@@ -256,28 +352,65 @@ void CVT_W() {
  }
  
  void DIV_S() {
@@ -3751,7 +3751,7 @@ index 89d0504..77d5c7c 100644
  }
  
  void MAX_S() {
-@@ -302,17 +435,45 @@ void MOV_S() {
+@@ -300,17 +433,45 @@ void MOV_S() {
  }
  
  void MSUB_S() {
@@ -3805,7 +3805,7 @@ index 89d0504..77d5c7c 100644
  }
  
  void MTC1() {
-@@ -320,15 +481,37 @@ void MTC1() {
+@@ -318,15 +479,37 @@ void MTC1() {
  }
  
  void MUL_S() {
@@ -3849,19 +3849,22 @@ index 89d0504..77d5c7c 100644
  }
  
  void NEG_S() {
-@@ -337,47 +520,93 @@ void NEG_S() {
- }
- 
+@@ -337,49 +520,94 @@ void NEG_S() {
  void RSQRT_S() {
--	FPRreg temp;
  	clearFPUFlags(FPUflagD | FPUflagI);
  
--	if ( ( _FtValUl_ & 0x7F800000 ) == 0 ) { // Ft is zero (Denormals are Zero)
--		_ContVal_ |= FPUflagD | FPUflagSD;
--		_FdValUl_ = ( _FtValUl_ & 0x80000000 ) | posFmax;
--		return;
+-	if ( _FtValUl_ & 0x80000000 ) // Ft is negative
+-		_ContVal_ |= FPUflagI | FPUflagSI;
+-
+-	if ( ( _FtValUl_ & 0x7F800000 ) == 0 ) // Ft is zero (Denormals are Zero)
 +	if (CHECK_FPU_SOFT)
-+	{
+ 	{
+-		if ( ( _FsValUl_ & 0x7F800000 ) == 0 )
+-			_ContVal_ |= FPUflagI | FPUflagSI; // 0 / 0
+-		else
+-			_ContVal_ |= FPUflagD | FPUflagSD; // x / 0
+-		_FdValUl_ = ( _FsValUl_ & 0x80000000 ) | posFmax;
+-		return;
 +		const u32 ft = _FtValUl_;
 +		PS2Float rsqrtres = PS2Float(_FsValUl_).Rsqrt(ft);
 +		_FdValUl_ = rsqrtres.raw;
@@ -3869,41 +3872,42 @@ index 89d0504..77d5c7c 100644
 +			_ContVal_ |= FPUflagI | FPUflagSI;
 +		checkDivideByZeroInvalidSoft(rsqrtres, FPUflagD | FPUflagSD, FPUflagI | FPUflagSI);
  	}
--	else if ( _FtValUl_ & 0x80000000 ) { // Ft is negative
--		_ContVal_ |= FPUflagI | FPUflagSI;
--		temp.f = sqrt( fabs( fpuDouble( _FtValUl_ ) ) );
--		_FdValf_ = fpuDouble( _FsValUl_ ) / fpuDouble( temp.UL );
-+	else
-+	{
-+		FPRreg temp;
+ 	else
+ 	{
+-		_FdValf_ = fpuDouble( _FsValUl_ ) / sqrt( fabs( fpuDouble( _FtValUl_ ) ) );
+-	}
++		if ( _FtValUl_ & 0x80000000 ) // Ft is negative
++			_ContVal_ |= FPUflagI | FPUflagSI;
 +
-+		if ( ( _FtValUl_ & 0x7F800000 ) == 0 ) { // Ft is zero (Denormals are Zero)
-+			_ContVal_ |= FPUflagD | FPUflagSD;
-+			_FdValUl_ = ( _FtValUl_ & 0x80000000 ) | posFmax;
++		if ( ( _FtValUl_ & 0x7F800000 ) == 0 ) // Ft is zero (Denormals are Zero)
++		{
++			if ( ( _FsValUl_ & 0x7F800000 ) == 0 )
++				_ContVal_ |= FPUflagI | FPUflagSI; // 0 / 0
++			else
++				_ContVal_ |= FPUflagD | FPUflagSD; // x / 0
++			_FdValUl_ = ( _FsValUl_ & 0x80000000 ) | posFmax;
 +			return;
 +		}
-+		else if ( _FtValUl_ & 0x80000000 ) { // Ft is negative
-+			_ContVal_ |= FPUflagI | FPUflagSI;
-+			temp.f = sqrt( fabs( fpuDouble( _FtValUl_ ) ) );
-+			_FdValf_ = fpuDouble( _FsValUl_ ) / fpuDouble( temp.UL );
++		else
++		{
++			_FdValf_ = fpuDouble( _FsValUl_ ) / sqrt( fabs( fpuDouble( _FtValUl_ ) ) );
 +		}
-+		else { _FdValf_ = fpuDouble( _FsValUl_ ) / sqrt( fpuDouble( _FtValUl_ ) ); } // Ft is positive and not zero
-+
-+		if (checkOverflow( _FdValUl_, 0)) return;
-+		checkUnderflow( _FdValUl_, 0);
- 	}
--	else { _FdValf_ = fpuDouble( _FsValUl_ ) / sqrt( fpuDouble( _FtValUl_ ) ); } // Ft is positive and not zero
--
+ 
 -	if (checkOverflow( _FdValUl_, 0)) return;
 -	checkUnderflow( _FdValUl_, 0);
++		if (checkOverflow( _FdValUl_, 0)) return;
++		checkUnderflow( _FdValUl_, 0);
++	}
  }
  
  void SQRT_S() {
  	clearFPUFlags(FPUflagI | FPUflagD);
  
+-	if ( _FtValUl_ & 0x80000000 ) // Ft is negative
+-		_ContVal_ |= FPUflagI | FPUflagSI;
+-
 -	if ( ( _FtValUl_ & 0x7F800000 ) == 0 ) // If Ft = +/-0
--		_FdValUl_ = _FtValUl_ & 0x80000000;// result is 0
--	else if ( _FtValUl_ & 0x80000000 ) { // If Ft is Negative
+-		_FdValUl_ = 0; // result is 0
 +	if (CHECK_FPU_SOFT)
 +	{
 +		PS2Float sqrtres = PS2Float(_FtValUl_).Sqrt();
@@ -3912,19 +3916,17 @@ index 89d0504..77d5c7c 100644
 +		if (checkOverflowUnderflowSoft(sqrtres, FPUflagO | FPUflagSO, true)) return;
 +		checkOverflowUnderflowSoft(sqrtres, FPUflagU | FPUflagSU, false);
 +	}
-+	else if ((_FtValUl_ & 0x7F800000) == 0) // If Ft = +/-0
-+		_FdValUl_ = _FtValUl_ & 0x80000000; // result is 0
-+	else if (_FtValUl_ & 0x80000000)
-+	{ 
-+		// If Ft is Negative
- 		_ContVal_ |= FPUflagI | FPUflagSI;
+ 	else
 -		_FdValf_ = sqrt( fabs( fpuDouble( _FtValUl_ ) ) );
--	} else
--		_FdValf_ = sqrt( fpuDouble( _FtValUl_ ) ); // If Ft is Positive
-+		_FdValf_ = sqrt(fabs(fpuDouble(_FtValUl_)));
++	{
++		if ( _FtValUl_ & 0x80000000 ) // Ft is negative
++			_ContVal_ |= FPUflagI | FPUflagSI;
++
++		if ( ( _FtValUl_ & 0x7F800000 ) == 0 ) // If Ft = +/-0
++			_FdValUl_ = 0; // result is 0
++		else
++			_FdValf_ = sqrt( fabs( fpuDouble( _FtValUl_ ) ) );
 +	}
-+	else
-+		_FdValf_ = sqrt(fpuDouble(_FtValUl_)); // If Ft is Positive
  }
  
  void SUB_S() {
@@ -5721,7 +5723,7 @@ index 0000000..16d1bcf
 +
 +#endif
 diff --git a/pcsx2/GS/GSState.cpp b/pcsx2/GS/GSState.cpp
-index 88fdbb3..584bed9 100644
+index 317e247..7c53764 100644
 --- a/pcsx2/GS/GSState.cpp
 +++ b/pcsx2/GS/GSState.cpp
 @@ -6,6 +6,10 @@
@@ -5735,7 +5737,7 @@ index 88fdbb3..584bed9 100644
  
  #include "common/Console.h"
  #include "common/BitUtils.h"
-@@ -224,7 +228,8 @@ void GSState::SetPrimHandlers()
+@@ -225,7 +229,8 @@ void GSState::SetPrimHandlers()
  	m_fpGIFRegHandlerXYZ[P][2] = &GSState::GIFRegHandlerXYZ2<P, 0, auto_flush>; \
  	m_fpGIFRegHandlerXYZ[P][3] = &GSState::GIFRegHandlerXYZ2<P, 1, auto_flush>; \
  	m_fpGIFPackedRegHandlerSTQRGBAXYZF2[P] = &GSState::GIFPackedRegHandlerSTQRGBAXYZF2<P, auto_flush>; \
@@ -5745,7 +5747,7 @@ index 88fdbb3..584bed9 100644
  
  	SetHandlerXYZ(GS_POINTLIST, true);
  	SetHandlerXYZ(GS_LINELIST, auto_flush);
-@@ -1494,6 +1499,13 @@ void GSState::GIFPackedRegHandlerSTQRGBAXYZF2(const GIFPackedReg* RESTRICT r, u3
+@@ -1495,6 +1500,13 @@ void GSState::GIFPackedRegHandlerSTQRGBAXYZF2(const GIFPackedReg* RESTRICT r, u3
  
  	const GIFPackedReg* RESTRICT r_end = r + size;
  
@@ -5759,7 +5761,7 @@ index 88fdbb3..584bed9 100644
  	while (r < r_end)
  	{
  		const GSVector4i st = GSVector4i::loadl(&r[0].U64[0]);
-@@ -1516,6 +1528,10 @@ void GSState::GIFPackedRegHandlerSTQRGBAXYZF2(const GIFPackedReg* RESTRICT r, u3
+@@ -1517,6 +1529,10 @@ void GSState::GIFPackedRegHandlerSTQRGBAXYZF2(const GIFPackedReg* RESTRICT r, u3
  		r += 3;
  	}
  
@@ -5770,7 +5772,7 @@ index 88fdbb3..584bed9 100644
  	m_q = r[-3].STQ.Q; // remember the last one, STQ outputs this to the temp Q each time
  }
  
-@@ -1528,6 +1544,13 @@ void GSState::GIFPackedRegHandlerSTQRGBAXYZ2(const GIFPackedReg* RESTRICT r, u32
+@@ -1529,6 +1545,13 @@ void GSState::GIFPackedRegHandlerSTQRGBAXYZ2(const GIFPackedReg* RESTRICT r, u32
  
  	const GIFPackedReg* RESTRICT r_end = r + size;
  
@@ -5784,7 +5786,7 @@ index 88fdbb3..584bed9 100644
  	while (r < r_end)
  	{
  		const GSVector4i st = GSVector4i::loadl(&r[0].U64[0]);
-@@ -1549,9 +1572,32 @@ void GSState::GIFPackedRegHandlerSTQRGBAXYZ2(const GIFPackedReg* RESTRICT r, u32
+@@ -1550,9 +1573,32 @@ void GSState::GIFPackedRegHandlerSTQRGBAXYZ2(const GIFPackedReg* RESTRICT r, u32
  		r += 3;
  	}
  
@@ -5817,7 +5819,7 @@ index 88fdbb3..584bed9 100644
  void GSState::GIFPackedRegHandlerNOP(const GIFPackedReg* RESTRICT r, u32 size)
  {
  }
-@@ -1748,6 +1794,12 @@ void GSState::ApplyTEX0(GIFRegTEX0& TEX0)
+@@ -1749,6 +1795,12 @@ void GSState::ApplyTEX0(GIFRegTEX0& TEX0)
  		}
  
  		m_mem.m_clut.Write(m_env.CTXT[i].TEX0, m_env.TEXCLUT);
@@ -5830,7 +5832,7 @@ index 88fdbb3..584bed9 100644
  	}
  
  	u64 mask = 0x1fffffffffull; // TBP0 TBW PSM TW TH TCC TFX
-@@ -1966,7 +2018,12 @@ void GSState::GIFRegHandlerSCANMSK(const GIFReg* RESTRICT r)
+@@ -1967,7 +2019,12 @@ void GSState::GIFRegHandlerSCANMSK(const GIFReg* RESTRICT r)
  	m_env.SCANMSK = r->SCANMSK;
  
  	if (m_env.SCANMSK.MSK & 2)
@@ -5843,7 +5845,7 @@ index 88fdbb3..584bed9 100644
  
  	if (m_prev_env.SCANMSK.MSK != m_env.SCANMSK.MSK)
  		m_dirty_gs_regs |= (1 << DIRTY_REG_SCANMSK);
-@@ -2317,6 +2374,9 @@ void GSState::GIFRegHandlerHWREG(const GIFReg* RESTRICT r)
+@@ -2318,6 +2375,9 @@ void GSState::GIFRegHandlerHWREG(const GIFReg* RESTRICT r)
  
  void GSState::Flush(GSFlushReason reason)
  {
@@ -5853,7 +5855,7 @@ index 88fdbb3..584bed9 100644
  	SetDrawBuffDirty();
  
  	FlushWrite();
-@@ -2327,6 +2387,9 @@ void GSState::Flush(GSFlushReason reason)
+@@ -2328,6 +2388,9 @@ void GSState::Flush(GSFlushReason reason)
  
  void GSState::FlushDraw(GSFlushReason reason)
  {
@@ -5863,7 +5865,7 @@ index 88fdbb3..584bed9 100644
  	FlushWrite();
  
  	if (m_index->tail > 0)
-@@ -2415,11 +2478,12 @@ void GSState::FlushWrite()
+@@ -2416,11 +2479,12 @@ void GSState::FlushWrite()
  			// Just setting the height should be okay...
  			r.w = std::max(r.y + calculated_height, psm_s.bs.y);
  
@@ -5881,7 +5883,7 @@ index 88fdbb3..584bed9 100644
  		}
  	}
  
-@@ -2427,12 +2491,24 @@ void GSState::FlushWrite()
+@@ -2428,12 +2492,24 @@ void GSState::FlushWrite()
  
  	const GSLocalMemory::writeImage wi = GSLocalMemory::m_psm[m_env.BITBLTBUF.DPSM].wi;
  
@@ -5908,7 +5910,7 @@ index 88fdbb3..584bed9 100644
  	if (m_tr.start >= m_tr.total)
  		m_env.TRXDIR.XDIR = 3;
  }
-@@ -2520,19 +2596,30 @@ void GSState::FlushPrim()
+@@ -2521,19 +2597,30 @@ void GSState::FlushPrim()
  		m_texflush_flag = PRIM->TME ? false : m_texflush_flag;
  
  		// internal frame rate detection based on sprite blits to the display framebuffer
@@ -5941,7 +5943,7 @@ index 88fdbb3..584bed9 100644
  
  		const u32 head = vtx_buff.head;
  		const u32 tail = vtx_buff.tail;
-@@ -2587,88 +2674,12 @@ void GSState::FlushPrim()
+@@ -2588,88 +2675,12 @@ void GSState::FlushPrim()
  #endif
  		// Update scissor, it may have been modified by a previous draw
  		m_env.CTXT[PRIM->CTXT].UpdateScissor();
@@ -6036,7 +6038,7 @@ index 88fdbb3..584bed9 100644
  
  		idx_buff.tail = 0;
  		vtx_buff.head = 0;
-@@ -2701,6 +2712,318 @@ void GSState::FlushPrim()
+@@ -2702,6 +2713,318 @@ void GSState::FlushPrim()
  		}
  	}
  }
@@ -6355,7 +6357,7 @@ index 88fdbb3..584bed9 100644
  GSVector4i GSState::GetTEX0Rect(const GSDrawingContext& prev_ctx)
  {
  	GSVector4i ret = GSVector4i::zero();
-@@ -2925,23 +3248,12 @@ void GSState::Write(const u8* mem, int len)
+@@ -2926,23 +3249,12 @@ void GSState::Write(const u8* mem, int len)
  
  		r = m_tr.rect;
  
@@ -6384,7 +6386,7 @@ index 88fdbb3..584bed9 100644
  
  		GL_CACHE("Write! %u ...  => 0x%x W:%d F:%s (DIR %d%d), dPos(%d %d) size(%d %d) draw %lld", s_transfer_n,
  				blit.DBP, blit.DBW, GSUtil::GetPSMName(blit.DPSM),
-@@ -2953,12 +3265,21 @@ void GSState::Write(const u8* mem, int len)
+@@ -2954,12 +3266,21 @@ void GSState::Write(const u8* mem, int len)
  			// received all data in one piece, no need to buffer it
  			InvalidateVideoMem(blit, r);
  
@@ -6408,7 +6410,7 @@ index 88fdbb3..584bed9 100644
  			m_env.TRXDIR.XDIR = 3;
  			return;
  		}
-@@ -2999,7 +3320,11 @@ void GSState::InitReadFIFO(u8* mem, int len)
+@@ -3000,7 +3321,11 @@ void GSState::InitReadFIFO(u8* mem, int len)
  		InvalidateLocalMem(m_env.BITBLTBUF, r);
  
  	// Read the image all in one go.
@@ -6420,7 +6422,7 @@ index 88fdbb3..584bed9 100644
  
  	if (GSConfig.SaveTransferImages && GSConfig.ShouldDump(s_n, g_perfmon.GetFrame()))
  	{
-@@ -3348,6 +3673,44 @@ void GSState::ReadbackTextureCache()
+@@ -3349,6 +3674,44 @@ void GSState::ReadbackTextureCache()
  {
  }
  
@@ -6465,7 +6467,7 @@ index 88fdbb3..584bed9 100644
  template void GSState::Transfer<0>(const u8* mem, u32 size);
  template void GSState::Transfer<1>(const u8* mem, u32 size);
  template void GSState::Transfer<2>(const u8* mem, u32 size);
-@@ -3410,8 +3773,43 @@ void GSState::Transfer(const u8* mem, u32 size)
+@@ -3411,8 +3774,43 @@ void GSState::Transfer(const u8* mem, u32 size)
  
  						switch (path.type)
  						{
@@ -6509,7 +6511,7 @@ index 88fdbb3..584bed9 100644
  								u32 reg = 0;
  
  								do
-@@ -3422,6 +3820,10 @@ void GSState::Transfer(const u8* mem, u32 size)
+@@ -3423,6 +3821,10 @@ void GSState::Transfer(const u8* mem, u32 size)
  
  									reg = reg & ((int)(reg - path.nreg) >> 31); // resets reg back to 0 when it becomes equal to path.nreg
  								} while (--total > 0);
@@ -6520,7 +6522,7 @@ index 88fdbb3..584bed9 100644
  							}
  							break;
  							case GIFPath::TYPE_ADONLY: // very common
-@@ -3832,6 +4234,8 @@ void GSState::UpdateVertexKick()
+@@ -3833,6 +4235,8 @@ void GSState::UpdateVertexKick()
  
  	m_fpGIFPackedRegHandlersC[GIF_REG_STQRGBAXYZF2] = m_fpGIFPackedRegHandlerSTQRGBAXYZF2[prim];
  	m_fpGIFPackedRegHandlersC[GIF_REG_STQRGBAXYZ2] = m_fpGIFPackedRegHandlerSTQRGBAXYZ2[prim];
@@ -6529,7 +6531,7 @@ index 88fdbb3..584bed9 100644
  }
  
  static void GrowBuffer(void** pbuff, size_t old_size, size_t new_size, bool vertices)
-@@ -5460,7 +5864,49 @@ __forceinline void GSState::HandleAutoFlush()
+@@ -5461,7 +5865,49 @@ __forceinline void GSState::HandleAutoFlush()
  	// Because one page of the texture gets buffered in the Texture Cache (the PS2's one) if any of those pixels are overwritten, you still read the old data.
  	// So we need to calculate if a page boundary is being crossed for the format it is in and if the same part of the texture being written and read inside the draw.
  	int tex_layer = 0;
@@ -6579,7 +6581,7 @@ index 88fdbb3..584bed9 100644
  	{
  		int  n = 1;
  		u32 buff[3];
-@@ -5867,7 +6313,7 @@ __forceinline void GSState::VertexKick(u32 skip)
+@@ -5868,7 +6314,7 @@ __forceinline void GSState::VertexKick(u32 skip)
  	u32 next = vtx_buff.next;
  	u32 xy_tail = vtx_buff.xy_tail;
  
@@ -6588,7 +6590,7 @@ index 88fdbb3..584bed9 100644
  	{
  		if (GSConfig.UserHacks_Limit24BitDepth == GSLimit24BitDepth::PrioritizeUpper)
  			m_v.XYZ.Z = ((m_v.XYZ.Z >> 8) & ~0xFF) | (m_v.XYZ.Z & 0xFF);
-@@ -6090,11 +6536,8 @@ __forceinline void GSState::VertexKick(u32 skip)
+@@ -6091,11 +6537,8 @@ __forceinline void GSState::VertexKick(u32 skip)
  
  	// Update rectangle for the current draw. Needs exclusive endpoints.
  	const GSVector4i draw_rect = bbox.sra32<4>() + GSVector4i(0, 0, 1, 1);
@@ -8382,7 +8384,7 @@ index 1351587..e28aa80 100644
  {
  	GSRenderer::UpdateRenderFixes();
 diff --git a/pcsx2/GS/Renderers/HW/GSRendererHW.cpp b/pcsx2/GS/Renderers/HW/GSRendererHW.cpp
-index 6161dc8..e87a505 100644
+index 19a3fe3..b2d182b 100644
 --- a/pcsx2/GS/Renderers/HW/GSRendererHW.cpp
 +++ b/pcsx2/GS/Renderers/HW/GSRendererHW.cpp
 @@ -11,6 +11,9 @@
@@ -8634,7 +8636,7 @@ index 6161dc8..e87a505 100644
  	}
  
 diff --git a/pcsx2/GS/Renderers/HW/GSRendererHW.h b/pcsx2/GS/Renderers/HW/GSRendererHW.h
-index 6adcc67..979f3e6 100644
+index bdbc1f6..6f779e0 100644
 --- a/pcsx2/GS/Renderers/HW/GSRendererHW.h
 +++ b/pcsx2/GS/Renderers/HW/GSRendererHW.h
 @@ -255,6 +255,17 @@ private:
@@ -8705,7 +8707,7 @@ index 6adcc67..979f3e6 100644
  	std::vector<GSVertexSW> m_sw_vertex_buffer;
  	std::unique_ptr<GSTextureCacheSW::Texture> m_sw_texture[7 + 1];
 diff --git a/pcsx2/GS/Renderers/HW/GSTextureCache.cpp b/pcsx2/GS/Renderers/HW/GSTextureCache.cpp
-index b9b6870..9f99547 100644
+index df4f0fa..14f3cc1 100644
 --- a/pcsx2/GS/Renderers/HW/GSTextureCache.cpp
 +++ b/pcsx2/GS/Renderers/HW/GSTextureCache.cpp
 @@ -17,6 +17,8 @@
@@ -8717,7 +8719,7 @@ index b9b6870..9f99547 100644
  #include <cinttypes>
  #include <math.h>
  
-@@ -4828,6 +4830,55 @@ void GSTextureCache::InvalidateVideoMemType(int type, u32 bp, u32 write_psm, u32
+@@ -4851,6 +4853,55 @@ void GSTextureCache::InvalidateVideoMemType(int type, u32 bp, u32 write_psm, u32
  
  // Goal: invalidate data sent to the GPU when the source (GS memory) is modified
  // Called each time you want to write to the GS memory
@@ -8773,7 +8775,7 @@ index b9b6870..9f99547 100644
  void GSTextureCache::InvalidateVideoMem(const GSOffset& off, const GSVector4i& rect, bool target)
  {
  	const u32 bp = off.bp();
-@@ -4848,6 +4899,11 @@ void GSTextureCache::InvalidateVideoMem(const GSOffset& off, const GSVector4i& r
+@@ -4871,6 +4922,11 @@ void GSTextureCache::InvalidateVideoMem(const GSOffset& off, const GSVector4i& r
  		for (int pgs = 0; pgs < pages; pgs++)
  		{
  			auto& list = m_src.m_map[((bp >> 5) + pgs) & 0x1ff];
@@ -8785,7 +8787,7 @@ index b9b6870..9f99547 100644
  			for (auto i = list.begin(); i != list.end();)
  			{
  				Source* s = *i;
-@@ -4888,6 +4944,10 @@ void GSTextureCache::InvalidateVideoMem(const GSOffset& off, const GSVector4i& r
+@@ -4911,6 +4967,10 @@ void GSTextureCache::InvalidateVideoMem(const GSOffset& off, const GSVector4i& r
  
  	off.loopPages(rect, [this, &rect, bp, bw, psm, &found](u32 page) {
  		auto& list = m_src.m_map[page];
@@ -8796,7 +8798,7 @@ index b9b6870..9f99547 100644
  		for (auto i = list.begin(); i != list.end();)
  		{
  			Source* s = *i;
-@@ -4948,6 +5008,11 @@ void GSTextureCache::InvalidateVideoMem(const GSOffset& off, const GSVector4i& r
+@@ -4971,6 +5031,11 @@ void GSTextureCache::InvalidateVideoMem(const GSOffset& off, const GSVector4i& r
  		}
  	});
  
@@ -8808,7 +8810,7 @@ index b9b6870..9f99547 100644
  	if (!target)
  		return;
  
-@@ -6220,9 +6285,123 @@ void GSTextureCache::IncAge()
+@@ -6243,9 +6308,123 @@ void GSTextureCache::IncAge()
  	}
  }
  
@@ -8932,7 +8934,7 @@ index b9b6870..9f99547 100644
  	const GSLocalMemory::psm_t& psm = GSLocalMemory::m_psm[TEX0.PSM];
  	Source* src = new Source(TEX0, TEXA);
  
-@@ -7826,14 +8005,35 @@ void GSTextureCache::Source::UpdateLayer(const GIFRegTEX0& TEX0, const GSVector4
+@@ -7849,14 +8028,35 @@ void GSTextureCache::Source::UpdateLayer(const GIFRegTEX0& TEX0, const GSVector4
  	if (m_target) // Yeah keep dreaming
  		return;
  
@@ -8968,7 +8970,7 @@ index b9b6870..9f99547 100644
  	Update(rect, layer);
  
  	m_TEX0 = old_TEX0;
-@@ -8567,6 +8767,9 @@ void GSTextureCache::SourceMap::RemoveAll()
+@@ -8590,6 +8790,9 @@ void GSTextureCache::SourceMap::RemoveAll()
  	}
  
  	m_surfaces.clear();
@@ -8978,7 +8980,7 @@ index b9b6870..9f99547 100644
  
  	for (FastList<Source*>& item : m_map)
  	{
-@@ -8577,6 +8780,9 @@ void GSTextureCache::SourceMap::RemoveAll()
+@@ -8600,6 +8803,9 @@ void GSTextureCache::SourceMap::RemoveAll()
  void GSTextureCache::SourceMap::RemoveAt(Source* s, bool delete_source)
  {
  	m_surfaces.erase(s);
@@ -8988,7 +8990,7 @@ index b9b6870..9f99547 100644
  
  	GL_CACHE("TC: Remove Src Texture: 0x%x TBW %u PSM %s",
  		s->m_TEX0.TBP0, s->m_TEX0.TBW, GSUtil::GetPSMName(s->m_TEX0.PSM));
-@@ -8941,6 +9147,7 @@ void GSTextureCache::Palette::InitializeTexture()
+@@ -8964,6 +9170,7 @@ void GSTextureCache::Palette::InitializeTexture()
  {
  	if (!m_tex_palette)
  	{
@@ -9385,7 +9387,7 @@ index 77a28df..f216cfe 100644
  
  void GSTextureReplacements::CancelPendingLoadsAndDumps()
 diff --git a/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp
-index f9aab2a..74e2a25 100644
+index f87aaf5..e3f59b7 100644
 --- a/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp
 +++ b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp
 @@ -24,10 +24,15 @@
@@ -9402,9 +9404,9 @@ index f9aab2a..74e2a25 100644
 +extern "C" void ps5px_log(const char* format, ...);
 +#endif
  
- // Tweakables
- enum : u32
-@@ -259,6 +264,9 @@ bool GSDeviceVK::SelectInstanceExtensions(ExtensionList* extension_list, const W
+ #include <inttypes.h>
+ 
+@@ -261,6 +266,9 @@ bool GSDeviceVK::SelectInstanceExtensions(ExtensionList* extension_list, const W
  		return false;
  #endif
  
@@ -9414,7 +9416,7 @@ index f9aab2a..74e2a25 100644
  	// VK_EXT_debug_utils
  	if (enable_debug_utils && !SupportsExtension(VK_EXT_DEBUG_UTILS_EXTENSION_NAME, false))
  		Console.Warning("VK: Debug report requested, but extension is not available.");
-@@ -475,6 +483,17 @@ bool GSDeviceVK::SelectDeviceExtensions(ExtensionList* extension_list, bool enab
+@@ -477,6 +485,17 @@ bool GSDeviceVK::SelectDeviceExtensions(ExtensionList* extension_list, bool enab
  		m_optional_extensions.vk_ext_rasterization_order_attachment_access_depth =
  		SupportsExtension(VK_EXT_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_EXTENSION_NAME, false);
  	m_optional_extensions.vk_ext_fragment_shader_interlock = SupportsExtension(VK_EXT_FRAGMENT_SHADER_INTERLOCK_EXTENSION_NAME, false);
@@ -9432,7 +9434,7 @@ index f9aab2a..74e2a25 100644
  	m_optional_extensions.vk_ext_attachment_feedback_loop_layout =
  		SupportsExtension(VK_EXT_ATTACHMENT_FEEDBACK_LOOP_LAYOUT_EXTENSION_NAME, false);
  	m_optional_extensions.vk_ext_memory_budget = SupportsExtension(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME, false);
-@@ -707,6 +726,27 @@ bool GSDeviceVK::CreateDevice(VkSurfaceKHR surface, bool enable_validation_layer
+@@ -709,6 +728,27 @@ bool GSDeviceVK::CreateDevice(VkSurfaceKHR surface, bool enable_validation_layer
  		fragment_shader_interlock_ext_feature.fragmentShaderPixelInterlock = VK_TRUE;
  		Vulkan::AddPointerToChain(&device_info, &fragment_shader_interlock_ext_feature);
  	}
@@ -9460,7 +9462,7 @@ index f9aab2a..74e2a25 100644
  
  	VkResult res = vkCreateDevice(m_physical_device, &device_info, nullptr, &m_device);
  	if (res != VK_SUCCESS)
-@@ -955,6 +995,13 @@ bool GSDeviceVK::CreateAllocator()
+@@ -957,6 +997,13 @@ bool GSDeviceVK::CreateAllocator()
  			ci.pHeapSizeLimit = heap_size_limits.data();
  	}
  
@@ -9474,7 +9476,7 @@ index f9aab2a..74e2a25 100644
  	VkResult res = vmaCreateAllocator(&ci, &m_allocator);
  	if (res != VK_SUCCESS)
  	{
-@@ -1051,6 +1098,9 @@ bool GSDeviceVK::CreateGlobalDescriptorPool()
+@@ -1053,6 +1100,9 @@ bool GSDeviceVK::CreateGlobalDescriptorPool()
  			m_gpu_timing_supported = false;
  			return false;
  		}
@@ -9484,7 +9486,7 @@ index f9aab2a..74e2a25 100644
  	}
  
  	if (m_gpu_pipeline_statistics_supported)
-@@ -1258,12 +1308,18 @@ void GSDeviceVK::StartGPUTiming(u32 index)
+@@ -1260,12 +1310,18 @@ void GSDeviceVK::StartGPUTiming(u32 index)
  			resources.command_buffers[1], VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, m_timestamp_query_pool, index * 2);
  		resources.timestamp_query_state = QueryState::Querying;
  	}
@@ -9503,7 +9505,7 @@ index f9aab2a..74e2a25 100644
  	const bool wants_timestamp = m_gpu_timing_enabled || m_spin_timer;
  
  	if (wants_timestamp && resources.timestamp_query_state == QueryState::Querying)
-@@ -1277,6 +1333,9 @@ void GSDeviceVK::EndGPUTiming(u32 index)
+@@ -1279,6 +1335,9 @@ void GSDeviceVK::EndGPUTiming(u32 index)
  void GSDeviceVK::ReadGPUTiming(u32 index)
  {
  	FrameResources& resources = m_frame_resources[index];
@@ -9513,7 +9515,7 @@ index f9aab2a..74e2a25 100644
  
  	const bool wants_timestamps = m_gpu_timing_enabled || resources.spin_id >= 0;
  
-@@ -1374,6 +1433,7 @@ void GSDeviceVK::WaitForCommandBufferCompletion(u32 index)
+@@ -1376,6 +1435,7 @@ void GSDeviceVK::WaitForCommandBufferCompletion(u32 index)
  
  void GSDeviceVK::SubmitCommandBuffer(VKSwapChain* present_swap_chain)
  {
@@ -9521,7 +9523,7 @@ index f9aab2a..74e2a25 100644
  	FrameResources& resources = m_frame_resources[m_current_frame];
  
  	// End the current command buffer.
-@@ -2336,6 +2396,10 @@ bool GSDeviceVK::Create(GSVSyncMode vsync_mode, bool allow_present_throttle)
+@@ -2338,6 +2398,10 @@ bool GSDeviceVK::Create(GSVSyncMode vsync_mode, bool allow_present_throttle)
  	if (!CompileCASPipelines())
  		return false;
  
@@ -9532,7 +9534,7 @@ index f9aab2a..74e2a25 100644
  	if (!CompileImGuiPipeline())
  		return false;
  
-@@ -2360,6 +2424,11 @@ void GSDeviceVK::Destroy()
+@@ -2362,6 +2426,11 @@ void GSDeviceVK::Destroy()
  
  	if (m_device != VK_NULL_HANDLE)
  	{
@@ -9544,7 +9546,7 @@ index f9aab2a..74e2a25 100644
  		DestroySpinResources();
  		DestroyResources();
  	}
-@@ -2540,6 +2609,11 @@ GSDevice::PresentResult GSDeviceVK::BeginPresent(bool frame_skip)
+@@ -2542,6 +2611,11 @@ GSDevice::PresentResult GSDeviceVK::BeginPresent(bool frame_skip)
  		return PresentResult::FrameSkipped;
  	}
  
@@ -9556,7 +9558,7 @@ index f9aab2a..74e2a25 100644
  	// End the pipeline statistics for this cmdbuffer before postprocessing.
  	FrameResources& resources = m_frame_resources[m_current_frame];
  	if (resources.pipeline_statistics_query == QueryState::Querying)
-@@ -2600,9 +2674,16 @@ GSDevice::PresentResult GSDeviceVK::BeginPresent(bool frame_skip)
+@@ -2602,9 +2676,16 @@ GSDevice::PresentResult GSDeviceVK::BeginPresent(bool frame_skip)
  
  	GSVector4i render_area(0, 0, swap_chain_texture->GetWidth(), swap_chain_texture->GetHeight());
  
@@ -9575,7 +9577,7 @@ index f9aab2a..74e2a25 100644
  	{
  		return GSDevice::PresentResult::FrameSkipped;
  	}
-@@ -2617,9 +2698,14 @@ GSDevice::PresentResult GSDeviceVK::BeginPresent(bool frame_skip)
+@@ -2619,9 +2700,14 @@ GSDevice::PresentResult GSDeviceVK::BeginPresent(bool frame_skip)
  
  void GSDeviceVK::EndPresent()
  {
@@ -9592,7 +9594,7 @@ index f9aab2a..74e2a25 100644
  	m_swap_chain->GetCurrentTexture()->TransitionToLayout(GetCurrentCommandBuffer(), GSTextureVK::Layout::PresentSrc);
  	g_perfmon.Put(GSPerfMon::RenderPasses, 1);
  
-@@ -2971,6 +3057,23 @@ bool GSDeviceVK::CheckFeatures()
+@@ -2973,6 +3059,23 @@ bool GSDeviceVK::CheckFeatures()
  	                 m_device_features.fragmentStoresAndAtomics &&
  	                 has_rov_storage_flags &&
  	                 !m_features.framebuffer_fetch;
@@ -9616,7 +9618,7 @@ index f9aab2a..74e2a25 100644
  
  	return true;
  }
-@@ -2978,6 +3081,9 @@ bool GSDeviceVK::CheckFeatures()
+@@ -2980,6 +3083,9 @@ bool GSDeviceVK::CheckFeatures()
  void GSDeviceVK::DrawPrimitive()
  {
  	g_perfmon.Put(GSPerfMon::DrawCalls, 1);
@@ -9626,7 +9628,7 @@ index f9aab2a..74e2a25 100644
  	vkCmdDraw(GetCurrentCommandBuffer(), m_vertex.count, 1, m_vertex.start, 0);
  }
  
-@@ -2990,6 +3096,9 @@ void GSDeviceVK::DrawIndexedPrimitive(int offset, int count)
+@@ -2992,6 +3098,9 @@ void GSDeviceVK::DrawIndexedPrimitive(int offset, int count)
  {
  	pxAssert(offset + count <= (int)m_index.count);
  	g_perfmon.Put(GSPerfMon::DrawCalls, 1);
@@ -9636,7 +9638,7 @@ index f9aab2a..74e2a25 100644
  	vkCmdDrawIndexed(GetCurrentCommandBuffer(), count, 1, m_index.start + offset, m_vertex.start, 0);
  }
  
-@@ -2998,6 +3107,9 @@ void GSDeviceVK::DrawIndexedPrimitiveVSExpand(int offset, int count, bool vs_ind
+@@ -3000,6 +3109,9 @@ void GSDeviceVK::DrawIndexedPrimitiveVSExpand(int offset, int count, bool vs_ind
  	pxAssert(offset + count <= (int)m_index.count);
  
  	g_perfmon.Put(GSPerfMon::DrawCalls, 1);
@@ -9646,7 +9648,7 @@ index f9aab2a..74e2a25 100644
  	if (vs_indexing)
  	{
  		SetVSPushConstants(m_vertex.start, m_index.start + offset);
-@@ -3055,6 +3167,46 @@ VkFormat GSDeviceVK::LookupNativeFormat(GSTexture::Format format) const
+@@ -3057,6 +3169,46 @@ VkFormat GSDeviceVK::LookupNativeFormat(GSTexture::Format format) const
  		VK_FORMAT_D32_SFLOAT;
  }
  
@@ -9693,7 +9695,7 @@ index f9aab2a..74e2a25 100644
  GSTexture* GSDeviceVK::CreateSurface(GSTexture::Usage usage, int width, int height, int levels, GSTexture::Format format)
  {
  	std::unique_ptr<GSTexture> tex = GSTextureVK::Create(usage, format, width, height, levels);
-@@ -3063,9 +3215,31 @@ GSTexture* GSDeviceVK::CreateSurface(GSTexture::Usage usage, int width, int heig
+@@ -3065,9 +3217,31 @@ GSTexture* GSDeviceVK::CreateSurface(GSTexture::Usage usage, int width, int heig
  		// We're probably out of vram, try flushing the command buffer to release pending textures.
  		PurgePool();
  		ExecuteCommandBufferAndRestartRenderPass(true, "Couldn't allocate texture.");
@@ -9725,7 +9727,7 @@ index f9aab2a..74e2a25 100644
  	return tex.release();
  }
  
-@@ -3114,6 +3288,10 @@ void GSDeviceVK::CopyRect(GSTexture* sTex, GSTexture* dTex, const GSVector4i& r,
+@@ -3116,6 +3290,10 @@ void GSDeviceVK::CopyRect(GSTexture* sTex, GSTexture* dTex, const GSVector4i& r,
  			ca.colorAttachment = 0;
  
  			const VkClearRect cr = {{{0, 0}, {static_cast<u32>(r.width()), static_cast<u32>(r.height())}}, 0u, 1u};
@@ -9736,7 +9738,7 @@ index f9aab2a..74e2a25 100644
  			vkCmdClearAttachments(GetCurrentCommandBuffer(), 1, &ca, 1, &cr);
  
  			return;
-@@ -3307,6 +3485,9 @@ void GSDeviceVK::DoMultiStretchRects(
+@@ -3309,6 +3487,9 @@ void GSDeviceVK::DoMultiStretchRects(
  	SetUtilityTexture(rects[0].src, rects[0].filter == Biln ? m_linear_sampler : m_point_sampler);
  
  	SetPipeline(GetConvertPipeline(shader.SetMask(rects[0].wmask.wrgba)));
@@ -9746,7 +9748,7 @@ index f9aab2a..74e2a25 100644
  
  	if (ApplyUtilityState())
  		DrawIndexedPrimitive();
-@@ -3394,6 +3575,9 @@ void GSDeviceVK::DoStretchRect(GSTextureVK* sTex, const GSVector4& sRect, GSText
+@@ -3396,6 +3577,9 @@ void GSDeviceVK::DoStretchRect(GSTextureVK* sTex, const GSVector4& sRect, GSText
  void GSDeviceVK::DrawStretchRect(const GSVector4& sRect, const GSVector4& dRect, const GSVector2i& ds)
  {
  	g_perfmon.Put(GSPerfMon::TextureCopies, 1);
@@ -9756,7 +9758,7 @@ index f9aab2a..74e2a25 100644
  
  	// ia
  	const float inv_x = 2.0f / ds.x;
-@@ -3448,6 +3632,9 @@ void GSDeviceVK::BlitRect(GSTexture* sTex, const GSVector4i& sRect, u32 sLevel,
+@@ -3450,6 +3634,9 @@ void GSDeviceVK::BlitRect(GSTexture* sTex, const GSVector4i& sRect, u32 sLevel,
  	vkCmdBlitImage(GetCurrentCommandBuffer(), sTexVK->GetImage(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
  		dTexVK->GetImage(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &ib,
  		filter == Biln ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
@@ -9766,7 +9768,7 @@ index f9aab2a..74e2a25 100644
  }
  
  void GSDeviceVK::UpdateCLUTTexture(
-@@ -3830,6 +4017,10 @@ void GSDeviceVK::OMSetRenderTargets(FramebufferInfo fb, const GSVector4i& scisso
+@@ -3832,6 +4019,10 @@ void GSDeviceVK::OMSetRenderTargets(FramebufferInfo fb, const GSVector4i& scisso
  				cr.rect.extent.width  = size.x;
  				cr.rect.extent.height = size.y;
  				cr.layerCount = 1u;
@@ -9777,7 +9779,7 @@ index f9aab2a..74e2a25 100644
  				vkCmdClearAttachments(GetCurrentCommandBuffer(), num_clear_values, clear_values.data(), 1, &cr);
  			}
  		}
-@@ -3890,6 +4081,21 @@ void GSDeviceVK::OMSetRenderTargets(FramebufferInfo fb, const GSVector4i& scisso
+@@ -3892,6 +4083,21 @@ void GSDeviceVK::OMSetRenderTargets(FramebufferInfo fb, const GSVector4i& scisso
  				}
  			}
  		}
@@ -9799,7 +9801,7 @@ index f9aab2a..74e2a25 100644
  	}
  
  	// Invalidate DS as RT if we're updating DS alone.
-@@ -4111,6 +4317,9 @@ bool GSDeviceVK::CreatePipelineLayouts()
+@@ -4113,6 +4319,9 @@ bool GSDeviceVK::CreatePipelineLayouts()
  
  	dslb.SetPushFlag();
  	dslb.AddBinding(0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, NUM_UTILITY_SAMPLERS, VK_SHADER_STAGE_FRAGMENT_BIT);
@@ -9809,7 +9811,7 @@ index f9aab2a..74e2a25 100644
  	if ((m_utility_ds_layout = dslb.Create(dev)) == VK_NULL_HANDLE)
  		return false;
  	Vulkan::SetObjectName(dev, m_utility_ds_layout, "Convert descriptor layout");
-@@ -4863,6 +5072,9 @@ void GSDeviceVK::RenderImGui()
+@@ -4879,6 +5088,9 @@ void GSDeviceVK::RenderImGui()
  
  			if (ApplyUtilityState())
  			{
@@ -9819,7 +9821,7 @@ index f9aab2a..74e2a25 100644
  				vkCmdDrawIndexed(GetCurrentCommandBuffer(), pcmd->ElemCount, 1, m_index.start + pcmd->IdxOffset,
  					vertex_offset + pcmd->VtxOffset, 0);
  			}
-@@ -4897,6 +5109,238 @@ void GSDeviceVK::RenderBlankFrame()
+@@ -4913,6 +5125,238 @@ void GSDeviceVK::RenderBlankFrame()
  	ActivateCommandBuffer((m_current_frame + 1) % NUM_COMMAND_BUFFERS);
  }
  
@@ -10058,7 +10060,7 @@ index f9aab2a..74e2a25 100644
  bool GSDeviceVK::DoCAS(
  	GSTexture* sTex, GSTexture* dTex, bool sharpen_only, const std::array<u32, NUM_CAS_CONSTANTS>& constants)
  {
-@@ -4982,6 +5426,19 @@ void GSDeviceVK::DestroyResources()
+@@ -4998,6 +5442,19 @@ void GSDeviceVK::DestroyResources()
  		if (it != VK_NULL_HANDLE)
  			vkDestroyPipeline(m_device, it, nullptr);
  	}
@@ -10078,7 +10080,7 @@ index f9aab2a..74e2a25 100644
  
  	if (m_imgui_pipeline != VK_NULL_HANDLE)
  		vkDestroyPipeline(m_device, m_imgui_pipeline, nullptr);
-@@ -5041,6 +5498,9 @@ void GSDeviceVK::DestroyResources()
+@@ -5061,6 +5518,9 @@ void GSDeviceVK::DestroyResources()
  			vkDestroyCommandPool(m_device, resources.command_pool, nullptr);
  	}
  
@@ -10088,7 +10090,7 @@ index f9aab2a..74e2a25 100644
  	if (m_timestamp_query_pool != VK_NULL_HANDLE)
  		vkDestroyQueryPool(m_device, m_timestamp_query_pool, nullptr);
  
-@@ -5155,6 +5615,7 @@ VkShaderModule GSDeviceVK::GetTFXFragmentShader(const GSHWDrawConfig::PSSelector
+@@ -5175,6 +5635,7 @@ VkShaderModule GSDeviceVK::GetTFXFragmentShader(const GSHWDrawConfig::PSSelector
  	AddMacro(ss, "PS_ANISOTROPIC_FILTERING", sel.sw_aniso);
  	AddMacro(ss, "PS_ROV_COLOR", sel.rov_color);
  	AddMacro(ss, "PS_ROV_DEPTH", static_cast<u32>(sel.rov_depth));
@@ -10096,7 +10098,7 @@ index f9aab2a..74e2a25 100644
  	ss << m_tfx_source;
  
  	VkShaderModule mod = g_vulkan_shader_cache->GetFragmentShader(ss.str());
-@@ -5165,7 +5626,47 @@ VkShaderModule GSDeviceVK::GetTFXFragmentShader(const GSHWDrawConfig::PSSelector
+@@ -5185,7 +5646,47 @@ VkShaderModule GSDeviceVK::GetTFXFragmentShader(const GSHWDrawConfig::PSSelector
  	return mod;
  }
  
@@ -10144,7 +10146,7 @@ index f9aab2a..74e2a25 100644
  {
  	static constexpr std::array<VkPrimitiveTopology, 3> topology_lookup = {{
  		VK_PRIMITIVE_TOPOLOGY_POINT_LIST, // Point
-@@ -5174,39 +5675,18 @@ VkPipeline GSDeviceVK::CreateTFXPipeline(const PipelineSelector& p)
+@@ -5194,39 +5695,18 @@ VkPipeline GSDeviceVK::CreateTFXPipeline(const PipelineSelector& p)
  	}};
  
  	GSHWDrawConfig::BlendState pbs{p.bs};
@@ -10165,7 +10167,7 @@ index f9aab2a..74e2a25 100644
  	SetPipelineProvokingVertex(m_features, gpb);
  
  	// Common state
- 	gpb.SetPipelineLayout(m_tfx_pipeline_layout);
+ 	gpb.SetPipelineLayout(p.Layout() == PipelineLayout::TFX ? m_tfx_pipeline_layout : m_tfx_rov_pipeline_layout);
 -	if (IsDATEModePrimIDInit(p.ps.date))
 -	{
 -		// DATE image prepass
@@ -10185,7 +10187,7 @@ index f9aab2a..74e2a25 100644
  	gpb.SetPrimitiveTopology(topology_lookup[p.topology]);
  	gpb.SetRasterizationState(VK_POLYGON_MODE_FILL, VK_CULL_MODE_NONE, VK_FRONT_FACE_CLOCKWISE);
  	if (m_optional_extensions.vk_ext_line_rasterization &&
-@@ -5299,6 +5779,8 @@ VkPipeline GSDeviceVK::CreateTFXPipeline(const PipelineSelector& p)
+@@ -5319,6 +5799,8 @@ VkPipeline GSDeviceVK::CreateTFXPipeline(const PipelineSelector& p)
  	if (p.ds_as_rt)
  		gpb.SetBlendAttachment(p.rt ? 1 : 0, false, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ZERO, VK_BLEND_OP_ADD,
  			VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ZERO, VK_BLEND_OP_ADD, VK_COLOR_COMPONENT_R_BIT);
@@ -10194,7 +10196,7 @@ index f9aab2a..74e2a25 100644
  
  	VkPipeline pipeline = gpb.Create(m_device, g_vulkan_shader_cache->GetPipelineCache(true));
  	if (pipeline)
-@@ -5316,8 +5798,18 @@ VkPipeline GSDeviceVK::GetTFXPipeline(const PipelineSelector& p)
+@@ -5336,8 +5818,18 @@ VkPipeline GSDeviceVK::GetTFXPipeline(const PipelineSelector& p)
  	if (it != m_tfx_pipelines.end())
  		return it->second;
  
@@ -10213,7 +10215,7 @@ index f9aab2a..74e2a25 100644
  	return pipeline;
  }
  
-@@ -5328,6 +5820,15 @@ bool GSDeviceVK::BindDrawPipeline(const PipelineSelector& p)
+@@ -5348,6 +5840,15 @@ bool GSDeviceVK::BindDrawPipeline(const PipelineSelector& p)
  		return false;
  
  	SetPipeline(pipeline);
@@ -10227,9 +10229,9 @@ index f9aab2a..74e2a25 100644
 +		((p.dss.zwe || p.dss.date_one || p.ps.HasDepthROV() || p.ds_as_rt) ? 2 : 0));
 +#endif
  
- 	return ApplyTFXState();
+ 	return ApplyTFXState(p.Layout());
  }
-@@ -5336,6 +5837,10 @@ void GSDeviceVK::InitializeState()
+@@ -5356,6 +5857,10 @@ void GSDeviceVK::InitializeState()
  {
  	m_current_framebuffer = FramebufferInfo();
  	m_current_render_pass = VK_NULL_HANDLE;
@@ -10240,7 +10242,7 @@ index f9aab2a..74e2a25 100644
  
  	for (u32 i = 0; i < NUM_TFX_TEXTURES; i++)
  		m_tfx_textures[i] = m_null_texture.get();
-@@ -5457,6 +5962,9 @@ void GSDeviceVK::ExecuteCommandBufferAndRestartPresent(bool wait_for_completion,
+@@ -5477,6 +5982,9 @@ void GSDeviceVK::ExecuteCommandBufferAndRestartPresent(bool wait_for_completion,
  	rp.framebuffer = fb;
  	rp.renderArea.extent.width  = swap_chain_texture->GetWidth();
  	rp.renderArea.extent.height = swap_chain_texture->GetHeight();
@@ -10250,7 +10252,7 @@ index f9aab2a..74e2a25 100644
  	vkCmdBeginRenderPass(GetCurrentCommandBuffer(), &rp, VK_SUBPASS_CONTENTS_INLINE);
  }
  
-@@ -5631,6 +6139,16 @@ void GSDeviceVK::PSSetShaderResource(int i, GSTexture* sr, bool check_state, Res
+@@ -5645,6 +6153,16 @@ void GSDeviceVK::PSSetShaderResource(int i, GSTexture* sr, bool check_state, Res
  
  			vkTex->CommitClear();
  
@@ -10267,7 +10269,7 @@ index f9aab2a..74e2a25 100644
  			if (vkTex->GetLayout() != layout)
  			{
  				update_layout = true;
-@@ -5669,9 +6187,18 @@ void GSDeviceVK::PSSetSampler(GSHWDrawConfig::SamplerSelector sel)
+@@ -5683,9 +6201,18 @@ void GSDeviceVK::PSSetSampler(GSHWDrawConfig::SamplerSelector sel)
  void GSDeviceVK::SetUtilityTexture(GSTexture* tex, VkSampler sampler)
  {
  	GSTextureVK* vkTex = static_cast<GSTextureVK*>(tex);
@@ -10286,7 +10288,7 @@ index f9aab2a..74e2a25 100644
  		vkTex->TransitionToLayout(GSTextureVK::Layout::ShaderReadOnly);
  		vkTex->SetUseFenceCounter(GetCurrentFenceCounter());
  	}
-@@ -5680,7 +6207,11 @@ void GSDeviceVK::SetUtilityTexture(GSTexture* tex, VkSampler sampler)
+@@ -5694,7 +6221,11 @@ void GSDeviceVK::SetUtilityTexture(GSTexture* tex, VkSampler sampler)
  		vkTex = m_null_texture.get();
  	}
  
@@ -10299,7 +10301,7 @@ index f9aab2a..74e2a25 100644
  		return;
  
  	m_utility_texture = vkTex;
-@@ -5728,6 +6259,9 @@ void GSDeviceVK::BeginRenderPass(VkRenderPass rp, const GSVector4i& rect)
+@@ -5742,6 +6273,9 @@ void GSDeviceVK::BeginRenderPass(VkRenderPass rp, const GSVector4i& rect)
  
  	m_current_render_pass = rp;
  	m_current_render_pass_area = rect;
@@ -10309,7 +10311,7 @@ index f9aab2a..74e2a25 100644
  
  	VkRenderPassBeginInfo begin_info = {VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
  	begin_info.renderPass = m_current_render_pass;
-@@ -5736,6 +6270,9 @@ void GSDeviceVK::BeginRenderPass(VkRenderPass rp, const GSVector4i& rect)
+@@ -5750,6 +6284,9 @@ void GSDeviceVK::BeginRenderPass(VkRenderPass rp, const GSVector4i& rect)
  	begin_info.renderArea.offset.y = rect.y;
  	begin_info.renderArea.extent.width  = rect.width();
  	begin_info.renderArea.extent.height = rect.height();
@@ -10319,7 +10321,7 @@ index f9aab2a..74e2a25 100644
  	vkCmdBeginRenderPass(GetCurrentCommandBuffer(), &begin_info, VK_SUBPASS_CONTENTS_INLINE);
  
  	m_command_buffer_render_passes++;
-@@ -5748,6 +6285,9 @@ void GSDeviceVK::BeginClearRenderPass(VkRenderPass rp, const GSVector4i& rect, c
+@@ -5762,6 +6299,9 @@ void GSDeviceVK::BeginClearRenderPass(VkRenderPass rp, const GSVector4i& rect, c
  
  	m_current_render_pass = rp;
  	m_current_render_pass_area = rect;
@@ -10329,7 +10331,7 @@ index f9aab2a..74e2a25 100644
  
  	VkRenderPassBeginInfo begin_info = {VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
  	begin_info.renderPass = m_current_render_pass;
-@@ -5758,6 +6298,11 @@ void GSDeviceVK::BeginClearRenderPass(VkRenderPass rp, const GSVector4i& rect, c
+@@ -5772,6 +6312,11 @@ void GSDeviceVK::BeginClearRenderPass(VkRenderPass rp, const GSVector4i& rect, c
  	begin_info.renderArea.extent.height = rect.height();
  	begin_info.clearValueCount = cv_count;
  	begin_info.pClearValues = cv;
@@ -10341,7 +10343,7 @@ index f9aab2a..74e2a25 100644
  	vkCmdBeginRenderPass(GetCurrentCommandBuffer(), &begin_info, VK_SUBPASS_CONTENTS_INLINE);
  
  	m_command_buffer_render_passes++;
-@@ -5797,6 +6342,10 @@ bool GSDeviceVK::BeginPresentRenderPass(VkRenderPass rp, const GSVector4i& rect,
+@@ -5811,6 +6356,10 @@ bool GSDeviceVK::BeginPresentRenderPass(VkRenderPass rp, const GSVector4i& rect,
  	begin_info.renderArea.extent.height = rect.height();
  	begin_info.clearValueCount = 1;
  	begin_info.pClearValues = &s_present_clear_color;
@@ -10352,7 +10354,7 @@ index f9aab2a..74e2a25 100644
  	vkCmdBeginRenderPass(GetCurrentCommandBuffer(), &begin_info, VK_SUBPASS_CONTENTS_INLINE);
  
  	return true;
-@@ -5811,13 +6360,23 @@ void GSDeviceVK::EndRenderPass()
+@@ -5825,13 +6374,23 @@ void GSDeviceVK::EndRenderPass()
  	g_perfmon.Put(GSPerfMon::RenderPasses, 1);
  
  	vkCmdEndRenderPass(GetCurrentCommandBuffer());
@@ -10376,7 +10378,7 @@ index f9aab2a..74e2a25 100644
  
  	m_is_presenting = false;
  }
-@@ -5842,6 +6401,10 @@ void GSDeviceVK::SetScissor(const GSVector4i& scissor)
+@@ -5856,6 +6415,10 @@ void GSDeviceVK::SetScissor(const GSVector4i& scissor)
  
  void GSDeviceVK::SetPipeline(VkPipeline pipeline)
  {
@@ -10387,7 +10389,7 @@ index f9aab2a..74e2a25 100644
  	if (m_current_pipeline == pipeline)
  		return;
  
-@@ -6047,6 +6610,12 @@ bool GSDeviceVK::ApplyUtilityState(bool already_execed)
+@@ -6069,6 +6632,12 @@ bool GSDeviceVK::ApplyUtilityState(bool already_execed)
  		Vulkan::DescriptorSetUpdateBuilder dsub;
  		dsub.AddCombinedImageSamplerDescriptorWrite(
  			VK_NULL_HANDLE, 0, m_utility_texture->GetView(), m_utility_sampler, m_utility_texture->GetVkLayout());
@@ -10400,7 +10402,7 @@ index f9aab2a..74e2a25 100644
  		dsub.PushUpdate(cmdbuf, VK_PIPELINE_BIND_POINT_GRAPHICS, m_utility_pipeline_layout, 0, false);
  	}
  
-@@ -6112,6 +6681,7 @@ void GSDeviceVK::SetupDATE(GSTexture* rt, GSTexture* ds, SetDATM datm, const GSV
+@@ -6134,6 +6703,7 @@ void GSDeviceVK::SetupDATE(GSTexture* rt, GSTexture* ds, SetDATM datm, const GSV
  GSTextureVK* GSDeviceVK::SetupPrimitiveTrackingDATE(GSHWDrawConfig& config)
  {
  	g_perfmon.Put(GSPerfMon::TextureCopies, 1);
@@ -10408,7 +10410,7 @@ index f9aab2a..74e2a25 100644
  
  	// How this is done:
  	// - can't put a barrier for the image in the middle of the normal render pass, so that's out
-@@ -6210,6 +6780,7 @@ void GSDeviceVK::ExternalFeedbackBarrier(GSTextureVK* tex)
+@@ -6232,6 +6802,7 @@ void GSDeviceVK::ExternalFeedbackBarrier(GSTextureVK* tex)
  	}
  
  	g_perfmon.Put(GSPerfMon::Barriers, 1);
@@ -10416,7 +10418,7 @@ index f9aab2a..74e2a25 100644
  
  	// If the current layout is not feedback loop, just do a transition.
  	if (tex->GetLayout() != GSTextureVK::Layout::FeedbackLoop)
-@@ -6233,7 +6804,24 @@ void GSDeviceVK::ExternalFeedbackBarrier(GSTextureVK* tex)
+@@ -6255,7 +6826,24 @@ void GSDeviceVK::ExternalFeedbackBarrier(GSTextureVK* tex)
  
  void GSDeviceVK::RenderHW(GSHWDrawConfig& config)
  {
@@ -10441,7 +10443,7 @@ index f9aab2a..74e2a25 100644
  	{
  		if (config.rt == config.tex)
  		{
-@@ -6474,6 +7062,65 @@ void GSDeviceVK::RenderHW(GSHWDrawConfig& config)
+@@ -6496,6 +7084,65 @@ void GSDeviceVK::RenderHW(GSHWDrawConfig& config)
  		pipe.feedback_loop_flags = flags;
  	}
  
@@ -10504,10 +10506,10 @@ index f9aab2a..74e2a25 100644
 +	}
 +#endif
 +
- 	if (fb.rt && ((config.require_one_barrier && (config.IsFeedbackLoopRT(config.ps) || config.IsFeedbackLoopRT(config.alpha_second_pass.ps)))) && !m_features.texture_barrier)
+ 	GSTextureVK* depth_for_barrier = nullptr;
+ 	if (pipe.Layout() == PipelineLayout::TFXROV)
  	{
- 		// Requires a copy of the RT.
-@@ -6605,6 +7252,10 @@ void GSDeviceVK::RenderHW(GSHWDrawConfig& config)
+@@ -6618,6 +7265,10 @@ void GSDeviceVK::RenderHW(GSHWDrawConfig& config)
  		rc.rect.offset = {config.drawarea.left, config.drawarea.top};
  		rc.rect.extent = {static_cast<u32>(config.drawarea.width()), static_cast<u32>(config.drawarea.height())};
  		rc.layerCount = 1;
@@ -10518,7 +10520,7 @@ index f9aab2a..74e2a25 100644
  		vkCmdClearAttachments(m_current_command_buffer, 1, &ca, 1, &rc);
  	}
  
-@@ -6627,6 +7278,13 @@ void GSDeviceVK::RenderHW(GSHWDrawConfig& config)
+@@ -6640,6 +7291,13 @@ void GSDeviceVK::RenderHW(GSHWDrawConfig& config)
  	if (!date_image || colclip_rt)
  		UploadHWDrawVerticesAndIndices(config);
  
@@ -10532,7 +10534,7 @@ index f9aab2a..74e2a25 100644
  	// now we can do the actual draw
  	if (BindDrawPipeline(pipe))
  		SendHWDraw(config, pipe.IsRTFeedbackLoop() ? fb.rt : nullptr,
-@@ -6854,9 +7512,283 @@ void GSDeviceVK::FeedbackBarrier(GSTextureVK* rt, GSTextureVK* ds, bool by_regio
+@@ -6867,9 +7525,286 @@ void GSDeviceVK::FeedbackBarrier(GSTextureVK* rt, GSTextureVK* ds, bool by_regio
  	vkCmdPipelineBarrier2KHR(GetCurrentCommandBuffer(), &dependency);
  }
  
@@ -10757,10 +10759,13 @@ index f9aab2a..74e2a25 100644
 +		if (tex)
 +			tex->PS5NoteWrite();
 +	}
-+	if (m_tfx_textures[TFX_TEXTURE_RT_ROV])
-+		m_tfx_textures[TFX_TEXTURE_RT_ROV]->PS5NoteWrite();
-+	if (m_tfx_textures[TFX_TEXTURE_DEPTH_ROV])
-+		m_tfx_textures[TFX_TEXTURE_DEPTH_ROV]->PS5NoteWrite();
++	if (m_current_pipeline_layout == PipelineLayout::TFXROV)
++	{
++		if (m_tfx_textures[TFX_TEXTURE_RT] && m_tfx_textures[TFX_TEXTURE_RT] != m_null_texture.get())
++			m_tfx_textures[TFX_TEXTURE_RT]->PS5NoteWrite();
++		if (m_tfx_textures[TFX_TEXTURE_DEPTH] && m_tfx_textures[TFX_TEXTURE_DEPTH] != m_null_texture.get())
++			m_tfx_textures[TFX_TEXTURE_DEPTH]->PS5NoteWrite();
++	}
 +}
 +
 +void GSDeviceVK::PS5FeedbackBarrierIfOwed(GSTextureVK* rt, GSTextureVK* ds)
@@ -10816,7 +10821,7 @@ index f9aab2a..74e2a25 100644
  	if (!m_features.texture_barrier) [[unlikely]]
  	{
  		Draw(config);
-@@ -6867,7 +7799,7 @@ void GSDeviceVK::SendHWDraw(const GSHWDrawConfig& config, GSTextureVK* draw_rt,
+@@ -6880,7 +7815,7 @@ void GSDeviceVK::SendHWDraw(const GSHWDrawConfig& config, GSTextureVK* draw_rt,
  	if ((one_barrier || full_barrier) && !(config.IsFeedbackLoopRT(m_pipeline_selector.ps) || config.IsFeedbackLoopDepth(m_pipeline_selector.ps))) [[unlikely]]
  		Console.Warning("VK: Possible unnecessary barrier detected.");
  #endif
@@ -10825,7 +10830,7 @@ index f9aab2a..74e2a25 100644
  
  	if (full_barrier)
  	{
-@@ -6877,11 +7809,20 @@ void GSDeviceVK::SendHWDraw(const GSHWDrawConfig& config, GSTextureVK* draw_rt,
+@@ -6890,11 +7825,20 @@ void GSDeviceVK::SendHWDraw(const GSHWDrawConfig& config, GSTextureVK* draw_rt,
  		const u32 draw_list_size = static_cast<u32>(config.drawlist->size());
  
  		GL_PUSH("Split the draw");
@@ -10846,7 +10851,7 @@ index f9aab2a..74e2a25 100644
  
  			const u32 count = config.drawlist->at(n) * indices_per_prim;
  			Draw(config, p, count);
-@@ -6893,8 +7834,12 @@ void GSDeviceVK::SendHWDraw(const GSHWDrawConfig& config, GSTextureVK* draw_rt,
+@@ -6906,8 +7850,12 @@ void GSDeviceVK::SendHWDraw(const GSHWDrawConfig& config, GSTextureVK* draw_rt,
  
  	if (one_barrier)
  	{
@@ -10860,7 +10865,7 @@ index f9aab2a..74e2a25 100644
  
  	Draw(config);
 diff --git a/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.h b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.h
-index f849fbf..18dedbc 100644
+index 35b3a97..0558316 100644
 --- a/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.h
 +++ b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.h
 @@ -49,6 +49,8 @@ public:
@@ -10872,7 +10877,7 @@ index f849fbf..18dedbc 100644
  	};
  
  	// Global state accessors
-@@ -387,9 +389,13 @@ public:
+@@ -394,9 +396,13 @@ public:
  	{
  		NUM_TFX_DYNAMIC_OFFSETS = 2,
  		NUM_UTILITY_SAMPLERS = 1,
@@ -10886,7 +10891,7 @@ index f849fbf..18dedbc 100644
  	};
  	enum TFX_DESCRIPTOR_SET : u32
  	{
-@@ -475,6 +481,52 @@ private:
+@@ -482,6 +488,52 @@ private:
  	VkRenderPass m_tfx_render_pass[2][2][2][3][2][2][3][3] = {}; // [rt][ds][colclip][date][fbl][dsp][rt_op][ds_op]
  
  	std::array<VkPipeline, NUM_CAS_PIPELINES> m_cas_pipelines = {};
@@ -10939,7 +10944,7 @@ index f849fbf..18dedbc 100644
  	VkPipeline m_imgui_pipeline = VK_NULL_HANDLE;
  
  	GSHWDrawConfig::VSConstantBuffer m_vs_cb_cache;
-@@ -495,6 +547,22 @@ private:
+@@ -502,6 +554,22 @@ private:
  
  	bool DoCAS(
  		GSTexture* sTex, GSTexture* dTex, bool sharpen_only, const std::array<u32, NUM_CAS_CONSTANTS>& constants) final;
@@ -10962,7 +10967,7 @@ index f849fbf..18dedbc 100644
  
  	VkSampler GetSampler(GSHWDrawConfig::SamplerSelector ss);
  	void ClearSamplerCache() final;
-@@ -502,6 +570,9 @@ private:
+@@ -509,6 +577,9 @@ private:
  	VkShaderModule GetTFXVertexShader(GSHWDrawConfig::VSSelector sel);
  	VkShaderModule GetTFXFragmentShader(const GSHWDrawConfig::PSSelector& sel);
  	VkPipeline CreateTFXPipeline(const PipelineSelector& p);
@@ -10972,7 +10977,7 @@ index f849fbf..18dedbc 100644
  	VkPipeline GetTFXPipeline(const PipelineSelector& p);
  
  	VkShaderModule GetUtilityVertexShader(const std::string& source, const char* replace_main);
-@@ -520,6 +591,8 @@ private:
+@@ -527,6 +598,8 @@ private:
  	bool CompileMergePipelines();
  	bool CompilePostProcessingPipelines();
  	bool CompileCASPipelines();
@@ -10981,7 +10986,7 @@ index f849fbf..18dedbc 100644
  
  	bool CompileImGuiPipeline();
  	void RenderImGui();
-@@ -534,6 +607,9 @@ protected:
+@@ -541,6 +614,9 @@ protected:
  	virtual void DoStretchRect(GSTexture* sTex, const GSVector4& sRect, const GSVector4& dRect,
  		PresentShader shader, Filter filter) override;
  public:
@@ -10991,7 +10996,7 @@ index f849fbf..18dedbc 100644
  	GSDeviceVK();
  	~GSDeviceVK() override;
  
-@@ -574,6 +650,31 @@ public:
+@@ -581,6 +657,31 @@ public:
  	bool IsPresenting() const;
  
  	bool SetGPUTimingEnabled(bool enabled) override;
@@ -11023,7 +11028,7 @@ index f849fbf..18dedbc 100644
  	void StartGPUTiming(u32 index);
  	void EndGPUTiming(u32 index);
  	void ReadGPUTiming(u32 index);
-@@ -651,12 +752,71 @@ public:
+@@ -658,12 +759,71 @@ public:
  	void FeedbackBarrier(GSTextureVK* rt, GSTextureVK* ds, bool by_region);
  	void SendHWDraw(const GSHWDrawConfig& config, GSTextureVK* draw_rt, GSTextureVK* draw_ds,
  		bool one_barrier, bool full_barrier);
@@ -11095,7 +11100,7 @@ index f849fbf..18dedbc 100644
  	VkFormat LookupNativeFormat(GSTexture::Format format) const;
  
  	__fi VkFramebuffer GetCurrentFramebuffer() const { return m_current_framebuffer.framebuffer; }
-@@ -774,6 +934,10 @@ private:
+@@ -771,6 +931,10 @@ private:
  
  	const GSTextureVK* m_utility_texture = nullptr;
  	VkSampler m_utility_sampler = VK_NULL_HANDLE;
@@ -13412,7 +13417,7 @@ index bdf5356..991a48f 100644
  	// Count as a UAV barrier if we transition to/from UAV.
  	if (IsRenderTargetOrDepthStencil() &&
 diff --git a/pcsx2/GS/Renderers/Vulkan/GSTextureVK.h b/pcsx2/GS/Renderers/Vulkan/GSTextureVK.h
-index 458b69e..4f4c187 100644
+index 9bc3dfb..9062378 100644
 --- a/pcsx2/GS/Renderers/Vulkan/GSTextureVK.h
 +++ b/pcsx2/GS/Renderers/Vulkan/GSTextureVK.h
 @@ -205,6 +205,31 @@ public:
@@ -14799,7 +14804,7 @@ index 91abe00..c65971f 100644
  	decoder.coding_type			= I_TYPE;
  	decoder.mpeg1				= ipuRegs.ctrl.MP1;
 diff --git a/pcsx2/ImGui/ImGuiFullscreen.cpp b/pcsx2/ImGui/ImGuiFullscreen.cpp
-index 7b91ed5..793699b 100644
+index a927521..f85372f 100644
 --- a/pcsx2/ImGui/ImGuiFullscreen.cpp
 +++ b/pcsx2/ImGui/ImGuiFullscreen.cpp
 @@ -101,6 +101,15 @@ namespace ImGuiFullscreen
@@ -17313,10 +17318,10 @@ index 51c34b9..5a72065 100644
  
  		SettingsWrapEntry(AutoMask);
 diff --git a/pcsx2/R5900.cpp b/pcsx2/R5900.cpp
-index 0835fc2..81a1d71 100644
+index b068101..3c8ee63 100644
 --- a/pcsx2/R5900.cpp
 +++ b/pcsx2/R5900.cpp
-@@ -370,7 +370,9 @@ __fi void _cpuEventTest_Shared()
+@@ -369,7 +369,9 @@ __fi void _cpuEventTest_Shared()
  	// be able to read the value before the exception handler clears it).
  
  	uint mask = intcInterrupt() | dmacInterrupt();
@@ -17327,7 +17332,7 @@ index 0835fc2..81a1d71 100644
  		cpuException(mask, cpuRegs.branch);
  
  	// ---- IOP -------------
-@@ -435,7 +437,20 @@ __fi void _cpuEventTest_Shared()
+@@ -434,7 +436,20 @@ __fi void _cpuEventTest_Shared()
  	CpuVU1->ExecuteBlock();
  
  	// ---- Schedule Next Event Test --------------
@@ -18451,10 +18456,16 @@ index 502b644..3dada52 100644
  	u32 macflag;
  	u32 statusflag;
 diff --git a/pcsx2/VU0.cpp b/pcsx2/VU0.cpp
-index fb54b46..c8bca75 100644
+index 51083ba..c8bca75 100644
 --- a/pcsx2/VU0.cpp
 +++ b/pcsx2/VU0.cpp
-@@ -177,6 +177,11 @@ void CTC2() {
+@@ -174,12 +174,14 @@ void CTC2() {
+ 		case REG_TPC:      // read-only
+ 		case REG_VPU_STAT: // read-only
+ 			break;
+-		case REG_STATUS_FLAG: // Only sticky flags are written
+-			VU0.VI[REG_STATUS_FLAG].UL = (VU0.VI[REG_STATUS_FLAG].UL & 0x3F) | (cpuRegs.GPR.r[_Rt_].UL[0] & 0xFC0);
+-			break;
  		case REG_R:
  			VU0.VI[REG_R].UL = ((cpuRegs.GPR.r[_Rt_].UL[0] & 0x7FFFFF) | 0x3F800000);
  			break;
@@ -18701,7 +18712,7 @@ index 800f0ad..7b2db80 100644
  	Freeze(VU1.nextBlockCycles);
  	Freeze(VU1.xgkickaddr);
 diff --git a/pcsx2/VUops.cpp b/pcsx2/VUops.cpp
-index f3067e9..2dcc1fa 100644
+index 617532c..bc71e9c 100644
 --- a/pcsx2/VUops.cpp
 +++ b/pcsx2/VUops.cpp
 @@ -3,6 +3,7 @@
@@ -18910,8 +18921,7 @@ index f3067e9..2dcc1fa 100644
 -static __fi void _vuADD(VURegs* VU)
 +template <PS2Float (*Fn)(u32, u32), MACOpDst Dst>
 +static __fi void applyAccurateBinaryMACOpBroadcast(VURegs* VU, u32 bc)
- {
--	applyBinaryMACOp<_vuOpADD, MACOpDst::Fd>(VU);
++{
 +	VECTOR* dst = _getDst<Dst>(VU);
 +	if (_XYZW == 0xf)
 +	{
@@ -18936,25 +18946,26 @@ index f3067e9..2dcc1fa 100644
 +	if (_Z) { const PS2Float z = Fn(VU->VF[_Fs_].i.z, bc); if (Dst == MACOpDst::Acc) vuSetAccOverflow(VU, 2, z); dst->i.z = VU_MACz_UPDATE(VU, z); } else VU_MACz_CLEAR(VU);
 +	if (_W) { const PS2Float w = Fn(VU->VF[_Fs_].i.w, bc); if (Dst == MACOpDst::Acc) vuSetAccOverflow(VU, 3, w); dst->i.w = VU_MACw_UPDATE(VU, w); } else VU_MACw_CLEAR(VU);
 +	VU_STAT_UPDATE(VU);
- }
- 
--static __fi void vuADDbc(VURegs* VU, u32 bc)
++}
++
 +static __fi float _vuOpADD(u32 fs, u32 ft)
  {
--	applyBinaryMACOpBroadcast<_vuOpADD, MACOpDst::Fd>(VU, bc);
+-	applyBinaryMACOp<_vuOpADD, MACOpDst::Fd>(VU);
 +	return vuDouble(fs) + vuDouble(ft);
  }
  
--static __fi void vuADDbc_addsubhack(VURegs* VU, u32 bc)
+-static __fi void vuADDbc(VURegs* VU, u32 bc)
 +static __fi PS2Float _vuAccurateOpADD(u32 fs, u32 ft)
+ {
+-	applyBinaryMACOpBroadcast<_vuOpADD, MACOpDst::Fd>(VU, bc);
++	return PS2Float(fs).Add(PS2Float(ft));
+ }
+ 
+-static __fi void vuADDbc_addsubhack(VURegs* VU, u32 bc)
++static __fi void _vuADD(VURegs* VU)
  {
 -	if (CHECK_VUADDSUBHACK)
 -		applyBinaryMACOpBroadcast<vuADD_TriAceHack, MACOpDst::Fd>(VU, bc);
-+	return PS2Float(fs).Add(PS2Float(ft));
-+}
-+
-+static __fi void _vuADD(VURegs* VU)
-+{
 +	if (vuUsesSoftFloat(VU))
 +		applyAccurateBinaryMACOp<_vuAccurateOpADD, MACOpDst::Fd>(VU);
  	else
@@ -19403,17 +19414,17 @@ index f3067e9..2dcc1fa 100644
 +		vuApplyMulStageSticky(VU, mul_status_flags, true);
 +		return;
 +	}
- 
--	dst->i.x = VU_MACx_UPDATE(VU, vuDouble(VU->ACC.i.x) - fsy * ftz);
--	dst->i.y = VU_MACy_UPDATE(VU, vuDouble(VU->ACC.i.y) - fsz * ftx);
--	dst->i.z = VU_MACz_UPDATE(VU, vuDouble(VU->ACC.i.z) - fsx * fty);
++
 +	float ftx = vuDouble(VU->VF[_Ft_].i.x);
 +	float fty = vuDouble(VU->VF[_Ft_].i.y);
 +	float ftz = vuDouble(VU->VF[_Ft_].i.z);
 +	float fsx = vuDouble(VU->VF[_Fs_].i.x);
 +	float fsy = vuDouble(VU->VF[_Fs_].i.y);
 +	float fsz = vuDouble(VU->VF[_Fs_].i.z);
-+
+ 
+-	dst->i.x = VU_MACx_UPDATE(VU, vuDouble(VU->ACC.i.x) - fsy * ftz);
+-	dst->i.y = VU_MACy_UPDATE(VU, vuDouble(VU->ACC.i.y) - fsz * ftx);
+-	dst->i.z = VU_MACz_UPDATE(VU, vuDouble(VU->ACC.i.z) - fsx * fty);
 +	if (_X)
 +		dst->i.x = VU_MACx_UPDATE(VU, vuDouble(VU->ACC.i.x) - fsy * ftz);
 +	else
@@ -19430,7 +19441,7 @@ index f3067e9..2dcc1fa 100644
  	VU_STAT_UPDATE(VU);
  }
  
-@@ -930,84 +1286,155 @@ static __fi void _vuCLIP(VURegs* VU)
+@@ -930,68 +1286,141 @@ static __fi void _vuCLIP(VURegs* VU)
  
  static __fi void _vuDIV(VURegs* VU)
  {
@@ -19506,8 +19517,7 @@ index f3067e9..2dcc1fa 100644
 +	if (vuUsesSoftFloat(VU))
 +	{
 +		PS2Float ft = PS2Float(VU->VF[_Ft_].UL[_Ftf_]);
- 
--	VU->statusflag &= ~0x30;
++
 +		VU->statusflag &= ~0x30;
 +
 +		if (ft.Sign())
@@ -19518,13 +19528,14 @@ index f3067e9..2dcc1fa 100644
 +	{
 +		float ft = vuDouble(VU->VF[_Ft_].UL[_Ftf_]);
  
--	if (ft < 0.0)
+-	VU->statusflag &= ~0x30;
++		VU->statusflag &= ~0x30;
+ 
+-	if (VU->VF[_Ft_].UL[_Ftf_] & 0x80000000)
 -		VU->statusflag |= 0x10;
 -	VU->q.F = sqrt(fabs(ft));
 -	VU->q.F = vuDouble(VU->q.UL);
-+		VU->statusflag &= ~0x30;
-+
-+		if (ft < 0.0)
++		if (VU->VF[_Ft_].UL[_Ftf_] & 0x80000000)
 +			VU->statusflag |= 0x10;
 +		VU->q.F = sqrt(fabs(ft));
 +		VU->q.F = vuDouble(VU->q.UL);
@@ -19535,26 +19546,24 @@ index f3067e9..2dcc1fa 100644
  {
 -	float ft = vuDouble(VU->VF[_Ft_].UL[_Ftf_]);
 -	float fs = vuDouble(VU->VF[_Fs_].UL[_Fsf_]);
--	float temp;
 -
 -	VU->statusflag &= ~0x30;
--
--	if (ft == 0.0)
 +	if (vuUsesSoftFloat(VU))
- 	{
--		VU->statusflag |= 0x20;
++	{
 +		PS2Float ft = PS2Float(VU->VF[_Ft_].UL[_Ftf_]);
 +		PS2Float fs = PS2Float(VU->VF[_Fs_].UL[_Fsf_]);
 +		const bool ft_zero = ft.IsZero() || ft.IsDenormalized();
-+
+ 
+-	if (VU->VF[_Ft_].UL[_Ftf_] & 0x80000000)
+-		VU->statusflag |= 0x10;
 +		VU->statusflag &= ~0x30;
  
+-	if (ft == 0.0)
+-	{
 -		if (fs != 0)
+-			VU->statusflag |= 0x20;
 +		if (ft_zero)
- 		{
--			if ((VU->VF[_Ft_].UL[_Ftf_] & 0x80000000) ^
--				(VU->VF[_Fs_].UL[_Fsf_] & 0x80000000))
--				VU->q.UL = 0xFF7FFFFF;
++		{
 +			if (!fs.IsZero())
 +			{
 +				VU->statusflag |= 0x820;
@@ -19562,76 +19571,55 @@ index f3067e9..2dcc1fa 100644
 +					VU->statusflag |= 0x410;
 +				VU->q.UL = 0x7fffffffu;
 +			}
- 			else
--				VU->q.UL = 0x7F7FFFFF;
++			else
 +			{
 +				VU->q.UL = 0x7fffffffu;
 +				VU->statusflag |= 0x410;
 +			}
- 		}
++		}
  		else
- 		{
--			if ((VU->VF[_Ft_].UL[_Ftf_] & 0x80000000) ^
--				(VU->VF[_Fs_].UL[_Fsf_] & 0x80000000))
--				VU->q.UL = 0x80000000;
--			else
--				VU->q.UL = 0;
+-			VU->statusflag |= 0x10;
+-		VU->q.UL = (VU->VF[_Fs_].UL[_Fsf_] & 0x80000000) | 0x7F7FFFFF;
++		{
 +			if (ft.Sign())
 +				VU->statusflag |= 0x410;
- 
--			VU->statusflag |= 0x10;
++
 +			VU->q.UL = fs.VuRsqrt(PS2Float(ft)).raw;
- 		}
++		}
  	}
  	else
  	{
 -		if (ft < 0.0)
 +		float ft = vuDouble(VU->VF[_Ft_].UL[_Ftf_]);
 +		float fs = vuDouble(VU->VF[_Fs_].UL[_Fsf_]);
-+		float temp;
 +
 +		VU->statusflag &= ~0x30;
 +
++		if (VU->VF[_Ft_].UL[_Ftf_] & 0x80000000)
+ 			VU->statusflag |= 0x10;
+ 
+-		VU->q.F = fs / sqrt(fabs(ft));
+-		VU->q.F = vuDouble(VU->q.UL);
 +		if (ft == 0.0)
- 		{
--			VU->statusflag |= 0x10;
-+			VU->statusflag |= 0x20;
-+
++		{
 +			if (fs != 0)
-+			{
-+				if ((VU->VF[_Ft_].UL[_Ftf_] & 0x80000000) ^
-+					(VU->VF[_Fs_].UL[_Fsf_] & 0x80000000))
-+					VU->q.UL = 0xFF7FFFFF;
-+				else
-+					VU->q.UL = 0x7F7FFFFF;
-+			}
++				VU->statusflag |= 0x20;
 +			else
-+			{
-+				if ((VU->VF[_Ft_].UL[_Ftf_] & 0x80000000) ^
-+					(VU->VF[_Fs_].UL[_Fsf_] & 0x80000000))
-+					VU->q.UL = 0x80000000;
-+				else
-+					VU->q.UL = 0;
-+
 +				VU->statusflag |= 0x10;
-+			}
- 		}
++			VU->q.UL = (VU->VF[_Fs_].UL[_Fsf_] & 0x80000000) | 0x7F7FFFFF;
++		}
 +		else
 +		{
 +			if (ft < 0.0)
 +				VU->statusflag |= 0x10;
- 
--		temp = sqrt(fabs(ft));
--		VU->q.F = fs / temp;
--		VU->q.F = vuDouble(VU->q.UL);
-+			temp = sqrt(fabs(ft));
-+			VU->q.F = fs / temp;
++
++			VU->q.F = fs / sqrt(fabs(ft));
 +			VU->q.F = vuDouble(VU->q.UL);
 +		}
  	}
  }
  
-@@ -1286,18 +1713,6 @@ As an example for setting the polynomial variable correctly, the 23-bit M-series
+@@ -1270,18 +1699,6 @@ As an example for setting the polynomial variable correctly, the 23-bit M-series
    would be specified as (1 << 14).
  */
  
@@ -19650,7 +19638,7 @@ index f3067e9..2dcc1fa 100644
  static __ri void AdvanceLFSR(VURegs* VU)
  {
  	// code from www.project-fao.org (which is no longer there)
-@@ -1712,73 +2127,100 @@ static __ri float _vuCalculateEATAN(float inputvalue) {
+@@ -1696,73 +2113,100 @@ static __ri float _vuCalculateEATAN(float inputvalue) {
  static __ri void _vuEATAN(VURegs* VU)
  {
  	float p = _vuCalculateEATAN(vuDouble(VU->VF[_Fs_].UL[_Fsf_]));
@@ -19769,7 +19757,7 @@ index f3067e9..2dcc1fa 100644
  }
  
  static __ri void _vuESIN(VURegs* VU)
-@@ -1793,7 +2235,7 @@ static __ri void _vuESIN(VURegs* VU)
+@@ -1777,7 +2221,7 @@ static __ri void _vuESIN(VURegs* VU)
  static __ri void _vuEEXP(VURegs* VU)
  {
  	float consts[6] = {0.249998688697815f, 0.031257584691048f, 0.002591371303424f,
@@ -19778,7 +19766,7 @@ index f3067e9..2dcc1fa 100644
  	float p = vuDouble(VU->VF[_Fs_].UL[_Fsf_]);
  
  	p = 1.0f + (consts[0] * p) + (consts[1] * pow(p, 2)) + (consts[2] * pow(p, 3)) + (consts[3] * pow(p, 4)) + (consts[4] * pow(p, 5)) + (consts[5] * pow(p, 6));
-@@ -1940,7 +2382,7 @@ static __ri void _vuXTOP(VURegs* VU)
+@@ -1924,7 +2368,7 @@ static __ri void _vuXTOP(VURegs* VU)
  
  #define GET_VF0_FLAG(reg) (((reg) == 0) ? (1 << REG_VF0_FLAG) : 0)
  
@@ -19787,7 +19775,7 @@ index f3067e9..2dcc1fa 100644
  static __ri void _vuRegs##OP(const VURegs* VU, _VURegsNum *VUregsn) { \
  	VUregsn->pipe = VUPIPE_FMAC; \
  	VUregsn->VFwrite = _Fd_; \
-@@ -1948,7 +2390,7 @@ static __ri void _vuRegs##OP(const VURegs* VU, _VURegsNum *VUregsn) { \
+@@ -1932,7 +2376,7 @@ static __ri void _vuRegs##OP(const VURegs* VU, _VURegsNum *VUregsn) { \
  	VUregsn->VFread0 = _Fs_; \
  	VUregsn->VFr0xyzw= _XYZW; \
  	VUregsn->VFread1 = 0; \
@@ -19796,7 +19784,7 @@ index f3067e9..2dcc1fa 100644
  	VUregsn->VIread  = (1 << REG_I)|((ACC)?(1<<REG_ACC_FLAG):0)|GET_VF0_FLAG(_Fs_); \
  }
  
-@@ -1960,11 +2402,11 @@ static __ri void _vuRegs##OP(const VURegs* VU, _VURegsNum *VUregsn) { \
+@@ -1944,11 +2388,11 @@ static __ri void _vuRegs##OP(const VURegs* VU, _VURegsNum *VUregsn) { \
  	VUregsn->VFread0 = _Fs_; \
  	VUregsn->VFr0xyzw= _XYZW; \
  	VUregsn->VFread1 = 0; \
@@ -19810,7 +19798,7 @@ index f3067e9..2dcc1fa 100644
  static __ri void _vuRegs##OP(const VURegs* VU, _VURegsNum *VUregsn) { \
  	VUregsn->pipe = VUPIPE_FMAC; \
  	VUregsn->VFwrite = _Fd_; \
-@@ -1973,11 +2415,11 @@ static __ri void _vuRegs##OP(const VURegs* VU, _VURegsNum *VUregsn) { \
+@@ -1957,11 +2401,11 @@ static __ri void _vuRegs##OP(const VURegs* VU, _VURegsNum *VUregsn) { \
  	VUregsn->VFr0xyzw= _XYZW; \
  	VUregsn->VFread1 = _Ft_; \
  	VUregsn->VFr1xyzw= _XYZW; \
@@ -19824,7 +19812,7 @@ index f3067e9..2dcc1fa 100644
  static __ri void _vuRegs##OP(const VURegs* VU, _VURegsNum *VUregsn) { \
  	VUregsn->pipe = VUPIPE_FMAC; \
  	VUregsn->VFwrite = _Fd_; \
-@@ -1986,14 +2428,14 @@ static __ri void _vuRegs##OP(const VURegs* VU, _VURegsNum *VUregsn) { \
+@@ -1970,14 +2414,14 @@ static __ri void _vuRegs##OP(const VURegs* VU, _VURegsNum *VUregsn) { \
  	VUregsn->VFr0xyzw= _XYZW; \
  	VUregsn->VFread1 = _Ft_; \
  	VUregsn->VFr1xyzw= xyzw; \
@@ -19844,7 +19832,7 @@ index f3067e9..2dcc1fa 100644
  
  
  #define VUREGS_ACCFSI(OP, readacc) \
-@@ -2004,7 +2446,7 @@ static __ri void _vuRegs##OP(const VURegs* VU, _VURegsNum *VUregsn) { \
+@@ -1988,7 +2432,7 @@ static __ri void _vuRegs##OP(const VURegs* VU, _VURegsNum *VUregsn) { \
  	VUregsn->VFread0 = _Fs_; \
  	VUregsn->VFr0xyzw= _XYZW; \
  	VUregsn->VFread1 = 0; \
@@ -19853,7 +19841,7 @@ index f3067e9..2dcc1fa 100644
  	VUregsn->VIread  = (1 << REG_I)|GET_VF0_FLAG(_Fs_)|(((readacc)||_XYZW!=15)?(1<<REG_ACC_FLAG):0); \
  }
  
-@@ -2016,7 +2458,7 @@ static __ri void _vuRegs##OP(const VURegs* VU, _VURegsNum *VUregsn) { \
+@@ -2000,7 +2444,7 @@ static __ri void _vuRegs##OP(const VURegs* VU, _VURegsNum *VUregsn) { \
  	VUregsn->VFread0 = _Fs_; \
  	VUregsn->VFr0xyzw= _XYZW; \
  	VUregsn->VFread1 = 0; \
@@ -19862,7 +19850,7 @@ index f3067e9..2dcc1fa 100644
  	VUregsn->VIread  = (1 << REG_Q)|GET_VF0_FLAG(_Fs_)|(((readacc)||_XYZW!=15)?(1<<REG_ACC_FLAG):0); \
  }
  
-@@ -2029,7 +2471,7 @@ static __ri void _vuRegs##OP(const VURegs* VU, _VURegsNum *VUregsn) { \
+@@ -2013,7 +2457,7 @@ static __ri void _vuRegs##OP(const VURegs* VU, _VURegsNum *VUregsn) { \
  	VUregsn->VFr0xyzw= _XYZW; \
  	VUregsn->VFread1 = _Ft_; \
  	VUregsn->VFr1xyzw= _XYZW; \
@@ -19871,7 +19859,7 @@ index f3067e9..2dcc1fa 100644
  	VUregsn->VIread  = GET_VF0_FLAG(_Fs_)|GET_VF0_FLAG(_Ft_)|(((readacc)||_XYZW!=15)?(1<<REG_ACC_FLAG):0); \
  }
  
-@@ -2042,7 +2484,7 @@ static __ri void _vuRegs##OP(const VURegs* VU, _VURegsNum *VUregsn) { \
+@@ -2026,7 +2470,7 @@ static __ri void _vuRegs##OP(const VURegs* VU, _VURegsNum *VUregsn) { \
  	VUregsn->VFr0xyzw= _XYZW; \
  	VUregsn->VFread1 = _Ft_; \
  	VUregsn->VFr1xyzw= xyzw; \
@@ -19880,7 +19868,7 @@ index f3067e9..2dcc1fa 100644
  	VUregsn->VIread  = GET_VF0_FLAG(_Fs_)|GET_VF0_FLAG(_Ft_)|(((readacc)||_XYZW!=15)?(1<<REG_ACC_FLAG):0); \
  }
  
-@@ -2112,13 +2554,13 @@ static __ri void _vuRegs##OP(const VURegs* VU, _VURegsNum *VUregsn) { \
+@@ -2096,13 +2540,13 @@ static __ri void _vuRegs##OP(const VURegs* VU, _VURegsNum *VUregsn) { \
  
  VUREGS_FTFS(ABS);
  
@@ -19900,7 +19888,7 @@ index f3067e9..2dcc1fa 100644
  
  VUREGS_ACCFSFT(ADDA, 0);
  VUREGS_ACCFSI(ADDAi, 0);
-@@ -2128,13 +2570,13 @@ VUREGS_ACCFSFTy(ADDAy, 0);
+@@ -2112,13 +2556,13 @@ VUREGS_ACCFSFTy(ADDAy, 0);
  VUREGS_ACCFSFTz(ADDAz, 0);
  VUREGS_ACCFSFTw(ADDAw, 0);
  
@@ -19920,7 +19908,7 @@ index f3067e9..2dcc1fa 100644
  
  VUREGS_ACCFSFT(SUBA, 0);
  VUREGS_ACCFSI(SUBAi, 0);
-@@ -2153,12 +2595,12 @@ static __ri void _vuRegs##OP(const VURegs* VU, _VURegsNum *VUregsn) { \
+@@ -2137,12 +2581,12 @@ static __ri void _vuRegs##OP(const VURegs* VU, _VURegsNum *VUregsn) { \
  		VUregsn->VFr0xyzw= _XYZW; \
  		VUregsn->VFread1 = _Ft_; \
  		VUregsn->VFr1xyzw= xyzw; \
@@ -19936,7 +19924,7 @@ index f3067e9..2dcc1fa 100644
  VUREGS_FDFSQ(MULq, 0);
  VUREGS_FDFSFTxyzw_MUL(MULx, 0, 8);
  VUREGS_FDFSFTxyzw_MUL(MULy, 0, 4);
-@@ -2173,8 +2615,8 @@ VUREGS_FDFSFTxyzw_MUL(MULAy, 1, 4);
+@@ -2157,8 +2601,8 @@ VUREGS_FDFSFTxyzw_MUL(MULAy, 1, 4);
  VUREGS_FDFSFTxyzw_MUL(MULAz, 1, 2);
  VUREGS_FDFSFTxyzw_MUL(MULAw, 1, 1);
  
@@ -19947,7 +19935,7 @@ index f3067e9..2dcc1fa 100644
  VUREGS_FDFSQ(MADDq, 1);
  
  #define VUREGS_FDFSFT_0_xyzw(OP, xyzw) \
-@@ -2186,7 +2628,7 @@ static __ri void _vuRegs##OP(const VURegs* VU, _VURegsNum *VUregsn) { \
+@@ -2170,7 +2614,7 @@ static __ri void _vuRegs##OP(const VURegs* VU, _VURegsNum *VUregsn) { \
  	VUregsn->VFr0xyzw= _XYZW; \
  	VUregsn->VFread1 = _Ft_; \
  	VUregsn->VFr1xyzw= xyzw; \
@@ -19956,7 +19944,7 @@ index f3067e9..2dcc1fa 100644
  	VUregsn->VIread  = (1<<REG_ACC_FLAG)|(_Ft_ ? GET_VF0_FLAG(_Fs_) : 0); \
  }
  
-@@ -2203,7 +2645,7 @@ static __ri void _vuRegsMADDw(const VURegs* VU, _VURegsNum* VUregsn)
+@@ -2187,7 +2631,7 @@ static __ri void _vuRegsMADDw(const VURegs* VU, _VURegsNum* VUregsn)
  	VUregsn->VFr0xyzw= _XYZW;
  	VUregsn->VFread1 = _Ft_;
  	VUregsn->VFr1xyzw= 1;
@@ -19965,7 +19953,7 @@ index f3067e9..2dcc1fa 100644
  	VUregsn->VIread  = (1<<REG_ACC_FLAG)|GET_VF0_FLAG(_Fs_);
  }
  
-@@ -2215,13 +2657,13 @@ VUREGS_ACCFSFTy(MADDAy, 1);
+@@ -2199,13 +2643,13 @@ VUREGS_ACCFSFTy(MADDAy, 1);
  VUREGS_ACCFSFTz(MADDAz, 1);
  VUREGS_ACCFSFTw(MADDAw, 1);
  
@@ -19985,7 +19973,7 @@ index f3067e9..2dcc1fa 100644
  
  VUREGS_ACCFSFT(MSUBA, 1);
  VUREGS_ACCFSI(MSUBAi, 1);
-@@ -2231,12 +2673,12 @@ VUREGS_ACCFSFTy(MSUBAy, 1);
+@@ -2215,12 +2659,12 @@ VUREGS_ACCFSFTy(MSUBAy, 1);
  VUREGS_ACCFSFTz(MSUBAz, 1);
  VUREGS_ACCFSFTw(MSUBAw, 1);
  
@@ -20004,7 +19992,7 @@ index f3067e9..2dcc1fa 100644
  
  static __ri void _vuRegsMAXx(const VURegs* VU, _VURegsNum* VUregsn)
  {
-@@ -2255,12 +2697,12 @@ static __ri void _vuRegsMAXw(const VURegs* VU, _VURegsNum* VUregsn)
+@@ -2239,12 +2683,12 @@ static __ri void _vuRegsMAXw(const VURegs* VU, _VURegsNum* VUregsn)
  	_vuRegsMAXw_(VU, VUregsn);
  }
  
@@ -20023,7 +20011,7 @@ index f3067e9..2dcc1fa 100644
  
  static __ri void _vuRegsOPMULA(const VURegs* VU, _VURegsNum* VUregsn)
  {
-@@ -2271,7 +2713,7 @@ static __ri void _vuRegsOPMULA(const VURegs* VU, _VURegsNum* VUregsn)
+@@ -2255,7 +2699,7 @@ static __ri void _vuRegsOPMULA(const VURegs* VU, _VURegsNum* VUregsn)
  	VUregsn->VFr0xyzw= 0xE;
  	VUregsn->VFread1 = _Ft_;
  	VUregsn->VFr1xyzw= 0xE;
@@ -20032,7 +20020,7 @@ index f3067e9..2dcc1fa 100644
  	VUregsn->VIread  = GET_VF0_FLAG(_Fs_)|GET_VF0_FLAG(_Ft_)|(1<<REG_ACC_FLAG);
  }
  
-@@ -2284,7 +2726,7 @@ static __ri void _vuRegsOPMSUB(const VURegs* VU, _VURegsNum* VUregsn)
+@@ -2268,7 +2712,7 @@ static __ri void _vuRegsOPMSUB(const VURegs* VU, _VURegsNum* VUregsn)
  	VUregsn->VFr0xyzw= 0xE;
  	VUregsn->VFread1 = _Ft_;
  	VUregsn->VFr1xyzw= 0xE;
@@ -20041,7 +20029,7 @@ index f3067e9..2dcc1fa 100644
  	VUregsn->VIread  = GET_VF0_FLAG(_Fs_)|GET_VF0_FLAG(_Ft_)|(1<<REG_ACC_FLAG);
  }
  
-@@ -3888,7 +4330,10 @@ _vuRegsTables(VU1, VU1regs, FnPtr_VuRegsN)
+@@ -3872,7 +4316,10 @@ _vuRegsTables(VU1, VU1regs, FnPtr_VuRegsN)
  
  static __fi void SYNCMSFLAGS()
  {
@@ -20053,7 +20041,7 @@ index f3067e9..2dcc1fa 100644
  	VU0.VI[REG_MAC_FLAG].UL = VU0.macflag;
  }
  
-@@ -3899,7 +4344,7 @@ static __fi void SYNCCLIPFLAG()
+@@ -3883,7 +4330,7 @@ static __fi void SYNCCLIPFLAG()
  
  static __fi void SYNCSTATUSFLAG()
  {
@@ -20062,7 +20050,7 @@ index f3067e9..2dcc1fa 100644
  }
  
  static __fi void SYNCFDIV()
-@@ -4046,4 +4491,3 @@ void VFCOR()   { VU0.code = cpuRegs.code; _vuFCOR(&VU0); }
+@@ -4030,4 +4477,3 @@ void VFCOR()   { VU0.code = cpuRegs.code; _vuFCOR(&VU0); }
  void VFCSET()  { VU0.code = cpuRegs.code; _vuFCSET(&VU0); SYNCCLIPFLAG(); }
  void VFCGET()  { VU0.code = cpuRegs.code; _vuFCGET(&VU0); }
  void VXITOP()  { VU0.code = cpuRegs.code; _vuXITOP(&VU0); }
@@ -20426,7 +20414,7 @@ index 0000000..d53a1f4
 +	}
 +} // namespace X86SoftFloatEmitter
 diff --git a/pcsx2/x86/iFPU.cpp b/pcsx2/x86/iFPU.cpp
-index 02a2c07..36e9b02 100644
+index 8eccd72..180f2c8 100644
 --- a/pcsx2/x86/iFPU.cpp
 +++ b/pcsx2/x86/iFPU.cpp
 @@ -4,6 +4,8 @@
@@ -21428,7 +21416,7 @@ index 02a2c07..36e9b02 100644
  //------------------------------------------------------------------
  
  //------------------------------------------------------------------
-@@ -642,6 +1627,215 @@ int recCommutativeOp(int info, int regd, int op)
+@@ -641,6 +1626,215 @@ int recCommutativeOp(int info, int regd, int op)
  //------------------------------------------------------------------
  // ADD XMM
  //------------------------------------------------------------------
@@ -21449,18 +21437,18 @@ index 02a2c07..36e9b02 100644
 +{
 +	xTEST(edx, 1);
 +	xForwardJZ8 result_not_overflow;
-+	xOR(ptr32[&fpuRegs.fprc[31]], FPUflagO | FPUflagSO);
++	xOR(ptr32[&fpuRegs.fcr31], FPUflagO | FPUflagSO);
 +	xForwardJump8 result_flags_ready_from_overflow;
 +
 +	result_not_overflow.SetTarget();
-+	xAND(ptr32[&fpuRegs.fprc[31]], ~FPUflagO);
++	xAND(ptr32[&fpuRegs.fcr31], ~FPUflagO);
 +	xTEST(edx, 2);
 +	xForwardJZ8 result_not_underflow;
-+	xOR(ptr32[&fpuRegs.fprc[31]], FPUflagU | FPUflagSU);
++	xOR(ptr32[&fpuRegs.fcr31], FPUflagU | FPUflagSU);
 +	xForwardJump8 result_flags_ready_from_underflow;
 +
 +	result_not_underflow.SetTarget();
-+	xAND(ptr32[&fpuRegs.fprc[31]], ~FPUflagU);
++	xAND(ptr32[&fpuRegs.fcr31], ~FPUflagU);
 +	result_flags_ready_from_overflow.SetTarget();
 +	result_flags_ready_from_underflow.SetTarget();
 +}
@@ -21470,31 +21458,31 @@ index 02a2c07..36e9b02 100644
 +{
 +	xTEST(edx, 1);
 +	xForwardJZ8 madd_not_overflow;
-+	xOR(ptr32[&fpuRegs.fprc[31]], FPUflagO | FPUflagSO);
++	xOR(ptr32[&fpuRegs.fcr31], FPUflagO | FPUflagSO);
 +	xForwardJump8 madd_flags_ready_from_overflow;
 +
 +	madd_not_overflow.SetTarget();
-+	xAND(ptr32[&fpuRegs.fprc[31]], ~FPUflagO);
++	xAND(ptr32[&fpuRegs.fcr31], ~FPUflagO);
 +	if constexpr (writes_acc)
 +	{
 +		xTEST(edx, 2);
 +		xForwardJZ8 madd_acc_result_not_underflow;
-+		xOR(ptr32[&fpuRegs.fprc[31]], FPUflagSU);
++		xOR(ptr32[&fpuRegs.fcr31], FPUflagSU);
 +		madd_acc_result_not_underflow.SetTarget();
 +	}
 +	else
 +	{
 +		xTEST(edx, 2);
 +		xForwardJZ8 madd_result_not_underflow;
-+		xOR(ptr32[&fpuRegs.fprc[31]], FPUflagU | FPUflagSU);
++		xOR(ptr32[&fpuRegs.fcr31], FPUflagU | FPUflagSU);
 +		xForwardJump8 madd_result_underflow_ready;
 +		madd_result_not_underflow.SetTarget();
-+		xAND(ptr32[&fpuRegs.fprc[31]], ~FPUflagU);
++		xAND(ptr32[&fpuRegs.fcr31], ~FPUflagU);
 +		madd_result_underflow_ready.SetTarget();
 +	}
 +	xTEST(r8d, 2);
 +	xForwardJZ8 madd_product_not_underflow;
-+	xOR(ptr32[&fpuRegs.fprc[31]], FPUflagSU);
++	xOR(ptr32[&fpuRegs.fcr31], FPUflagSU);
 +	madd_product_not_underflow.SetTarget();
 +	madd_flags_ready_from_overflow.SetTarget();
 +}
@@ -21502,14 +21490,14 @@ index 02a2c07..36e9b02 100644
 +static void fpuCommitSoftDivideInvalidFlags(bool clear_causes)
 +{
 +	if (clear_causes)
-+		xAND(ptr32[&fpuRegs.fprc[31]], ~(FPUflagD | FPUflagI));
++		xAND(ptr32[&fpuRegs.fcr31], ~(FPUflagD | FPUflagI));
 +	xTEST(edx, 4);
 +	xForwardJZ8 result_not_divide_by_zero;
-+	xOR(ptr32[&fpuRegs.fprc[31]], FPUflagD | FPUflagSD);
++	xOR(ptr32[&fpuRegs.fcr31], FPUflagD | FPUflagSD);
 +	result_not_divide_by_zero.SetTarget();
 +	xTEST(edx, 8);
 +	xForwardJZ8 result_not_invalid;
-+	xOR(ptr32[&fpuRegs.fprc[31]], FPUflagI | FPUflagSI);
++	xOR(ptr32[&fpuRegs.fcr31], FPUflagI | FPUflagSI);
 +	result_not_invalid.SetTarget();
 +}
 +
@@ -21620,10 +21608,10 @@ index 02a2c07..36e9b02 100644
 +	fpuLoadSoftOperand(eax, info, PROCESS_EE_T, _Ft_, EEREC_T);
 +	xCALL(s_fpuSoftSqrtExact);
 +	xMOVDZX(xRegisterSSE(EEREC_D), eax);
-+	xAND(ptr32[&fpuRegs.fprc[31]], ~(FPUflagD | FPUflagI));
++	xAND(ptr32[&fpuRegs.fcr31], ~(FPUflagD | FPUflagI));
 +	xTEST(edx, 8);
 +	xForwardJZ8 sqrt_result_not_invalid;
-+	xOR(ptr32[&fpuRegs.fprc[31]], FPUflagI | FPUflagSI);
++	xOR(ptr32[&fpuRegs.fcr31], FPUflagI | FPUflagSI);
 +	xForwardJump8 sqrt_flags_ready_from_invalid;
 +	sqrt_result_not_invalid.SetTarget();
 +	fpuCommitSoftOverflowUnderflowFlags();
@@ -21644,7 +21632,7 @@ index 02a2c07..36e9b02 100644
  void recADD_S_xmm(int info)
  {
  	EE::Profiler.EmitOp(eeOpcode::ADD_F);
-@@ -650,16 +1844,20 @@ void recADD_S_xmm(int info)
+@@ -649,16 +1843,20 @@ void recADD_S_xmm(int info)
  	//REC_FPUOP(ADD_S);
  }
  
@@ -21655,7 +21643,7 @@ index 02a2c07..36e9b02 100644
  void recADDA_S_xmm(int info)
  {
  	EE::Profiler.EmitOp(eeOpcode::ADDA_F);
- 	//xAND(ptr32[&fpuRegs.fprc[31]], ~(FPUflagO|FPUflagU)); // Clear O and U flags
+ 	//xAND(ptr32[&fpuRegs.fcr31], ~(FPUflagO|FPUflagU)); // Clear O and U flags
 -	ClampValues(recCommutativeOp(info, EEREC_ACC, 0));
 +	const int regd = recCommutativeOp(info, EEREC_ACC, 0);
 +	fpuUpdateNativeAccOverflow(regd);
@@ -21668,7 +21656,7 @@ index 02a2c07..36e9b02 100644
  //------------------------------------------------------------------
  
  //------------------------------------------------------------------
-@@ -717,6 +1915,40 @@ void recBC1TL()
+@@ -716,6 +1914,40 @@ void recBC1TL()
  //------------------------------------------------------------------
  // C.x.S XMM
  //------------------------------------------------------------------
@@ -21699,17 +21687,17 @@ index 02a2c07..36e9b02 100644
 +	fpuLoadSoftCompareValue(ecx, info, PROCESS_EE_T, _Ft_, EEREC_T);
 +	xCMP(eax, ecx);
 +	xForwardJump8 condition_true(condition);
-+	xAND(ptr32[&fpuRegs.fprc[31]], ~FPUflagC);
++	xAND(ptr32[&fpuRegs.fcr31], ~FPUflagC);
 +	xForwardJump8 condition_done;
 +	condition_true.SetTarget();
-+	xOR(ptr32[&fpuRegs.fprc[31]], FPUflagC);
++	xOR(ptr32[&fpuRegs.fcr31], FPUflagC);
 +	condition_done.SetTarget();
 +}
 +
  void recC_EQ_xmm(int info)
  {
  	EE::Profiler.EmitOp(eeOpcode::CEQ_F);
-@@ -794,7 +2026,8 @@ void recC_EQ_xmm(int info)
+@@ -793,7 +2025,8 @@ void recC_EQ_xmm(int info)
  	x86SetJ8(j8Ptr[1]);
  }
  
@@ -21719,7 +21707,7 @@ index 02a2c07..36e9b02 100644
  //REC_FPUFUNC(C_EQ);
  
  void recC_F()
-@@ -881,7 +2114,8 @@ void recC_LE_xmm(int info)
+@@ -880,7 +2113,8 @@ void recC_LE_xmm(int info)
  	x86SetJ8(j8Ptr[1]);
  }
  
@@ -21729,7 +21717,7 @@ index 02a2c07..36e9b02 100644
  //REC_FPUFUNC(C_LE);
  
  void recC_LT_xmm(int info)
-@@ -961,7 +2195,8 @@ void recC_LT_xmm(int info)
+@@ -960,7 +2194,8 @@ void recC_LT_xmm(int info)
  	x86SetJ8(j8Ptr[1]);
  }
  
@@ -21739,7 +21727,7 @@ index 02a2c07..36e9b02 100644
  //REC_FPUFUNC(C_LT);
  //------------------------------------------------------------------
  
-@@ -1165,7 +2400,7 @@ void recDIV_S_xmm(int info)
+@@ -1164,7 +2399,7 @@ void recDIV_S_xmm(int info)
  	_freeXMMreg(t0reg);
  }
  
@@ -21748,7 +21736,7 @@ index 02a2c07..36e9b02 100644
  //------------------------------------------------------------------
  
  
-@@ -1359,6 +2594,8 @@ void recMADDtemp(int info, int regd)
+@@ -1358,6 +2593,8 @@ void recMADDtemp(int info, int regd)
  			break;
  	}
  
@@ -21757,7 +21745,7 @@ index 02a2c07..36e9b02 100644
  	ClampValues(regd);
  	_freeXMMreg(t0reg);
  }
-@@ -1370,7 +2607,9 @@ void recMADD_S_xmm(int info)
+@@ -1369,7 +2606,9 @@ void recMADD_S_xmm(int info)
  	recMADDtemp(info, EEREC_D);
  }
  
@@ -21768,7 +21756,7 @@ index 02a2c07..36e9b02 100644
  
  void recMADDA_S_xmm(int info)
  {
-@@ -1379,7 +2618,9 @@ void recMADDA_S_xmm(int info)
+@@ -1378,7 +2617,9 @@ void recMADDA_S_xmm(int info)
  	recMADDtemp(info, EEREC_ACC);
  }
  
@@ -21779,7 +21767,7 @@ index 02a2c07..36e9b02 100644
  //------------------------------------------------------------------
  
  
-@@ -1579,6 +2820,8 @@ void recMSUBtemp(int info, int regd)
+@@ -1578,6 +2819,8 @@ void recMSUBtemp(int info, int regd)
  			break;
  	}
  
@@ -21788,7 +21776,7 @@ index 02a2c07..36e9b02 100644
  	ClampValues(regd);
  	_freeXMMreg(t0reg);
  }
-@@ -1590,7 +2833,9 @@ void recMSUB_S_xmm(int info)
+@@ -1589,7 +2832,9 @@ void recMSUB_S_xmm(int info)
  	recMSUBtemp(info, EEREC_D);
  }
  
@@ -21799,7 +21787,7 @@ index 02a2c07..36e9b02 100644
  
  void recMSUBA_S_xmm(int info)
  {
-@@ -1599,7 +2844,9 @@ void recMSUBA_S_xmm(int info)
+@@ -1598,7 +2843,9 @@ void recMSUBA_S_xmm(int info)
  	recMSUBtemp(info, EEREC_ACC);
  }
  
@@ -21810,7 +21798,7 @@ index 02a2c07..36e9b02 100644
  //------------------------------------------------------------------
  
  
-@@ -1613,16 +2860,20 @@ void recMUL_S_xmm(int info)
+@@ -1612,16 +2859,20 @@ void recMUL_S_xmm(int info)
  	ClampValues(recCommutativeOp(info, EEREC_D, 1));
  }
  
@@ -21821,7 +21809,7 @@ index 02a2c07..36e9b02 100644
  void recMULA_S_xmm(int info)
  {
  	EE::Profiler.EmitOp(eeOpcode::MULA_F);
- 	//xAND(ptr32[&fpuRegs.fprc[31]], ~(FPUflagO|FPUflagU)); // Clear O and U flags
+ 	//xAND(ptr32[&fpuRegs.fcr31], ~(FPUflagO|FPUflagU)); // Clear O and U flags
 -	ClampValues(recCommutativeOp(info, EEREC_ACC, 1));
 +	const int regd = recCommutativeOp(info, EEREC_ACC, 1);
 +	fpuUpdateNativeAccOverflow(regd);
@@ -21834,7 +21822,7 @@ index 02a2c07..36e9b02 100644
  //------------------------------------------------------------------
  
  
-@@ -1719,7 +2970,8 @@ void recSUB_S_xmm(int info)
+@@ -1718,7 +2969,8 @@ void recSUB_S_xmm(int info)
  	recSUBop(info, EEREC_D);
  }
  
@@ -21844,7 +21832,7 @@ index 02a2c07..36e9b02 100644
  
  
  void recSUBA_S_xmm(int info)
-@@ -1728,7 +2980,8 @@ void recSUBA_S_xmm(int info)
+@@ -1727,7 +2979,8 @@ void recSUBA_S_xmm(int info)
  	recSUBop(info, EEREC_ACC);
  }
  
@@ -21854,7 +21842,7 @@ index 02a2c07..36e9b02 100644
  //------------------------------------------------------------------
  
  
-@@ -1781,7 +3034,7 @@ void recSQRT_S_xmm(int info)
+@@ -1780,7 +3033,7 @@ void recSQRT_S_xmm(int info)
  		xLDMXCSR(ptr32[&EmuConfig.Cpu.FPUFPCR.bitmask]);
  }
  
@@ -21863,7 +21851,7 @@ index 02a2c07..36e9b02 100644
  //------------------------------------------------------------------
  
  
-@@ -1907,7 +3160,7 @@ void recRSQRT_S_xmm(int info)
+@@ -1906,7 +3159,7 @@ void recRSQRT_S_xmm(int info)
  	_freeXMMreg(t0reg);
  }
  
@@ -22000,7 +21988,7 @@ index 05765d8..87d456a 100644
  void _psxFlushConstReg(int reg);
  void _psxFlushConstRegs();
 diff --git a/pcsx2/x86/iR3000Atables.cpp b/pcsx2/x86/iR3000Atables.cpp
-index af4813e..b53f4ff 100644
+index cdc575c..7393523 100644
 --- a/pcsx2/x86/iR3000Atables.cpp
 +++ b/pcsx2/x86/iR3000Atables.cpp
 @@ -1189,20 +1189,81 @@ static void rpsxLW()
@@ -22138,7 +22126,7 @@ index ea33fa9..ff4007d 100644
  			if (m_cfc2_pc != apc)
  				DevCon.WriteLn("CTC2 at %08X paired with CFC2 %08X", apc, m_cfc2_pc);
 diff --git a/pcsx2/x86/ix86-32/iR5900.cpp b/pcsx2/x86/ix86-32/iR5900.cpp
-index 026197c..1dd108b 100644
+index 026197c..2067eb2 100644
 --- a/pcsx2/x86/ix86-32/iR5900.cpp
 +++ b/pcsx2/x86/ix86-32/iR5900.cpp
 @@ -18,6 +18,9 @@
@@ -22308,6 +22296,15 @@ index 026197c..1dd108b 100644
  	{
  		xMOV(rax, ptr64[&cpuRegs.nextEventCycle]);
  		xADD(ptr64[&cpuRegs.cycle], scaleblockcycles());
+@@ -1987,7 +2047,7 @@ static void PreBlockCheck(u32 blockpc)
+ 			std::fprintf(fp, " %s: %08X%08X%08X%08X", R3000A::disRNameGPR[i], cpuRegs.GPR.r[i].UL[3], cpuRegs.GPR.r[i].UL[2], cpuRegs.GPR.r[i].UL[1], cpuRegs.GPR.r[i].UL[0]);
+ 		}
+ #if 1
+-		std::fprintf(fp, "\nFPR: CR: %08X ACC: %08X", fpuRegs.fprc[31], fpuRegs.ACC.UL);
++		std::fprintf(fp, "\nFPR: CR: %08X ACC: %08X", fpuRegs.fcr31, fpuRegs.ACC.UL);
+ 		for (int i = 0; i < 32; i++)
+ 			std::fprintf(fp, " %08X", fpuRegs.fpr[i].UL);
+ #endif
 @@ -2023,6 +2083,9 @@ static void PreBlockCheck(u32 blockpc)
  void dyna_block_discard(u32 start, u32 sz)
  {
@@ -23259,7 +23256,7 @@ index dbbfb11..5f8285f 100644
  		{
  			for (int i = 0; i < xmmTotal; i++)
 diff --git a/pcsx2/x86/microVU_Lower.inl b/pcsx2/x86/microVU_Lower.inl
-index 13d5cdc..bf4801e 100644
+index bf8a05e..bd29d41 100644
 --- a/pcsx2/x86/microVU_Lower.inl
 +++ b/pcsx2/x86/microVU_Lower.inl
 @@ -11,6 +11,903 @@
@@ -24354,7 +24351,7 @@ index 13d5cdc..bf4801e 100644
  }
  
 diff --git a/pcsx2/x86/microVU_Macro.inl b/pcsx2/x86/microVU_Macro.inl
-index bdd6dac..8a367fa 100644
+index 61b4f2d..9d9b6f9 100644
 --- a/pcsx2/x86/microVU_Macro.inl
 +++ b/pcsx2/x86/microVU_Macro.inl
 @@ -48,6 +48,7 @@ void setupMacroOp(int mode, const char* opName)

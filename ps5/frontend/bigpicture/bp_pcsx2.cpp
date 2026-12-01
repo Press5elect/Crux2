@@ -7449,7 +7449,7 @@ void FullscreenUI::GamepadLayoutChanged()
 {
 }
 
-void FullscreenUI::PreferEnglishGameListChanged()
+void FullscreenUI::AppearanceSettingsChanged()
 {
 	s_games_generation.fetch_add(1, std::memory_order_acq_rel);
 }

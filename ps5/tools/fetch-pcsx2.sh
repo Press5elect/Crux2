@@ -18,8 +18,8 @@ ps5=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 root=$(dirname "$ps5")
 vendor="$root/vendor/pcsx2"
 patch="$ps5/patches/pcsx2/ps5.patch"
-# PCSX2 master of 2026-11-17 (8407746: 79929f0 plus Japanese titles in the game database; after v2.9.179).
-revision=840774630f7a1a456e50575df62ec0b72cc00a98
+# PCSX2 master of 2026-11-30 (8b37ff4: v2.9.206 plus the controller database).
+revision=8b37ff471f8fbe72c3579e1241c8d30778a779ba
 url=https://github.com/PCSX2/pcsx2
 
 if [[ ${1:-} == --export ]]; then
