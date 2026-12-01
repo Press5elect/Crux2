@@ -524,7 +524,9 @@ own, and a boot program for the board (PCSX2x6's documentation says where theirs
 have not run an arcade game on a console yet.
 
 - **The BIOS**: put the arcade (COH-H) BIOS in `bios/` with your PlayStation 2 BIOS. An arcade game
-  takes it by itself; your PlayStation 2 games keep theirs.
+  takes it by itself; your PlayStation 2 games keep theirs. A System 256 game needs a System 256 board's
+  BIOS (Settings lists it as "COH-H System 256"): a System 246 board's maps only 32 MB, and such a game
+  stops at its start (a message says so). A System 246 game runs on either.
 - **The game**: its media (a CD, a DVD or a hard disk image, `.chd` or `.iso`) in a games folder, named
   so its game ID starts the name: `NM00026.chd`, `NM00026 TED1 DVD0 (DVD-ROM).iso`, or any image in a
   folder named `NM00026`. The rest of the name is shown in the library, so two discs of a game are told
