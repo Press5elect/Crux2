@@ -388,7 +388,7 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
   stays on the EE thread: the next step is splitting what no game reads (the final mix) from it.
   To check: a `profile all` run with it on: SoundTouch and the output copy gone from the emulation thread.
 
-## Arcade games, PCSX2x6's code (2026-12-01): built, untested on a console
+## Arcade games, PCSX2x6's code (2026-12-01): one game played on a console
 
 - From [PCSX2x6](https://github.com/PS2Homebrew-arcade/pcsx2x6) `253df1c6c072` (based on PCSX2 of 2026-06-06):
   the board's devices (`pcsx2/DEV9/AC*`, `common/ARCADE.h`) as they are; their hooks in the core redone on the
@@ -409,8 +409,10 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
   are bytes (PCSX2's b67a81f, after PCSX2x6's base); `ps5_arcade.cpp` gives the JVS controls their defaults;
   the GunCon's Shoot Offscreen is a reload on every gun board; a second gun's aim reaches the board through
   `usb_lightgun::SetPortPointer`.
-- To check on a console, with a BIOS, dongle and media: a CD, a DVD and a hard disk game boot; a System 256
-  game (its clocks); a gun game with the motion sensor and with a Move; a two-gun game; a fighting and a
+- Played on a console (v1.0.26): NM00026, a System 256 DVD game, with the System 256 BIOS, its dongle and
+  per-game `boot.elf`: boots, plays, coin/Service/Test, the service menu's settings kept (`sram.bin`), the
+  game's own settings. A System 246 BIOS (32 MB) stops a System 256 game (a message says so).
+- Still to check on a console: a CD and a hard disk game; a gun game with the motion sensor and with a Move; a two-gun game; a fighting and a
   driving game's controls; coin, Service, Test; a state saved and loaded; a PlayStation 2 game afterwards
   (nothing of the arcade left: `g_arcade_active` false, clocks back, the user's memory cards and USB ports).
 - Not done: a Big Picture page for the JVS bindings (they are in `[JVS]`; the defaults are written once), the

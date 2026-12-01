@@ -74,7 +74,7 @@ Everything is in the title's folder, `/data/homebrew/PPSA99249/` (which the titl
 | File or folder | What |
 |---|---|
 | `bios/` | Your BIOS (also an arcade board's) |
-| `arcade/` | Arcade games' boot programs, one folder per game ID: `arcade/NM00026/boot.elf` ([Arcade games](#arcade-games-namco-system-246-and-256-new-untested-on-a-console)) |
+| `arcade/` | Arcade games' boot programs, one folder per game ID: `arcade/NM00026/boot.elf` ([Arcade games](#arcade-games-namco-system-246-and-256-new)) |
 | `games/` | Your games |
 | `memcards/` | Memory cards (PCSX2 makes two 8 MB cards the first time a game starts; with "A memory card for each game", one named by each game's serial) |
 | `sstates/` | Save states (`<serial> (<CRC>).auto.p2s`: the one saved by itself; `.undo.p2s`: the game before the last load) |
@@ -515,13 +515,25 @@ when that much can be spared with 2.5 GB left over. Settings > Games and saves >
 Memory** switches it off (512 MB of what was read last is kept then), and **Keep Disc
 Spinning** reads a little every 20 seconds so that the drive does not stop.
 
-## Arcade games: Namco System 246 and 256 (new, untested on a console)
+## Arcade games: Namco System 246 and 256 (new)
 
 Crux2 runs arcade games made for Namco's System 246, System 256 and Super System 256 boards (a
 PlayStation 2 inside), with the code of [PCSX2x6](https://github.com/PS2Homebrew-arcade/pcsx2x6). Nothing for them is
 included: you need the board's BIOS, the game's dongle and its media, dumped from hardware you
-own, and a boot program for the board (PCSX2x6's documentation says where theirs comes from). I
-have not run an arcade game on a console yet.
+own, and a boot program for the board (PCSX2x6's documentation says where theirs comes from). A System
+256 DVD game (NM00026) has been played on a console; CD, hard disk, light gun and driving games have not
+been tried yet. **Where each file goes** (in the title folder, `/data/homebrew/PPSA99249/`, unless said):
+
+| File | Where | Example |
+| --- | --- | --- |
+| The board's BIOS (COH-H) | `bios/` | `bios/r27v1602f.8g` (a System 256's, 2 MB) |
+| The game's media | a games folder, named for its game ID | `NM00026 TED1 DVD0 (DVD-ROM).iso` |
+| The boot program | `arcade/<gameid>/boot.elf`, or beside the media | `arcade/NM00026/boot.elf` |
+| The dongle | `memcards/`, or beside the media | `memcards/NM00026 TED1, Ver.A13 ....bin` |
+| An `.acgame` (optional) | beside the media's folder | `NM00026.acgame` |
+
+A game's own settings (Settings tab on its game page, or the quick menu while it runs) are kept in
+`gamesettings/<gameid>_00000000.ini`; the board's service-menu settings in `arcade/<gameid>/sram.bin`.
 
 - **The BIOS**: put the arcade (COH-H) BIOS in `bios/` with your PlayStation 2 BIOS. An arcade game
   takes it by itself; your PlayStation 2 games keep theirs. A System 256 game needs a System 256 board's
