@@ -394,7 +394,9 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
   the board's devices (`pcsx2/DEV9/AC*`, `common/ARCADE.h`) as they are; their hooks in the core redone on the
   pin, each behind `g_arcade_active` (true from an `.acgame`'s boot to its end): CDVD (mechacon version, NVRAM,
   i.LINK region, seek time in IOP cycles), the GS FINISH after the draw latency, SIO2's interrupt after its
-  serial time, the dongle's terminator and no auto-eject, SIF0's busy bit, ROM1 at 0xB0000000, no PS1 mode,
+  serial time, the dongle's terminator and no auto-eject, SIF0's busy bit, no ROM1 (PCSX2x6's 0xB0000000 ran past
+  the 512 MB physical map and over vtlbdata's pointers: on a console the EE jumped to 0xFFFFFFFF), the NVRAM kept
+  as it is (no PS2 language check) and no forced console language, no PS1 mode,
   SPU2's one-shot DMA write and S/PDIF mix, the sample rate of a System 256, the IOP's memory map (JVS, ATA,
   RAM, SRAM, UART), DEV9's DMA8 and async, the DAEMON thread workaround, the OSDSYS scan of a COH-H EELOAD.
   The EE/IOP clocks are variables (`PS2CLK`, `PSXCLK`): 4/3 on a System 256, 3/2 on a Super 256.

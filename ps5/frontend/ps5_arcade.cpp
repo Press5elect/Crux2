@@ -92,7 +92,8 @@ namespace
 void PS5Arcade::GameChanged()
 {
 	static bool s_arcade = false; // the last game was an arcade game: its JVS bindings are to go
-	if (!VMManager::IsArcadeGameRunning())
+	// (Shutting down: the game is gone, its serial with it, though the arcade game ends after this.)
+	if (!VMManager::IsArcadeGameRunning() || VMManager::GetDiscSerial().empty())
 	{
 		if (std::exchange(s_arcade, false))
 			VMManager::ReloadInputBindings(true);
