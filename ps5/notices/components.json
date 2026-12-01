@@ -37,6 +37,24 @@
 			}
 		},
 		{
+			"id": "pcsx2x6",
+			"name": "Arcade games (Namco System 246/256): the board's devices on the IOP (JVS I/O, ATA/ATAPI drive and CHD images, RAM, SRAM, UART), the .acgame boot and the arcade games' database entries, from PCSX2x6",
+			"licence": "GPL-3.0-or-later",
+			"copyright": "El_isra (Matias Israelson) and the PCSX2x6 contributors; the PCSX2 Dev Team and contributors",
+			"modifications": "brought onto Crux2's PCSX2 by Press5elect (Copyright (C) 2026): part of ps5/patches/pcsx2/ps5.patch; what PCSX2x6 changed for every game is active only while an arcade game runs, the board's RAM is allocated for it alone, its settings go in a layer of the game that is not saved, DEV9's DMA sizes follow PCSX2's newer convention",
+			"texts": {
+				"GPL-3.0.txt": "vendor/pcsx2/COPYING.GPLv3"
+			},
+			"artifacts": [
+				"eboot.bin",
+				"resources/GameIndex.yaml"
+			],
+			"source": {
+				"url": "https://github.com/PS2Homebrew-arcade/pcsx2x6",
+				"revision": "253df1c6c0729fb681303c3c0716aa8fcbf698ac"
+			}
+		},
+		{
 			"id": "port",
 			"name": "Crux2 (named PSPCSX2 before v0.6.0): the port layer, host, tools and tests; the write broker (ps5/broker, write-broker.elf) is taken from OGBox, by the same author",
 			"licence": "GPL-3.0-or-later",

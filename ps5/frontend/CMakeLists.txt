@@ -30,6 +30,7 @@ set(PS5PX_FRONTEND_SOURCES
 	ps5_about.cpp
 	ps5_native.cpp
 	ps5_native_loader.cpp
+	ps5_arcade.cpp
 	ps5_extras.cpp
 	ps5_host.cpp
 	ps5_input_source.cpp

@@ -514,6 +514,44 @@ when that much can be spared with 2.5 GB left over. Settings > Games and saves >
 Memory** switches it off (512 MB of what was read last is kept then), and **Keep Disc
 Spinning** reads a little every 20 seconds so that the drive does not stop.
 
+## Arcade games: Namco System 246 and 256 (new, untested on a console)
+
+Crux2 runs arcade games made for Namco's System 246, System 256 and Super System 256 boards (a
+PlayStation 2 inside), with the code of [PCSX2x6](https://github.com/PS2Homebrew-arcade/pcsx2x6). Nothing for them is
+included: you need the board's BIOS, the game's dongle and its media, dumped from hardware you
+own, and a boot program for the board (PCSX2x6's documentation says where theirs comes from). I
+have not run an arcade game on a console yet.
+
+- **The BIOS**: put the arcade (COH-H) BIOS in `bios/` with your PlayStation 2 BIOS. An arcade game
+  takes it by itself; your PlayStation 2 games keep theirs.
+- **The game**: a file named `<gameid>.acgame` (an INI file) in a games folder, beside a folder named
+  after the game's ID that holds its media (`<gameid>.chd`, a CD, a DVD or a hard disk image) and its
+  boot program (`boot.elf`). The smallest `.acgame`:
+
+  ```ini
+  [game]
+  gameid=NM00004
+  ```
+
+  The board, the media's kind and the name come from the game database. `[data]` can say otherwise:
+  `media=` (CD, DVD or HDD), `mediasrc=` (the image's name), `elf=` (the boot program), `dongle=`,
+  `card=` (a second card, for games that save to one), `subdir=`, `256Region=` (ASIA4, ASIA5 or JAPAN
+  for a System 256 game), `jvsmode=` (lightgun, fighting, racing, standard, drum, twinstick, touch).
+- **The dongle**: a memory card file, `<gameid>.ps2` (or the one `dongle=` names), in `memcards/`.
+  An arcade game puts it in slot 1 for itself; your memory card settings are not changed.
+- **In the library**: arcade games have a shelf of their own, **Arcade**.
+
+**Controls.** The cabinet's controls are the JVS board's. The first time a game starts, each one it
+uses gets a button of player 1's controller (player 2's for P2): a fighting game's buttons on the
+face buttons, a driving game's wheel on the left stick and its pedals on R2 and L2. A **coin** is the
+touch pad's left half, **Service** is R3 and the **Test** switch is L3 (pressed once to enter the
+board's test menu, once more to leave). A binding you change stays yours.
+
+**Light gun games** use the GunCon 2 aim Crux2 already has: the controller's motion sensor (the
+steady aim, R3 to centre it) or a PlayStation Move through Move Management. R2 is the trigger, R1 a
+shot off the screen (a reload), Cross the pedal, the touch pad Start, its left half a coin. A game
+for two guns aims the second with player 2's controller.
+
 ## The network adapter and the hard drive
 
 Settings > Network > Network & HDD > **Enable Network Adapter** switches on the PlayStation 2's network adapter (PCSX2's "Sockets" one, the

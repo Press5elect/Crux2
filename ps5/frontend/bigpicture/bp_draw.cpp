@@ -2942,6 +2942,8 @@ const char* kindText(const GameInfo& game)
 			return "PLAYSTATION";
 		case GameInfo::Program:
 			return "PROGRAM";
+		case GameInfo::Arcade:
+			return "ARCADE";
 		case GameInfo::PS2:
 		default:
 			return "PLAYSTATION 2";

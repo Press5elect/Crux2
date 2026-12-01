@@ -9,6 +9,7 @@
 // starts the interface, runs games, and between games polls the controllers while PCSX2's
 // graphics thread draws the interface.
 
+#include "ps5_arcade.h"
 #include "ps5_extras.h"
 #include "ps5_priority.h"
 #include "../common/PS5Timing.h"
@@ -1569,6 +1570,8 @@ void Host::OnGameChanged(const std::string& title, const std::string& elf_overri
 	}
 	// The game's native module, if one was made for its executable (on the emulation thread, as here).
 	PS5Native::GameChanged();
+	// An arcade game's controls, where it has none yet (ps5_arcade.cpp).
+	PS5Arcade::GameChanged();
 }
 
 void Host::OnPerformanceMetricsUpdated()

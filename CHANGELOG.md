@@ -8,6 +8,12 @@ not shown). The full notes of each published release are in
 
 ## Unreleased
 
+- Added: **Arcade games** (Namco System 246, System 256 and Super System 256), with PCSX2x6's code: an
+  `.acgame` file in a games folder boots the game with its arcade BIOS, dongle and media (CD, DVD or a hard
+  disk image), on a shelf of its own in the library. The cabinet's controls get the controllers' buttons the
+  first time a game starts (a coin on the touch pad's left half, Service on R3, Test on L3); light gun games
+  aim with the motion sensor or a PlayStation Move, as GunCon 2 games do. PlayStation 2 games run as before:
+  every change PCSX2x6 makes for the arcade is active only while an arcade game runs. Untested on a console.
 - Changed: built on PCSX2 master of 2026-11-30 (`8b37ff4`: v2.9.206 and a newer controller database;
   48 commits after v1.0.25's): fixes to the EE and VU square root flags, an unaligned LWR in the EE
   recompiler, VU0 FBRST ordering, a VIF unpack mask, and the ordered view (ROV) draws in a pipeline

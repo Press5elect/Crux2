@@ -7044,6 +7044,7 @@ private:
 		game.crc = entry.crc;
 		game.kind = (entry.type == GameList::EntryType::PS1Disc) ? bp::GameInfo::PS1 :
 					(entry.type == GameList::EntryType::ELF)	 ? bp::GameInfo::Program :
+					(entry.type == GameList::EntryType::ARCADE)  ? bp::GameInfo::Arcade :
 																   bp::GameInfo::PS2;
 		game.compatibility = std::clamp(static_cast<int>(entry.compatibility_rating), 0, 6);
 		game.lastPlayed = entry.last_played_time;

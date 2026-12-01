@@ -572,6 +572,7 @@ public:
 		add("unknown_dump_[!] (Disc 1).iso", "unknown_dump_[!] (Disc 1)", "", 0, bp::GameInfo::PS2, 0, 0, 0, false);
 		add("Cobalt Alley (USA).bin", "Cobalt Alley", "SLUS-09026", 0, bp::GameInfo::PS1, 0);
 		add("hello_world.elf", "hello_world", "", 0, bp::GameInfo::Program, 0, 0, 0, false);
+		add("NM09001.acgame", "Copper Cabinet", "NM09001", 0, bp::GameInfo::Arcade, 0, 0, 0, false);
 		add("Ember Fields (USA).chd", "Ember Fields", "SLUS-29030", 2, bp::GameInfo::PS2, 5, now - 2 * 86400, 7200);
 		add("Glass Harbour Nights (Europe).iso", "Glass Harbour Nights", "SLES-59031", 2);
 		add("Hollow Compass (USA).chd", "Hollow Compass", "SLUS-29032", 2);

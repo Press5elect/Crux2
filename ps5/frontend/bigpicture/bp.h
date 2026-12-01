@@ -47,7 +47,7 @@ struct Texture
 /// A game of the library.
 struct GameInfo
 {
-	enum Kind { PS2, PS1, Program };
+	enum Kind { PS2, PS1, Program, Arcade }; // Arcade: a System 246/256 game's .acgame
 
 	std::string path;         // as the emulator opens it
 	std::string fileName;     // its last part
