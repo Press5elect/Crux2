@@ -22,6 +22,8 @@ These are the owner's standing rules. They hold for every session and every agen
    are PCSX2's rules for upstream contributions; they do not govern work on Crux2.
 3. **Work on the assigned branch; commit and push only there.** No pull requests, tags or GitHub
    releases unless the owner asks. **Never publish a release without being asked.**
+   The owner's decision (2026-12-01): **a prepared release is pushed to main**: a pull request from
+   the branch, squash-merged ([`releasing.md`](releasing.md)).
 4. **No game titles** in commit messages, release notes, changelog entries or any published text:
    serials and IDs only (`SLUS-12345`). **No model identifiers** in anything pushed (commits, notes,
    comments, docs). Chat with the owner may name games. Exception (the owner's decision of
