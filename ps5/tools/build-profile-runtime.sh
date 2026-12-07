@@ -26,12 +26,34 @@ src="$root/.deps/src/llvm-profile"
 out="$root/.deps/pgo"
 archive="$out/libclang_rt.profile-ps5-$clang_version-$(sha256sum "${BASH_SOURCE[0]}" | cut -c1-8).a"
 
-if [[ ! -f $src/compiler-rt/lib/profile/InstrProfiling.c ]] ||
-    [[ $(git -C "$src" describe --tags --exact-match 2>/dev/null) != "llvmorg-$clang_version" ]]; then
-    rm -rf "$src"
-    git clone --quiet --depth 1 --branch "llvmorg-$clang_version" --filter=blob:none --sparse \
-        https://github.com/llvm/llvm-project.git "$src" >&2
-    git -C "$src" sparse-checkout set compiler-rt/lib/profile compiler-rt/include/profile >&2
+# The source: the release's tag; a clang built between releases (apt.llvm.org's, whose version reads
+# "23.1.8 (++<date>+<commit>...)" before llvmorg-23.1.8 exists) names its commit on release/<major>.x
+# instead, and that commit is taken (the raw format is the commit's, not the last tag's).
+llvm=https://github.com/llvm/llvm-project.git
+commit=$("$sdk/bin/prospero-clang" --version | head -1 | sed -n 's/.*[+ ]\([0-9a-f]\{12,40\}\)[^0-9a-f].*/\1/p')
+have=$(git -C "$src" rev-parse HEAD 2>/dev/null || true)
+if git ls-remote --exit-code --tags "$llvm" "refs/tags/llvmorg-$clang_version" > /dev/null 2>&1; then
+    if [[ ! -f $src/compiler-rt/lib/profile/InstrProfiling.c ]] ||
+        [[ $(git -C "$src" describe --tags --exact-match 2>/dev/null) != "llvmorg-$clang_version" ]]; then
+        rm -rf "$src"
+        git clone --quiet --depth 1 --branch "llvmorg-$clang_version" --filter=blob:none --sparse "$llvm" "$src" >&2
+        git -C "$src" sparse-checkout set compiler-rt/lib/profile compiler-rt/include/profile >&2
+    fi
+elif [[ -n $commit ]]; then
+    if [[ ! -f $src/compiler-rt/lib/profile/InstrProfiling.c || $have != "$commit"* ]]; then
+        rm -rf "$src"
+        branch="release/${clang_version%%.*}.x"
+        echo "build-profile-runtime.sh: no llvmorg-$clang_version: the compiler's commit $commit on $branch" >&2
+        git clone --quiet --single-branch --branch "$branch" --shallow-since="$(date -d '-120 days' +%Y-%m-%d)" \
+            --filter=blob:none --sparse --no-checkout "$llvm" "$src" >&2
+        full=$(git -C "$src" rev-parse --verify --quiet "$commit^{commit}") ||
+            { echo "build-profile-runtime.sh: $commit is not on $branch of the last 120 days" >&2; exit 1; }
+        git -C "$src" sparse-checkout set compiler-rt/lib/profile compiler-rt/include/profile >&2
+        git -C "$src" -c advice.detachedHead=false checkout --quiet "$full" >&2
+    fi
+else
+    echo "build-profile-runtime.sh: no llvmorg-$clang_version and no commit in the compiler's version" >&2
+    exit 1
 fi
 
 if [[ ! -f $archive ]]; then
@@ -81,6 +103,9 @@ if [[ ! -f $archive ]]; then
 fi
 # Clang for this target marks each instrumented object with a dependent library of the SDK's
 # own name for the runtime; this is that library, for the linker to find in the folder printed.
+# The name: libclang_rt.profile-x86_64_nosubmission.a up to clang 18 (the SDK's), and
+# libclang_rt.profile_nosubmission.a from clang 23 (per-target runtime names, no architecture).
 mkdir -p "$out/lib"
 cp -f "$archive" "$out/lib/libclang_rt.profile-x86_64_nosubmission.a"
+cp -f "$archive" "$out/lib/libclang_rt.profile_nosubmission.a"
 echo "$archive"

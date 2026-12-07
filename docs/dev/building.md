@@ -114,7 +114,9 @@ the console:
 
 1. `PS5PX_PGO=generate ps5/tools/build.sh` makes a profiling build (`build/ps5-pgo-generate`). LLVM's
    profile runtime is not in the SDK: `ps5/tools/build-profile-runtime.sh` builds it from
-   compiler-rt at the SDK clang's own release (the script reads the version; llvmorg-18.1.3 when it was written) with three stand-ins (no host name, no
+   compiler-rt at the SDK clang's own release (the script reads the version; llvmorg-18.1.3 when it was written;
+   a clang between releases, as apt.llvm.org's 23.1.8 of 2026-12-01 before its tag, gives its commit on
+   `release/<major>.x`, `07d1eed783f3` there, and that commit is taken) with three stand-ins (no host name, no
    `procctl`, `getpagesize` through `sysconf`); its counters are placed with the writable data
    (`link-title.sh`).
 2. On the console, play the games the build should be good at. When a game or Crux2 closes, the
