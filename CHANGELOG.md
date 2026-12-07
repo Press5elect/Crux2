@@ -14,8 +14,8 @@ not shown). The full notes of each published release are in
   texture pack's are. Three filters: Edge-Keeping (the default), FSR 1, and FSR 1 + Sharpening with its
   strength. Up to 1 GB of graphics memory (2 GB at 6x), let go when the game closes. Textures from 4
   texels a side are upscaled. Needs Texture Preloading at Full (the standard); texture pack replacements,
-  mipmapped textures and palette textures converted on the GPU are left as they are. 2x and 4x ran on a
-  console in two games; 6x and the smaller textures have not yet.
+  mipmapped textures and palette textures converted on the GPU are left as they are. It ran on a console
+  at 4x (two games, all three filters) and at 6x (five games, visibly sharper).
 - Changed: built on PCSX2 master of 2026-12-07 (`8f1e37b`, after v2.9.219; 17 commits after v1.0.26's):
   the Vulkan renderer no longer signals its spin semaphore when the spin queue is the graphics queue, the
   hardware renderer keeps up to the last two draw transfers and grows a target on preload when its valid

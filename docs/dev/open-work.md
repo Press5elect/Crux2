@@ -423,7 +423,18 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
 - Not done: a Big Picture page for the JVS bindings (they are in `[JVS]`; the defaults are written once), the
   drum (Taiko) sensors have no default buttons, the touch panel games' touch.
 
-## Texture upscaling by RTE (2026-12-07): 4x shown on a console; 6x and small textures not yet
+## Texture upscaling by RTE (2026-12-07): 4x and 6x shown on a console
+
+- Second console run (test build 661fe26f29e30179, five games at 6x, Edge-Keeping): visibly sharper than 4x
+  (the owner). Held 658-2047 MiB; one game (SLUS-21351) filled the 2 GB budget and evicted 1-33 images every
+  10 s. Every game's images were let go at its close ("let go with the game"), the next started at 0. The
+  remaining "failed" equal the "too small or large" count (0-3 every 10 s): size, as suspected. GPU 0.01-2.17 ms.
+  Open: in SLUS-21351, automatic quality stepped down 9x -> 7x (speed 83%, graphics chip 100%) while RTE made
+  about 140 images in each of two 10 s windows; whether RTE caused it needs the game with upscaling Off. The
+  largest free run of direct memory fell from 7.6 to 5.4 GB after that game and came back to 6.4 GB (RTE makes
+  one allocation an image, about 1000 there): a sub-allocator if it keeps falling over long sessions. The
+  default stays Off: the owner's preference (enhancements are the user's choice) against rule 7's 2026-11-28
+  decision, asked 2026-12-07.
 
 - First console run (test build 74303bbe6bf0f660, 2026-12-07, two games at 4x): images made and shown (up to 61
   and 133 at once), all three filters and changing them while a game ran, GPU 0.01-0.86 ms in a 10 s report,

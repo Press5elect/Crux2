@@ -785,8 +785,8 @@ keeps by their contents, so it needs Texture Preloading at Full (the standard). 
 textures converted on the GPU, and what the game draws into its own textures. Where a game samples a
 texture through PCSX2's shader-side sampling (some palette and region-clamped draws), the larger
 texture adds little. The boot log says what it does: `rte: texture upscaling 2x, edge-keeping filter`,
-then every ten seconds how many images were made and how much memory and GPU time they take. 2x and 4x
-ran on a console in two games, with all three filters; 6x has not yet.
+then every ten seconds how many images were made and how much memory and GPU time they take. It ran on a
+console at 4x (two games, all three filters) and at 6x (five games, visibly sharper than 4x).
 
 ### Frame generation
 
