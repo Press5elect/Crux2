@@ -99,6 +99,7 @@ These are the owner's standing rules. They hold for every session and every agen
 | --- | --- |
 | `ps5/tools/bootstrap.sh [--check]` | The sibling checkouts (PS5_Vulkan, PS5_Mesa, PS5_PayloadSDK) checked and set up |
 | `ps5/tools/fetch-pcsx2.sh [--export]` | PCSX2 at the pin with `ps5.patch` applied; `--export` writes `vendor/pcsx2`'s changes back to the patch |
+| `ps5/tools/fetch-rte.sh [--revision]` | RTE (texture upscaling) at its pin in `vendor/rte`; build.sh compiles it in when it is there |
 | `ps5/tools/check-sources.sh` | Every pin against its upstream (see rule 1) |
 | `ps5/tools/build.sh [--compile]` | The title into `dist/PPSA99249/` (`PS5PX_VERSION`, `PS5PX_RELEASE`, `PS5PX_PGO`) |
 | `ps5/tools/build-radv-crux2.sh` | The RADV archive with `ps5/patches/mesa-27` (after any Mesa patch change) |

@@ -1,4 +1,4 @@
-Crux2's changes to PCSX2 (the PS5 port), on PCSX2 8b37ff471f8fbe72c3579e1241c8d30778a779ba.
+Crux2's changes to PCSX2 (the PS5 port), on PCSX2 8f1e37b59d2b0fa8195ac5b9b28dab0ddd550c70.
 Copyright (C) 2026 Press5elect. GPL-3.0-or-later, with the attribution term of NOTICE
 (GPL-3.0 section 7(b)): keep "Crux2 by Press5elect". PCSX2 itself: PCSX2 Dev Team.
 
@@ -197,10 +197,10 @@ index b0c3945..220d859 100644
  endif()
  
 diff --git a/bin/resources/GameIndex.yaml b/bin/resources/GameIndex.yaml
-index be05f5c..af9e936 100644
+index 408a6a3..7bda826 100644
 --- a/bin/resources/GameIndex.yaml
 +++ b/bin/resources/GameIndex.yaml
-@@ -2046,6 +2046,7 @@ SCAJ-20125:
+@@ -2050,6 +2050,7 @@ SCAJ-20125:
      alignSprite: 1 # Fixes vertical lines.
      nativeScaling: 1 # Fixes depth of field effect.
      textureInsideRT: 1 # Fixes heat haze half screen problem.
@@ -208,7 +208,7 @@ index be05f5c..af9e936 100644
      getSkipCount: "GSC_NamcoGames"
  SCAJ-20126:
    name: "Tekken 5"
-@@ -2058,6 +2059,7 @@ SCAJ-20126:
+@@ -2062,6 +2063,7 @@ SCAJ-20126:
      alignSprite: 1 # Fixes vertical lines.
      nativeScaling: 1 # Fixes depth of field effect.
      textureInsideRT: 1 # Fixes heat haze half screen problem.
@@ -216,7 +216,7 @@ index be05f5c..af9e936 100644
      getSkipCount: "GSC_NamcoGames"
  SCAJ-20127:
    name: "EyeToy - Play 2 [with Camera]"
-@@ -2588,6 +2590,7 @@ SCAJ-20199:
+@@ -2594,6 +2596,7 @@ SCAJ-20199:
      alignSprite: 1 # Fixes vertical lines.
      nativeScaling: 1 # Fixes depth of field effect.
      textureInsideRT: 1 # Fixes heat haze half screen problem.
@@ -224,7 +224,7 @@ index be05f5c..af9e936 100644
      getSkipCount: "GSC_NamcoGames"
  SCAJ-25002:
    name: "Shinobi"
-@@ -4300,6 +4303,7 @@ SCED-53538:
+@@ -4306,6 +4309,7 @@ SCED-53538:
      alignSprite: 1 # Fixes vertical lines.
      nativeScaling: 1 # Fixes depth of field effect.
      textureInsideRT: 1 # Fixes heat haze half screen problem.
@@ -232,7 +232,7 @@ index be05f5c..af9e936 100644
      getSkipCount: "GSC_NamcoGames"
  SCED-53611:
    name: "Official PlayStation 2 Magazine - German Kids Special"
-@@ -5994,6 +5998,7 @@ SCES-53202:
+@@ -6000,6 +6004,7 @@ SCES-53202:
      alignSprite: 1 # Fixes vertical lines.
      nativeScaling: 1 # Fixes depth of field effect.
      textureInsideRT: 1 # Fixes heat haze half screen problem.
@@ -240,7 +240,7 @@ index be05f5c..af9e936 100644
      getSkipCount: "GSC_NamcoGames"
  SCES-53247:
    name: "WRC Rally Evolved"
-@@ -70655,6 +70660,7 @@ SLUS-21059:
+@@ -70698,6 +70703,7 @@ SLUS-21059:
      alignSprite: 1 # Fixes vertical lines.
      nativeScaling: 1 # Fixes depth of field effect.
      textureInsideRT: 1 # Fixes heat haze half screen problem.
@@ -248,7 +248,7 @@ index be05f5c..af9e936 100644
      getSkipCount: "GSC_NamcoGames"
  SLUS-21060:
    name: "WWE SmackDown! vs. RAW"
-@@ -71235,6 +71241,7 @@ SLUS-21160:
+@@ -71278,6 +71284,7 @@ SLUS-21160:
      alignSprite: 1 # Fixes vertical lines.
      nativeScaling: 1 # Fixes depth of field effect.
      textureInsideRT: 1 # Fixes heat haze half screen problem.
@@ -256,7 +256,7 @@ index be05f5c..af9e936 100644
      getSkipCount: "GSC_NamcoGames"
  SLUS-21161:
    name: "Fight Night Round 2"
-@@ -77451,3 +77458,417 @@ TLES-82043:
+@@ -77499,3 +77506,417 @@ TLES-82043:
      halfPixelOffset: 5 # Aligns depth of field effect.
      nativeScaling: 4 # Fixes post lighting.
      getSkipCount: "GSC_MetalGearSolid3" # Fixes depth of field blur.
@@ -3471,7 +3471,7 @@ index 695f4c3..fe72c15 100644
  	if (m_device == -1)
  		return false;
 diff --git a/pcsx2/CMakeLists.txt b/pcsx2/CMakeLists.txt
-index 9d00abc..e326357 100644
+index 9d00abc..ff60004 100644
 --- a/pcsx2/CMakeLists.txt
 +++ b/pcsx2/CMakeLists.txt
 @@ -103,6 +103,7 @@ set(pcsx2Sources
@@ -3541,7 +3541,7 @@ index 9d00abc..e326357 100644
  # common Sources
  target_sources(PCSX2 PRIVATE
  	${pcsx2CDVDSources}
-@@ -1484,3 +1513,88 @@ source_group(Resources/GUI FILES ${pcsx2GuiResources})
+@@ -1484,3 +1513,116 @@ source_group(Resources/GUI FILES ${pcsx2GuiResources})
  source_group(Resources/PAD FILES ${pcsx2PADResources})
  source_group(Resources/Recording FILES ${pcsx2RecordingVirtualPadResources})
  source_group(Resources REGULAR_EXPRESSION ${CMAKE_CURRENT_BINARY_DIR}/*)
@@ -3593,6 +3593,34 @@ index 9d00abc..e326357 100644
 +	)
 +	set_source_files_properties("${PS5PX_ROOT}/frontend/ps5_compute_fx.cpp" GS/Renderers/Vulkan/GSDeviceVK_PS5.cpp
 +		PROPERTIES COMPILE_DEFINITIONS PS5_COMPUTE_FX_PCSX2)
++
++	# Crux2: texture upscaling by RTE (Runtime Texture Enhancement, RTE by Press5elect, GPL-3.0-or-later:
++	# ps5/tools/fetch-rte.sh's vendor/rte, PS5PX_RTE_DIR) on the hash cache (GS/Renderers/HW/GSTextureCache_RTE.cpp).
++	# Its sources as its own CMakeLists.txt lists them, with PCSX2's Vulkan headers (VK_NO_PROTOTYPES: every
++	# function from PCSX2's device). Without RTE the adapter compiles to nothing and the setting does nothing.
++	# rte-built.txt tells ps5/tools/stage-notices.py that this build has RTE in it.
++	target_sources(PCSX2 PRIVATE GS/Renderers/HW/GSTextureCache_RTE.cpp)
++	if(PS5PX_RTE_DIR AND EXISTS "${PS5PX_RTE_DIR}/src/vk_backend.cpp")
++		set(_rte "${PS5PX_RTE_DIR}")
++		# (RTE's C++ interface only: its C interface, rte_c.cpp and rte_vk_c.cpp, catches exceptions, which PCSX2 is
++		# compiled without.)
++		set(_rte_sources "${_rte}/src/cache.cpp" "${_rte}/src/classifier.cpp" "${_rte}/src/config.cpp"
++			"${_rte}/src/reference.cpp" "${_rte}/src/reference_bc.cpp" "${_rte}/src/reference_fsr.cpp"
++			"${_rte}/src/scaler.cpp" "${_rte}/src/scheduler.cpp" "${_rte}/src/shaders.cpp" "${_rte}/src/vk_backend.cpp")
++		target_sources(PCSX2 PRIVATE ${_rte_sources})
++		set_source_files_properties(${_rte_sources} PROPERTIES COMPILE_DEFINITIONS VK_NO_PROTOTYPES
++			INCLUDE_DIRECTORIES "${_rte}/include;${_rte}/src" COMPILE_OPTIONS "-w")
++		# (the CPU references round as written, as RTE builds them)
++		set_property(SOURCE "${_rte}/src/reference.cpp" "${_rte}/src/reference_fsr.cpp" APPEND PROPERTY COMPILE_OPTIONS
++			"-ffp-contract=off")
++		set_source_files_properties(GS/Renderers/HW/GSTextureCache_RTE.cpp PROPERTIES COMPILE_DEFINITIONS CRUX2_RTE=1
++			INCLUDE_DIRECTORIES "${_rte}/include")
++		file(WRITE "${CMAKE_BINARY_DIR}/rte-built.txt" "${_rte}\n")
++		message(STATUS "Crux2: RTE (${_rte}): texture upscaling")
++	else()
++		file(REMOVE "${CMAKE_BINARY_DIR}/rte-built.txt")
++		message(STATUS "Crux2: no RTE (ps5/tools/fetch-rte.sh found none): texture upscaling does nothing")
++	endif()
 +
 +	# MihawkGen (Mihawk, GPL-3.0-or-later), the third frame generation method, as it is: its Vulkan
 +	# calls through PCSX2's loader. Its trained network is assembled into the title.
@@ -3651,7 +3679,7 @@ index a3c11b8..ae100bd 100644
  
  #include "Memory.h"
 diff --git a/pcsx2/Config.h b/pcsx2/Config.h
-index 21adcf1..a8e7921 100644
+index 21adcf1..a4209fa 100644
 --- a/pcsx2/Config.h
 +++ b/pcsx2/Config.h
 @@ -9,9 +9,12 @@
@@ -3750,16 +3778,22 @@ index 21adcf1..a8e7921 100644
  		u8 Dithering = 2;
  		u8 MaxAnisotropy = 0;
  		u8 TVShader = 0;
-@@ -940,6 +996,8 @@ struct Pcsx2Config
+@@ -940,6 +996,14 @@ struct Pcsx2Config
  
  		std::string Adapter;
  		std::string HWDumpDirectory;
 +		std::string PS5Look; // PS5: the look's preset: under resources/shaders/slang, or a path of the user's ("" none)
 +		bool PS5SidePicture = false; // PS5: a soft picture beside a picture narrower than the screen
++		// PS5 (Crux2): RTE's texture upscaling (GS/Renderers/HW/GSTextureCache_RTE.cpp): the hash cache's textures
++		// drawn again larger on the GPU. Factor 0 (off), 2 or 4; filter 0 edge-keeping (edge-directed Lanczos-2),
++		// 1 AMD FSR 1 (EASU), 2 FSR 1 with its sharpening (RCAS); sharpening 0 low, 1 medium, 2 high.
++		int PS5TextureUpscale = 0;
++		int PS5TextureUpscaleFilter = 0;
++		int PS5TextureUpscaleSharpness = 1;
  		std::string SWDumpDirectory;
  
  		GSOptions();
-@@ -1390,6 +1448,19 @@ struct Pcsx2Config
+@@ -1390,6 +1454,19 @@ struct Pcsx2Config
  	SavestateOptions Savestate;
  	SPU2Options SPU2;
  	DEV9Options DEV9;
@@ -3779,7 +3813,7 @@ index 21adcf1..a8e7921 100644
  	USBOptions USB;
  	PadOptions Pad;
  
-@@ -1533,11 +1604,15 @@ namespace EmuFolders
+@@ -1533,11 +1610,15 @@ namespace EmuFolders
  #define CHECK_VU_SIGN_OVERFLOW(vunum) (((vunum) == 0) ? EmuConfig.Cpu.Recompiler.vu0SignOverflow : EmuConfig.Cpu.Recompiler.vu1SignOverflow)
  #define CHECK_VU_UNDERFLOW(vunum) (((vunum) == 0) ? EmuConfig.Cpu.Recompiler.vu0Underflow : EmuConfig.Cpu.Recompiler.vu1Underflow)
  
@@ -13011,10 +13045,10 @@ index b3c8d65..e9a20e9 100644
  {
  	return enable && (((colormask.key & 7u) && (src_factor != GSDevice::CONST_ONE || dst_factor != GSDevice::CONST_ZERO)) ||
 diff --git a/pcsx2/GS/Renderers/Common/GSDevice.h b/pcsx2/GS/Renderers/Common/GSDevice.h
-index 6f9c805..616ddab 100644
+index 31d8cc2..d49c313 100644
 --- a/pcsx2/GS/Renderers/Common/GSDevice.h
 +++ b/pcsx2/GS/Renderers/Common/GSDevice.h
-@@ -1477,6 +1477,14 @@ protected:
+@@ -1476,6 +1476,14 @@ protected:
  
  	u32 m_frame = 0; // for ageing the pool
  
@@ -13029,7 +13063,7 @@ index 6f9c805..616ddab 100644
  private:
  	std::array<FastList<GSTexture*>, 2> m_pool; // [texture, target]
  	u64 m_pool_memory_usage = 0;
-@@ -1491,6 +1499,8 @@ protected:
+@@ -1490,6 +1498,8 @@ protected:
  	static constexpr u32 MAX_POOLED_TEXTURES = 300;
  	static constexpr u32 MAX_TEXTURE_AGE = 10;
  	static constexpr u32 NUM_CAS_CONSTANTS = 12; // 8 plus src offset x/y, 16 byte alignment
@@ -13038,7 +13072,7 @@ index 6f9c805..616ddab 100644
  	static constexpr u32 EXPAND_BUFFER_SIZE = sizeof(u16) * 16383 * 6;
  
  	WindowInfo m_window_info;
-@@ -1506,6 +1516,46 @@ protected:
+@@ -1505,6 +1515,46 @@ protected:
  	GSTexture* m_current = nullptr;
  	GSTexture* m_cas = nullptr;
  	GSTexture* m_blur = nullptr;
@@ -13085,7 +13119,7 @@ index 6f9c805..616ddab 100644
  	GSTexture* m_colclip_rt = nullptr; ///< Temp hw colclip texture
  	GSTexture* m_ds_as_rt = nullptr; ///< Depth as color
  	GSTexture* m_ds_as_rt_orig = nullptr; ///< Where the depth as color came from
-@@ -1531,6 +1581,36 @@ protected:
+@@ -1530,6 +1580,36 @@ protected:
  	/// Applies Gaussian blur and writes to the destination texture.
  	void DoGaussianBlur(GSTexture* sTex, const GSVector4& sRect, GSTexture* dTex, GSTexture* tempTex);
  
@@ -13122,7 +13156,7 @@ index 6f9c805..616ddab 100644
  	/// Perform texture operations for ImGui
  	void UpdateImGuiTextures();
  
-@@ -1740,6 +1820,87 @@ public:
+@@ -1738,6 +1818,87 @@ public:
  	void CAS(GSTexture*& tex, GSVector4i& src_rect, GSVector4& src_uv, const GSVector4& draw_rect, bool sharpen_only);
  	bool GaussianBlur(GSTexture*& tex, GSVector4& src_uv, const GSVector4& draw_rect, float scale, bool refresh);
  
@@ -13210,7 +13244,7 @@ index 6f9c805..616ddab 100644
  	bool ResizeRenderTarget(GSTexture** t, int w, int h, bool preserve_contents, bool recycle);
  
  	void AgePool();
-@@ -1764,3 +1925,8 @@ template <>
+@@ -1762,3 +1923,8 @@ template <>
  struct std::hash<GSHWDrawConfig::PSSelector> : public GSHWDrawConfig::PSSelectorHash {};
  
  extern std::unique_ptr<GSDevice> g_gs_device;
@@ -13941,7 +13975,7 @@ index 1351587..e28aa80 100644
  {
  	GSRenderer::UpdateRenderFixes();
 diff --git a/pcsx2/GS/Renderers/HW/GSRendererHW.cpp b/pcsx2/GS/Renderers/HW/GSRendererHW.cpp
-index 19a3fe3..b2d182b 100644
+index 8725908..828c732 100644
 --- a/pcsx2/GS/Renderers/HW/GSRendererHW.cpp
 +++ b/pcsx2/GS/Renderers/HW/GSRendererHW.cpp
 @@ -11,6 +11,9 @@
@@ -14029,7 +14063,7 @@ index 19a3fe3..b2d182b 100644
  
  	GSRenderer::Reset(hardware_reset);
  }
-@@ -97,6 +143,11 @@ void GSRendererHW::UpdateSettings(const Pcsx2Config::GSOptions& old_config)
+@@ -97,8 +143,17 @@ void GSRendererHW::UpdateSettings(const Pcsx2Config::GSOptions& old_config)
  
  void GSRendererHW::VSync(u32 field, bool registers_written, bool idle_frame)
  {
@@ -14040,8 +14074,14 @@ index 19a3fe3..b2d182b 100644
 +#endif
  	if (GSConfig.LoadTextureReplacements)
  		GSTextureReplacements::ProcessAsyncLoadedTextures();
++#ifdef __PROSPERO__
++	// Crux2: RTE makes the frame's enhanced images (in the frame's command buffer, after its draws).
++	g_texture_cache->RteVSync();
++#endif
  
-@@ -121,6 +172,9 @@ void GSRendererHW::VSync(u32 field, bool registers_written, bool idle_frame)
+ 	if (!idle_frame)
+ 	{
+@@ -121,6 +176,9 @@ void GSRendererHW::VSync(u32 field, bool registers_written, bool idle_frame)
  		}
  
  		g_texture_cache->IncAge();
@@ -14051,7 +14091,21 @@ index 19a3fe3..b2d182b 100644
  	}
  	else
  	{
-@@ -7750,6 +7804,24 @@ __fi void GSRendererHW::GetForcedROVUsage(bool& rov_color, bool& rov_depth)
+@@ -3607,6 +3665,13 @@ void GSRendererHW::Draw()
+ 				CleanupDraw(true);
+ 				return;
+ 			}
++#ifdef __PROSPERO__
++			// Crux2: RTE sees the hash cache's textures this draw samples (bits 0, 1: clamped on x, y), and
++			// swaps an enhanced image in when it has one.
++			if (src->m_from_hash_cache)
++				g_texture_cache->RteTouch(src, static_cast<u8>((m_cached_ctx.CLAMP.WMS != CLAMP_REPEAT ? 1u : 0u) |
++				                                               (m_cached_ctx.CLAMP.WMT != CLAMP_REPEAT ? 2u : 0u)));
++#endif
+ 
+ 
+ 
+@@ -7750,6 +7815,24 @@ __fi void GSRendererHW::GetForcedROVUsage(bool& rov_color, bool& rov_depth)
  	}
  }
  
@@ -14076,7 +14130,7 @@ index 19a3fe3..b2d182b 100644
  void GSRendererHW::DetermineROVUsage(GSTextureCache::Target* rt, GSTextureCache::Target* ds)
  {
  	const GSDevice::FeatureSupport& features = g_gs_device->Features();
-@@ -7806,7 +7878,16 @@ void GSRendererHW::DetermineROVUsage(GSTextureCache::Target* rt, GSTextureCache:
+@@ -7806,7 +7889,16 @@ void GSRendererHW::DetermineROVUsage(GSTextureCache::Target* rt, GSTextureCache:
  
  	// Get the number of barriers that would be used with the current config.
  	u32 barriers = 1; 
@@ -14093,7 +14147,7 @@ index 19a3fe3..b2d182b 100644
  	{
  		if (m_drawlist.size() > 0)
  		{
-@@ -7826,6 +7907,22 @@ void GSRendererHW::DetermineROVUsage(GSTextureCache::Target* rt, GSTextureCache:
+@@ -7826,6 +7918,22 @@ void GSRendererHW::DetermineROVUsage(GSTextureCache::Target* rt, GSTextureCache:
  	// Heuristic: only activate ROV if we save at least one draw call by doing so.
  	const bool activate = (use_rov_color != color_is_rov || use_rov_depth != depth_is_rov) && barriers >= 2;
  
@@ -14116,7 +14170,7 @@ index 19a3fe3..b2d182b 100644
  	if (!color_is_rov && !depth_is_rov && !activate)
  	{
  		// Not enough barriers or no feedback to activate, and ROV is not already active.
-@@ -8804,6 +8901,38 @@ __ri void GSRendererHW::HandleTextureHazards(const GSTextureCache::Target* rt, c
+@@ -8804,6 +8912,38 @@ __ri void GSRendererHW::HandleTextureHazards(const GSTextureCache::Target* rt, c
  
  	const GSVector2i scaled_copy_size = GSVector2i(static_cast<int>(std::ceil(static_cast<float>(copy_size.x) * scale)),
  		static_cast<int>(std::ceil(static_cast<float>(copy_size.y) * scale)));
@@ -14155,7 +14209,7 @@ index 19a3fe3..b2d182b 100644
  	const bool clear = src_target->m_texture->IsRenderTarget();
  	src_copy.reset(g_gs_device->CreateCompatible(src_target->m_texture, scaled_copy_size, clear));
  	if (!src_copy) [[unlikely]]
-@@ -8814,6 +8943,8 @@ __ri void GSRendererHW::HandleTextureHazards(const GSTextureCache::Target* rt, c
+@@ -8814,6 +8954,8 @@ __ri void GSRendererHW::HandleTextureHazards(const GSTextureCache::Target* rt, c
  		return;
  	}
  
@@ -14164,7 +14218,7 @@ index 19a3fe3..b2d182b 100644
  	if (m_downscale_source)
  	{
  		// Can't use box filtering on depth (yet), or fractional scales.
-@@ -8855,6 +8986,19 @@ __ri void GSRendererHW::HandleTextureHazards(const GSTextureCache::Target* rt, c
+@@ -8855,6 +8997,19 @@ __ri void GSRendererHW::HandleTextureHazards(const GSTextureCache::Target* rt, c
  
  		g_gs_device->StretchRectAuto(src_target->m_texture, src_rect, src_copy.get(), dst_rect, Nearest);
  	}
@@ -14184,7 +14238,7 @@ index 19a3fe3..b2d182b 100644
  	m_conf.tex = src_copy.get();
  }
  
-@@ -11273,6 +11417,7 @@ void GSRendererHW::EndHLEHardwareDraw(bool force_copy_on_hazard /* = false */)
+@@ -11269,6 +11424,7 @@ void GSRendererHW::EndHLEHardwareDraw(bool force_copy_on_hazard /* = false */)
  			const GSVector4i copy_rect = config.drawarea.rintersect(src->GetRect());
  			g_gs_device->CopyRect(src, copy, copy_rect - copy_rect.xyxy(), copy_rect.x, copy_rect.y);
  			config.tex = copy;
@@ -14264,7 +14318,7 @@ index bdbc1f6..6f779e0 100644
  	std::vector<GSVertexSW> m_sw_vertex_buffer;
  	std::unique_ptr<GSTextureCacheSW::Texture> m_sw_texture[7 + 1];
 diff --git a/pcsx2/GS/Renderers/HW/GSTextureCache.cpp b/pcsx2/GS/Renderers/HW/GSTextureCache.cpp
-index df4f0fa..14f3cc1 100644
+index 0834d9e..2899138 100644
 --- a/pcsx2/GS/Renderers/HW/GSTextureCache.cpp
 +++ b/pcsx2/GS/Renderers/HW/GSTextureCache.cpp
 @@ -17,6 +17,8 @@
@@ -14276,7 +14330,32 @@ index df4f0fa..14f3cc1 100644
  #include <cinttypes>
  #include <math.h>
  
-@@ -4851,6 +4853,55 @@ void GSTextureCache::InvalidateVideoMemType(int type, u32 bp, u32 write_psm, u32
+@@ -61,6 +63,9 @@ GSTextureCache::GSTextureCache()
+ GSTextureCache::~GSTextureCache()
+ {
+ 	RemoveAll(true, true, true);
++#ifdef __PROSPERO__
++	RteShutdown();
++#endif
+ 
+ 	s_hash_cache_purge_list = {};
+ 	_aligned_free(s_unswizzle_buffer);
+@@ -103,8 +108,13 @@ void GSTextureCache::RemoveAll(bool sources, bool targets, bool hash_cache)
+ 
+ 	if (hash_cache)
+ 	{
+-		for (auto it : m_hash_cache)
++		for (auto& it : m_hash_cache)
++		{
++#ifdef __PROSPERO__
++			RteForget(it.second);
++#endif
+ 			g_gs_device->Recycle(it.second.texture);
++		}
+ 
+ 		m_hash_cache.clear();
+ 		m_hash_cache_memory_usage = 0;
+@@ -4856,6 +4866,55 @@ void GSTextureCache::InvalidateVideoMemType(int type, u32 bp, u32 write_psm, u32
  
  // Goal: invalidate data sent to the GPU when the source (GS memory) is modified
  // Called each time you want to write to the GS memory
@@ -14332,7 +14411,7 @@ index df4f0fa..14f3cc1 100644
  void GSTextureCache::InvalidateVideoMem(const GSOffset& off, const GSVector4i& rect, bool target)
  {
  	const u32 bp = off.bp();
-@@ -4871,6 +4922,11 @@ void GSTextureCache::InvalidateVideoMem(const GSOffset& off, const GSVector4i& r
+@@ -4876,6 +4935,11 @@ void GSTextureCache::InvalidateVideoMem(const GSOffset& off, const GSVector4i& r
  		for (int pgs = 0; pgs < pages; pgs++)
  		{
  			auto& list = m_src.m_map[((bp >> 5) + pgs) & 0x1ff];
@@ -14344,7 +14423,7 @@ index df4f0fa..14f3cc1 100644
  			for (auto i = list.begin(); i != list.end();)
  			{
  				Source* s = *i;
-@@ -4911,6 +4967,10 @@ void GSTextureCache::InvalidateVideoMem(const GSOffset& off, const GSVector4i& r
+@@ -4916,6 +4980,10 @@ void GSTextureCache::InvalidateVideoMem(const GSOffset& off, const GSVector4i& r
  
  	off.loopPages(rect, [this, &rect, bp, bw, psm, &found](u32 page) {
  		auto& list = m_src.m_map[page];
@@ -14355,7 +14434,7 @@ index df4f0fa..14f3cc1 100644
  		for (auto i = list.begin(); i != list.end();)
  		{
  			Source* s = *i;
-@@ -4971,6 +5031,11 @@ void GSTextureCache::InvalidateVideoMem(const GSOffset& off, const GSVector4i& r
+@@ -4976,6 +5044,11 @@ void GSTextureCache::InvalidateVideoMem(const GSOffset& off, const GSVector4i& r
  		}
  	});
  
@@ -14367,7 +14446,7 @@ index df4f0fa..14f3cc1 100644
  	if (!target)
  		return;
  
-@@ -6243,9 +6308,123 @@ void GSTextureCache::IncAge()
+@@ -6248,9 +6321,123 @@ void GSTextureCache::IncAge()
  	}
  }
  
@@ -14491,7 +14570,30 @@ index df4f0fa..14f3cc1 100644
  	const GSLocalMemory::psm_t& psm = GSLocalMemory::m_psm[TEX0.PSM];
  	Source* src = new Source(TEX0, TEXA);
  
-@@ -7849,14 +8028,35 @@ void GSTextureCache::Source::UpdateLayer(const GIFRegTEX0& TEX0, const GSVector4
+@@ -7321,12 +7508,22 @@ GSTextureCache::HashCacheEntry* GSTextureCache::LookupHashCache(const GIFRegTEX0
+ 	// insert into the cache cache, and we're done
+ 	const HashCacheEntry entry{tex, 1u, 0u, alpha_minmax, compute_alpha_minmax, false};
+ 	m_hash_cache_memory_usage += tex->GetMemUsage();
++#ifdef __PROSPERO__
++	auto inserted = m_hash_cache.emplace(key, entry).first;
++	if (!paltex)
++		RteNewEntry(inserted->first, inserted->second);
++	return &inserted->second;
++#else
+ 	return &m_hash_cache.emplace(key, entry).first->second;
++#endif
+ }
+ 
+ GSTextureCache::HashCacheMap::iterator GSTextureCache::RemoveFromHashCache(HashCacheMap::iterator it)
+ {
+ 	HashCacheEntry& e = it->second;
++#ifdef __PROSPERO__
++	RteForget(e);
++#endif
+ 	const u32 mem_usage = e.texture->GetMemUsage();
+ 	if (e.is_replacement)
+ 		m_hash_cache_replacement_memory_usage -= mem_usage;
+@@ -7854,14 +8051,35 @@ void GSTextureCache::Source::UpdateLayer(const GIFRegTEX0& TEX0, const GSVector4
  	if (m_target) // Yeah keep dreaming
  		return;
  
@@ -14527,7 +14629,7 @@ index df4f0fa..14f3cc1 100644
  	Update(rect, layer);
  
  	m_TEX0 = old_TEX0;
-@@ -8590,6 +8790,9 @@ void GSTextureCache::SourceMap::RemoveAll()
+@@ -8595,6 +8813,9 @@ void GSTextureCache::SourceMap::RemoveAll()
  	}
  
  	m_surfaces.clear();
@@ -14537,7 +14639,7 @@ index df4f0fa..14f3cc1 100644
  
  	for (FastList<Source*>& item : m_map)
  	{
-@@ -8600,6 +8803,9 @@ void GSTextureCache::SourceMap::RemoveAll()
+@@ -8605,6 +8826,9 @@ void GSTextureCache::SourceMap::RemoveAll()
  void GSTextureCache::SourceMap::RemoveAt(Source* s, bool delete_source)
  {
  	m_surfaces.erase(s);
@@ -14547,7 +14649,19 @@ index df4f0fa..14f3cc1 100644
  
  	GL_CACHE("TC: Remove Src Texture: 0x%x TBW %u PSM %s",
  		s->m_TEX0.TBP0, s->m_TEX0.TBW, GSUtil::GetPSMName(s->m_TEX0.PSM));
-@@ -8964,6 +9170,7 @@ void GSTextureCache::Palette::InitializeTexture()
+@@ -8904,6 +9128,11 @@ void GSTextureCache::InjectHashCacheTexture(const HashCacheKey& key, GSTexture*
+ 		return;
+ 	}
+ 
++#ifdef __PROSPERO__
++	// Crux2: a texture pack's texture wins over RTE's image (and is not enhanced again).
++	RteForget(it->second);
++#endif
++
+ 	// Reset age so we don't get thrown out too early.
+ 	it->second.age = 0;
+ 	it->second.alpha_minmax = alpha_minmax;
+@@ -8969,6 +9198,7 @@ void GSTextureCache::Palette::InitializeTexture()
  {
  	if (!m_tex_palette)
  	{
@@ -14556,7 +14670,7 @@ index df4f0fa..14f3cc1 100644
  		// would be enough to store the CLUT data) because the coordinates that the shader uses for
  		// sampling such texture are always normalized by 255.
 diff --git a/pcsx2/GS/Renderers/HW/GSTextureCache.h b/pcsx2/GS/Renderers/HW/GSTextureCache.h
-index d28b642..53b88b8 100644
+index d28b642..959a533 100644
 --- a/pcsx2/GS/Renderers/HW/GSTextureCache.h
 +++ b/pcsx2/GS/Renderers/HW/GSTextureCache.h
 @@ -7,6 +7,7 @@
@@ -14567,7 +14681,21 @@ index d28b642..53b88b8 100644
  #include <unordered_set>
  #include <utility>
  #include <limits>
-@@ -328,6 +329,13 @@ public:
+@@ -133,6 +134,13 @@ public:
+ 		std::pair<u8, u8> alpha_minmax;
+ 		bool valid_alpha_minmax;
+ 		bool is_replacement;
++#ifdef __PROSPERO__
++		// Crux2: RTE (Runtime Texture Enhancement, GSTextureCache_RTE.cpp). While an enhanced image is shown,
++		// texture is RTE's image and rte_native the entry's own texture; rte_id is RTE's object for the entry.
++		GSTexture* rte_native = nullptr;
++		u32 rte_id = 0xFFFFFFFFu;
++		s32 rte_entry = -1;
++#endif
+ 	};
+ 
+ 	using HashCacheMap = std::unordered_map<HashCacheKey, HashCacheEntry, HashCacheKeyHash>;
+@@ -328,6 +336,13 @@ public:
  		GIFRegTEX0 m_from_target_TEX0 = {}; // TEX0 of the target texture, if any, else equal to texture TEX0
  		GIFRegTEX0 m_layer_TEX0[7] = {}; // Detect already loaded value
  		HashType m_layer_hash[7] = {};
@@ -14581,7 +14709,7 @@ index d28b642..53b88b8 100644
  		// Keep a GSTextureCache::SourceMap::m_map iterator to allow fast erase
  		// Deliberately not initialized to save cycles.
  		std::array<u16, GS_MAX_PAGES> m_erase_it;
-@@ -379,12 +387,21 @@ public:
+@@ -379,12 +394,21 @@ public:
  	public:
  		std::unordered_set<Source*> m_surfaces;
  		std::array<FastList<Source*>, GS_MAX_PAGES> m_map;
@@ -14603,7 +14731,7 @@ index d28b642..53b88b8 100644
  
  	struct TargetHeightElem
  	{
-@@ -594,6 +611,18 @@ public:
+@@ -594,6 +618,18 @@ public:
  
  	void IncAge();
  
@@ -14622,6 +14750,379 @@ index d28b642..53b88b8 100644
  	static const char* to_string(int type)
  	{
  		return (type == DepthStencil) ? "Depth" : "Color";
+@@ -617,6 +653,18 @@ public:
+ 
+ 	/// Injects a texture into the hash cache, by using GSTexture::Swap(), transitively applying to all sources. Ownership of tex is transferred.
+ 	void InjectHashCacheTexture(const HashCacheKey& key, GSTexture* tex, const std::pair<u8, u8>& alpha_minmax);
++
++#ifdef __PROSPERO__
++	/// Crux2: RTE, the hash cache's textures enhanced on the GPU (GSTextureCache_RTE.cpp; Settings: texture
++	/// upscaling). All on the GS draw thread, as the rest of the texture cache.
++	void RteTouch(Source* src, u8 clamp);
++	void RteVSync();
++	void RteNewEntry(const HashCacheKey& key, HashCacheEntry& e);
++	void RteForget(HashCacheEntry& e);
++	void RteShowOwn(HashCacheEntry& e);
++	void RteShutdown();
++	u64 RteMemoryUsage() const;
++#endif
+ };
+ 
+ extern std::unique_ptr<GSTextureCache> g_texture_cache;
+diff --git a/pcsx2/GS/Renderers/HW/GSTextureCache_RTE.cpp b/pcsx2/GS/Renderers/HW/GSTextureCache_RTE.cpp
+new file mode 100644
+index 0000000..efc2a17
+--- /dev/null
++++ b/pcsx2/GS/Renderers/HW/GSTextureCache_RTE.cpp
+@@ -0,0 +1,348 @@
++// SPDX-FileCopyrightText: 2026 Press5elect (Crux2)
++// SPDX-License-Identifier: GPL-3.0+
++
++// Crux2: RTE (Runtime Texture Enhancement, RTE by Press5elect, GPL-3.0-or-later; vendor/rte) on the
++// hardware renderer's hash cache. The hash cache holds the game's textures by their contents
++// (HashCacheKey: the texels, the palette, the format, the size, TEXA and the region), which is what
++// RTE keys its images by. RTE draws a texture again 2x or 4x larger with a compute filter once it has
++// stayed the same and been drawn with for a second, and the hash cache entry then shows RTE's image in
++// place of its own texture, as a texture pack's texture is shown (InjectHashCacheTexture): a Source
++// keeps its logical size and scale 1, and its coordinates are normalised, so a larger texture is
++// transparent to the GS's rules.
++//
++// What is enhanced: the hash cache's own RGBA8 textures of one level (not a pack's texture, not an
++// indexed (paltex) one, not a mipmapped one: RTE's image puts its larger levels above the game's level
++// 0, which explicit LOD would not expect). Targets, depth and paraLLEl-GS have no hash cache entries.
++// The filters offered keep alpha within each output texel's nearest source texels, so an entry's
++// alpha_minmax stays true.
++//
++// Everything here runs on the GS draw thread, as the texture cache and every Vulkan call do (VMA and
++// the command buffers are not locked). RTE records into the frame's command buffer after its draws
++// (VSync), never submits and never waits; what it gives back is destroyed once the GPU has finished
++// the frame (PS5DeferCleanup). An entry's image leaving RTE's cache (its memory budget) puts the
++// entry's own texture back first.
++
++#ifdef __PROSPERO__
++
++#include "GS/Renderers/HW/GSTextureCache.h"
++#include "GS/Renderers/Common/GSDevice.h"
++#include "GS/GS.h"
++#include "Config.h"
++
++#ifdef CRUX2_RTE
++#include "GS/Renderers/Vulkan/GSDeviceVK.h"
++#include "GS/Renderers/Vulkan/GSTextureVK.h"
++
++#include "rte/config.h"
++#include "rte/identity.h"
++#include "rte/scheduler.h"
++#include "rte/vk.h"
++
++#include <memory>
++#include <string>
++#include <vector>
++#endif
++
++extern "C" void ps5px_log(const char* format, ...);
++
++#ifdef CRUX2_RTE
++
++namespace
++{
++	constexpr u32 NO_ID = 0xFFFFFFFFu;
++	// RTE's objects: hash cache entries at once (the cache keeps 800 at most, packs' textures aside)
++	constexpr u32 OBJECTS = 4096;
++	// The log line of what RTE did, every this many frames (about 10 seconds)
++	constexpr u64 LOG_FRAMES = 600;
++
++	struct RteState
++	{
++		int factor = 0, filter = 0, sharpness = 1; // the settings RTE was made with
++		bool failed = false;                       // it could not be made on this device: not tried again
++		std::unique_ptr<rte::vk::Backend> backend;
++		std::unique_ptr<rte::TextureScheduler> sched;
++		std::vector<GSTextureCache::HashCacheEntry*> ids; // RTE's object -> the entry
++		std::vector<u32> free_ids;
++		u32 shown = 0;  // entries showing an image
++		u64 frames = 0;
++		bool pass_ended = false; // this VSync's commands are outside PCSX2's render pass
++	};
++	RteState s_rte;
++
++	rte::Algo AlgoOf(int filter)
++	{
++		return filter == 1 ? rte::Algo::Easu : filter == 2 ? rte::Algo::EasuRcas : rte::Algo::EdgeLanczos2;
++	}
++
++	// AMD's stops: 0 the sharpest; OGBox's Low, Medium (FSR 1's default) and High
++	float StopsOf(int sharpness)
++	{
++		return sharpness == 0 ? 2.0f : sharpness == 2 ? 0.5f : 1.0f;
++	}
++
++	void Retire(void*, const rte::vk::Retired* r)
++	{
++		const rte::vk::Retired x = *r;
++		GSDeviceVK::GetInstance()->PS5DeferCleanup([x]() {
++			const VkDevice d = GSDeviceVK::GetInstance()->GetDevice();
++			if (x.view != VK_NULL_HANDLE)
++				vkDestroyImageView(d, x.view, nullptr);
++			if (x.image != VK_NULL_HANDLE)
++				vkDestroyImage(d, x.image, nullptr);
++			if (x.buffer != VK_NULL_HANDLE)
++				vkDestroyBuffer(d, x.buffer, nullptr);
++			if (x.memory != VK_NULL_HANDLE)
++				vkFreeMemory(d, x.memory, nullptr);
++			if (x.pool != VK_NULL_HANDLE)
++				vkDestroyDescriptorPool(d, x.pool, nullptr);
++		});
++	}
++
++	void Log(void*, const char* line)
++	{
++		ps5px_log("rte: %s", line);
++	}
++
++	rte::Key KeyOf(const GSTextureCache::HashCacheKey& key)
++	{
++		return rte::key_fold(key.TEX0Hash, GSTextureCache::HashCacheKeyHash()(key));
++	}
++} // namespace
++
++void GSTextureCache::RteNewEntry(const HashCacheKey& key, HashCacheEntry& e)
++{
++	if (!s_rte.sched || e.is_replacement || e.rte_id != NO_ID || s_rte.free_ids.empty())
++		return;
++	GSTexture* const t = e.texture;
++	if (!t || t->GetFormat() != GSTexture::Format::Color || t->GetMipmapLevels() != 1)
++		return;
++	const u32 id = s_rte.free_ids.back();
++	s_rte.free_ids.pop_back();
++	e.rte_id = id;
++	s_rte.ids[id] = &e;
++	rte::TextureDesc d;
++	d.w = static_cast<u32>(t->GetWidth());
++	d.h = static_cast<u32>(t->GetHeight());
++	d.levels = 1;
++	d.fmt = rte::Format::RGBA8;
++	s_rte.sched->defined(id, KeyOf(key), d);
++}
++
++// The entry's own texture shown again (RTE's image went, or the entry goes)
++void GSTextureCache::RteShowOwn(HashCacheEntry& e)
++{
++	if (!e.rte_native)
++		return;
++	GSTexture* const shown = e.texture;
++	m_src.SwapTexture(shown, e.rte_native);
++	e.texture = e.rte_native;
++	e.rte_native = nullptr;
++	e.rte_entry = -1;
++	delete shown; // RTE's image is RTE's: the wrapper gives back only its own view, once the GPU is done
++	s_rte.shown--;
++}
++
++void GSTextureCache::RteForget(HashCacheEntry& e)
++{
++	RteShowOwn(e);
++	if (e.rte_id != NO_ID)
++	{
++		if (s_rte.sched)
++		{
++			s_rte.sched->released(e.rte_id);
++			s_rte.ids[e.rte_id] = nullptr;
++			s_rte.free_ids.push_back(e.rte_id);
++		}
++		e.rte_id = NO_ID;
++	}
++}
++
++void GSTextureCache::RteTouch(Source* src, u8 clamp)
++{
++	HashCacheEntry* const e = src->m_from_hash_cache;
++	if (!s_rte.sched || !e || e->rte_id == NO_ID)
++		return;
++	const int entry = s_rte.sched->touched(e->rte_id, clamp);
++	if (entry == e->rte_entry)
++		return;
++
++	// The entry's own texture back (the image went), or RTE's image in its place
++	RteShowOwn(*e);
++	if (entry < 0)
++		return;
++	const rte::vk::EntryImage* img = s_rte.backend->entry(static_cast<u32>(entry));
++	if (!img || img->fmt != rte::Format::RGBA8)
++		return;
++	GSTexture* const own = e->texture;
++	const int w = own->GetWidth() << img->shift, h = own->GetHeight() << img->shift;
++	std::unique_ptr<GSTextureVK> wrapper = GSTextureVK::Adopt(img->image, GSTexture::Texture, GSTexture::Format::Color,
++		w, h, static_cast<int>(img->shift) + 1, VK_FORMAT_R8G8B8A8_UNORM);
++	if (!wrapper)
++		return;
++	wrapper->OverrideImageLayout(GSTextureVK::Layout::ShaderReadOnly); // as RTE leaves it
++	GSTexture* const shown = wrapper.release();
++	m_src.SwapTexture(own, shown);
++	e->rte_native = own;
++	e->texture = shown;
++	e->rte_entry = entry;
++	s_rte.shown++;
++}
++
++void GSTextureCache::RteShutdown()
++{
++	for (auto& it : m_hash_cache)
++		RteForget(it.second);
++	if (s_rte.backend || s_rte.sched)
++	{
++		// RTE destroys what it still holds at once: the frame being recorded (which may have sampled its
++		// images) is submitted and finished first
++		if (g_gs_device)
++			GSDeviceVK::GetInstance()->ExecuteCommandBuffer(true);
++		s_rte.sched.reset();
++		s_rte.backend.reset();
++	}
++	s_rte.ids.clear();
++	s_rte.free_ids.clear();
++	s_rte.shown = 0;
++	s_rte.factor = 0;
++}
++
++u64 GSTextureCache::RteMemoryUsage() const
++{
++	return s_rte.backend ? s_rte.backend->bytesHeld() : 0;
++}
++
++void GSTextureCache::RteVSync()
++{
++	const bool vulkan = g_gs_device && g_gs_device->GetRenderAPI() == RenderAPI::Vulkan;
++	const int factor = vulkan ? GSConfig.PS5TextureUpscale : 0;
++	const int filter = GSConfig.PS5TextureUpscaleFilter, sharpness = GSConfig.PS5TextureUpscaleSharpness;
++
++	// The settings changed: RTE made again (or put away)
++	if (factor != s_rte.factor || (factor && (filter != s_rte.filter || sharpness != s_rte.sharpness)))
++	{
++		const bool was = s_rte.backend != nullptr;
++		const u32 shown = s_rte.shown;
++		RteShutdown();
++		if (was)
++			ps5px_log("rte: texture upscaling made again or turned off (%u textures showed an enhanced image)", shown);
++		if (factor && !s_rte.failed)
++		{
++			GSDeviceVK* const dev = GSDeviceVK::GetInstance();
++			rte::vk::Host h;
++			h.getInstanceProcAddr = vkGetInstanceProcAddr;
++			h.instance = dev->GetVulkanInstance();
++			h.physicalDevice = dev->GetPhysicalDevice();
++			h.device = dev->GetDevice();
++			h.queueFamily = dev->GetGraphicsQueueFamilyIndex();
++			h.retire = Retire;
++			h.log = Log;
++			rte::Config c;
++			c.factor = static_cast<unsigned>(factor);
++			c.algo = AlgoOf(filter);
++			c.sharpnessStops = StopsOf(sharpness);
++			std::string why;
++			s_rte.backend = rte::vk::Backend::create(h, c.entries, c.sharpnessStops, &why);
++			if (!s_rte.backend)
++			{
++				ps5px_log("rte: texture upscaling cannot run on this device (%s): textures stay as they are", why.c_str());
++				s_rte.failed = true;
++			}
++			else
++			{
++				s_rte.backend->logCaps();
++				s_rte.sched = std::make_unique<rte::TextureScheduler>(c, OBJECTS);
++				s_rte.ids.assign(OBJECTS, nullptr);
++				s_rte.free_ids.clear();
++				for (u32 i = OBJECTS; i-- > 0;)
++					s_rte.free_ids.push_back(i);
++				ps5px_log("rte: texture upscaling %dx, %s filter%s, %llu MiB at most", factor,
++					filter == 1 ? "FSR 1" : filter == 2 ? "FSR 1 + sharpening" : "edge-keeping",
++					filter == 2 ? (sharpness == 0 ? " (low)" : sharpness == 2 ? " (high)" : " (medium)") : "",
++					static_cast<unsigned long long>(c.budget >> 20));
++				// The textures already in the hash cache are RTE's too
++				for (auto& it : m_hash_cache)
++					RteNewEntry(it.first, it.second);
++			}
++		}
++		s_rte.factor = factor;
++		s_rte.filter = filter;
++		s_rte.sharpness = sharpness;
++	}
++	if (!s_rte.sched)
++		return;
++
++	GSDeviceVK* const dev = GSDeviceVK::GetInstance();
++	s_rte.pass_ended = false;
++	rte::vk::BackendExecutor::Hooks hooks;
++	hooks.user = this;
++	hooks.canMake = [](void*) {
++		// PCSX2's render pass ends before RTE's first command of the frame (only on a frame that makes one)
++		if (!s_rte.pass_ended)
++		{
++			GSDeviceVK::GetInstance()->EndRenderPass();
++			s_rte.pass_ended = true;
++		}
++		return true;
++	};
++	hooks.source = [](void*, u32 id, rte::vk::Source* out) {
++		HashCacheEntry* const e = (id < s_rte.ids.size()) ? s_rte.ids[id] : nullptr;
++		if (!e)
++			return false;
++		GSTextureVK* const t = static_cast<GSTextureVK*>(e->rte_native ? e->rte_native : e->texture);
++		GSDeviceVK* const d = GSDeviceVK::GetInstance();
++		t->TransitionToLayout(GSTextureVK::Layout::ShaderReadOnly);
++		t->SetUseFenceCounter(d->GetCurrentFenceCounter());
++		out->image = t->GetImage();
++		out->view = t->GetView();
++		out->format = t->GetVkFormat();
++		out->w = static_cast<u32>(t->GetWidth());
++		out->h = static_cast<u32>(t->GetHeight());
++		out->levels = static_cast<u32>(t->GetMipmapLevels());
++		out->layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
++		return true;
++	};
++	hooks.evicted = [](void* user, u32 entry) {
++		// Every entry showing that image gets its own texture back before the image is given up
++		GSTextureCache* const tc = static_cast<GSTextureCache*>(user);
++		for (auto& it : tc->m_hash_cache)
++		{
++			if (it.second.rte_native && it.second.rte_entry == static_cast<s32>(entry))
++				tc->RteShowOwn(it.second);
++		}
++	};
++	rte::vk::BackendExecutor x(*s_rte.backend, dev->GetCurrentCommandBuffer(), hooks);
++	const bool attempted = s_rte.sched->frameEnd(x);
++	s_rte.backend->finishFrame(dev->GetCurrentCommandBuffer());
++	if (attempted && s_rte.pass_ended)
++		dev->InvalidateCachedState(); // RTE's pipeline and descriptors are bound now
++
++	if (++s_rte.frames % LOG_FRAMES == 0)
++	{
++		const rte::Stats& st = s_rte.sched->stats();
++		ps5px_log("rte: %u images made (%u reused, %u evicted, %u failed), %u shown, %llu MiB, GPU %.2f ms",
++			st.made, st.reused, st.evicted, st.failed, s_rte.shown,
++			static_cast<unsigned long long>(s_rte.backend->bytesHeld() >> 20), s_rte.backend->gpuMs());
++		s_rte.sched->resetStats();
++	}
++}
++
++#else // no RTE in this build: texture upscaling does nothing
++
++void GSTextureCache::RteNewEntry(const HashCacheKey&, HashCacheEntry&) {}
++void GSTextureCache::RteForget(HashCacheEntry&) {}
++void GSTextureCache::RteTouch(Source*, u8) {}
++void GSTextureCache::RteShutdown() {}
++u64 GSTextureCache::RteMemoryUsage() const { return 0; }
++void GSTextureCache::RteVSync()
++{
++	static bool said = false;
++	if (GSConfig.PS5TextureUpscale && !said)
++	{
++		ps5px_log("rte: texture upscaling is not in this build (made without vendor/rte)");
++		said = true;
++	}
++}
++
++#endif // CRUX2_RTE
++#endif // __PROSPERO__
 diff --git a/pcsx2/GS/Renderers/HW/GSTextureReplacements.cpp b/pcsx2/GS/Renderers/HW/GSTextureReplacements.cpp
 index 77a28df..f216cfe 100644
 --- a/pcsx2/GS/Renderers/HW/GSTextureReplacements.cpp
@@ -14944,7 +15445,7 @@ index 77a28df..f216cfe 100644
  
  void GSTextureReplacements::CancelPendingLoadsAndDumps()
 diff --git a/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp
-index f87aaf5..e3f59b7 100644
+index 04d6076..33f14e7 100644
 --- a/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp
 +++ b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp
 @@ -24,10 +24,15 @@
@@ -15103,7 +15604,7 @@ index f87aaf5..e3f59b7 100644
  		DestroySpinResources();
  		DestroyResources();
  	}
-@@ -2542,6 +2611,11 @@ GSDevice::PresentResult GSDeviceVK::BeginPresent(bool frame_skip)
+@@ -2561,6 +2630,11 @@ GSDevice::PresentResult GSDeviceVK::BeginPresent(bool frame_skip)
  		return PresentResult::FrameSkipped;
  	}
  
@@ -15115,7 +15616,7 @@ index f87aaf5..e3f59b7 100644
  	// End the pipeline statistics for this cmdbuffer before postprocessing.
  	FrameResources& resources = m_frame_resources[m_current_frame];
  	if (resources.pipeline_statistics_query == QueryState::Querying)
-@@ -2602,9 +2676,16 @@ GSDevice::PresentResult GSDeviceVK::BeginPresent(bool frame_skip)
+@@ -2621,9 +2695,16 @@ GSDevice::PresentResult GSDeviceVK::BeginPresent(bool frame_skip)
  
  	GSVector4i render_area(0, 0, swap_chain_texture->GetWidth(), swap_chain_texture->GetHeight());
  
@@ -15134,7 +15635,7 @@ index f87aaf5..e3f59b7 100644
  	{
  		return GSDevice::PresentResult::FrameSkipped;
  	}
-@@ -2619,9 +2700,14 @@ GSDevice::PresentResult GSDeviceVK::BeginPresent(bool frame_skip)
+@@ -2638,9 +2719,14 @@ GSDevice::PresentResult GSDeviceVK::BeginPresent(bool frame_skip)
  
  void GSDeviceVK::EndPresent()
  {
@@ -15151,7 +15652,7 @@ index f87aaf5..e3f59b7 100644
  	m_swap_chain->GetCurrentTexture()->TransitionToLayout(GetCurrentCommandBuffer(), GSTextureVK::Layout::PresentSrc);
  	g_perfmon.Put(GSPerfMon::RenderPasses, 1);
  
-@@ -2973,6 +3059,23 @@ bool GSDeviceVK::CheckFeatures()
+@@ -2992,6 +3078,23 @@ bool GSDeviceVK::CheckFeatures()
  	                 m_device_features.fragmentStoresAndAtomics &&
  	                 has_rov_storage_flags &&
  	                 !m_features.framebuffer_fetch;
@@ -15175,7 +15676,7 @@ index f87aaf5..e3f59b7 100644
  
  	return true;
  }
-@@ -2980,6 +3083,9 @@ bool GSDeviceVK::CheckFeatures()
+@@ -2999,6 +3102,9 @@ bool GSDeviceVK::CheckFeatures()
  void GSDeviceVK::DrawPrimitive()
  {
  	g_perfmon.Put(GSPerfMon::DrawCalls, 1);
@@ -15185,7 +15686,7 @@ index f87aaf5..e3f59b7 100644
  	vkCmdDraw(GetCurrentCommandBuffer(), m_vertex.count, 1, m_vertex.start, 0);
  }
  
-@@ -2992,6 +3098,9 @@ void GSDeviceVK::DrawIndexedPrimitive(int offset, int count)
+@@ -3011,6 +3117,9 @@ void GSDeviceVK::DrawIndexedPrimitive(int offset, int count)
  {
  	pxAssert(offset + count <= (int)m_index.count);
  	g_perfmon.Put(GSPerfMon::DrawCalls, 1);
@@ -15195,7 +15696,7 @@ index f87aaf5..e3f59b7 100644
  	vkCmdDrawIndexed(GetCurrentCommandBuffer(), count, 1, m_index.start + offset, m_vertex.start, 0);
  }
  
-@@ -3000,6 +3109,9 @@ void GSDeviceVK::DrawIndexedPrimitiveVSExpand(int offset, int count, bool vs_ind
+@@ -3019,6 +3128,9 @@ void GSDeviceVK::DrawIndexedPrimitiveVSExpand(int offset, int count, bool vs_ind
  	pxAssert(offset + count <= (int)m_index.count);
  
  	g_perfmon.Put(GSPerfMon::DrawCalls, 1);
@@ -15205,7 +15706,7 @@ index f87aaf5..e3f59b7 100644
  	if (vs_indexing)
  	{
  		SetVSPushConstants(m_vertex.start, m_index.start + offset);
-@@ -3057,6 +3169,46 @@ VkFormat GSDeviceVK::LookupNativeFormat(GSTexture::Format format) const
+@@ -3076,6 +3188,46 @@ VkFormat GSDeviceVK::LookupNativeFormat(GSTexture::Format format) const
  		VK_FORMAT_D32_SFLOAT;
  }
  
@@ -15252,7 +15753,7 @@ index f87aaf5..e3f59b7 100644
  GSTexture* GSDeviceVK::CreateSurface(GSTexture::Usage usage, int width, int height, int levels, GSTexture::Format format)
  {
  	std::unique_ptr<GSTexture> tex = GSTextureVK::Create(usage, format, width, height, levels);
-@@ -3065,9 +3217,31 @@ GSTexture* GSDeviceVK::CreateSurface(GSTexture::Usage usage, int width, int heig
+@@ -3084,9 +3236,31 @@ GSTexture* GSDeviceVK::CreateSurface(GSTexture::Usage usage, int width, int heig
  		// We're probably out of vram, try flushing the command buffer to release pending textures.
  		PurgePool();
  		ExecuteCommandBufferAndRestartRenderPass(true, "Couldn't allocate texture.");
@@ -15284,7 +15785,7 @@ index f87aaf5..e3f59b7 100644
  	return tex.release();
  }
  
-@@ -3116,6 +3290,10 @@ void GSDeviceVK::CopyRect(GSTexture* sTex, GSTexture* dTex, const GSVector4i& r,
+@@ -3135,6 +3309,10 @@ void GSDeviceVK::CopyRect(GSTexture* sTex, GSTexture* dTex, const GSVector4i& r,
  			ca.colorAttachment = 0;
  
  			const VkClearRect cr = {{{0, 0}, {static_cast<u32>(r.width()), static_cast<u32>(r.height())}}, 0u, 1u};
@@ -15295,7 +15796,7 @@ index f87aaf5..e3f59b7 100644
  			vkCmdClearAttachments(GetCurrentCommandBuffer(), 1, &ca, 1, &cr);
  
  			return;
-@@ -3309,6 +3487,9 @@ void GSDeviceVK::DoMultiStretchRects(
+@@ -3328,6 +3506,9 @@ void GSDeviceVK::DoMultiStretchRects(
  	SetUtilityTexture(rects[0].src, rects[0].filter == Biln ? m_linear_sampler : m_point_sampler);
  
  	SetPipeline(GetConvertPipeline(shader.SetMask(rects[0].wmask.wrgba)));
@@ -15305,7 +15806,7 @@ index f87aaf5..e3f59b7 100644
  
  	if (ApplyUtilityState())
  		DrawIndexedPrimitive();
-@@ -3396,6 +3577,9 @@ void GSDeviceVK::DoStretchRect(GSTextureVK* sTex, const GSVector4& sRect, GSText
+@@ -3415,6 +3596,9 @@ void GSDeviceVK::DoStretchRect(GSTextureVK* sTex, const GSVector4& sRect, GSText
  void GSDeviceVK::DrawStretchRect(const GSVector4& sRect, const GSVector4& dRect, const GSVector2i& ds)
  {
  	g_perfmon.Put(GSPerfMon::TextureCopies, 1);
@@ -15315,7 +15816,7 @@ index f87aaf5..e3f59b7 100644
  
  	// ia
  	const float inv_x = 2.0f / ds.x;
-@@ -3450,6 +3634,9 @@ void GSDeviceVK::BlitRect(GSTexture* sTex, const GSVector4i& sRect, u32 sLevel,
+@@ -3469,6 +3653,9 @@ void GSDeviceVK::BlitRect(GSTexture* sTex, const GSVector4i& sRect, u32 sLevel,
  	vkCmdBlitImage(GetCurrentCommandBuffer(), sTexVK->GetImage(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
  		dTexVK->GetImage(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &ib,
  		filter == Biln ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
@@ -15325,7 +15826,7 @@ index f87aaf5..e3f59b7 100644
  }
  
  void GSDeviceVK::UpdateCLUTTexture(
-@@ -3832,6 +4019,10 @@ void GSDeviceVK::OMSetRenderTargets(FramebufferInfo fb, const GSVector4i& scisso
+@@ -3851,6 +4038,10 @@ void GSDeviceVK::OMSetRenderTargets(FramebufferInfo fb, const GSVector4i& scisso
  				cr.rect.extent.width  = size.x;
  				cr.rect.extent.height = size.y;
  				cr.layerCount = 1u;
@@ -15336,7 +15837,7 @@ index f87aaf5..e3f59b7 100644
  				vkCmdClearAttachments(GetCurrentCommandBuffer(), num_clear_values, clear_values.data(), 1, &cr);
  			}
  		}
-@@ -3892,6 +4083,21 @@ void GSDeviceVK::OMSetRenderTargets(FramebufferInfo fb, const GSVector4i& scisso
+@@ -3911,6 +4102,21 @@ void GSDeviceVK::OMSetRenderTargets(FramebufferInfo fb, const GSVector4i& scisso
  				}
  			}
  		}
@@ -15358,7 +15859,7 @@ index f87aaf5..e3f59b7 100644
  	}
  
  	// Invalidate DS as RT if we're updating DS alone.
-@@ -4113,6 +4319,9 @@ bool GSDeviceVK::CreatePipelineLayouts()
+@@ -4132,6 +4338,9 @@ bool GSDeviceVK::CreatePipelineLayouts()
  
  	dslb.SetPushFlag();
  	dslb.AddBinding(0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, NUM_UTILITY_SAMPLERS, VK_SHADER_STAGE_FRAGMENT_BIT);
@@ -15368,7 +15869,7 @@ index f87aaf5..e3f59b7 100644
  	if ((m_utility_ds_layout = dslb.Create(dev)) == VK_NULL_HANDLE)
  		return false;
  	Vulkan::SetObjectName(dev, m_utility_ds_layout, "Convert descriptor layout");
-@@ -4879,6 +5088,9 @@ void GSDeviceVK::RenderImGui()
+@@ -4898,6 +5107,9 @@ void GSDeviceVK::RenderImGui()
  
  			if (ApplyUtilityState())
  			{
@@ -15378,7 +15879,7 @@ index f87aaf5..e3f59b7 100644
  				vkCmdDrawIndexed(GetCurrentCommandBuffer(), pcmd->ElemCount, 1, m_index.start + pcmd->IdxOffset,
  					vertex_offset + pcmd->VtxOffset, 0);
  			}
-@@ -4913,6 +5125,238 @@ void GSDeviceVK::RenderBlankFrame()
+@@ -4932,6 +5144,238 @@ void GSDeviceVK::RenderBlankFrame()
  	ActivateCommandBuffer((m_current_frame + 1) % NUM_COMMAND_BUFFERS);
  }
  
@@ -15617,7 +16118,7 @@ index f87aaf5..e3f59b7 100644
  bool GSDeviceVK::DoCAS(
  	GSTexture* sTex, GSTexture* dTex, bool sharpen_only, const std::array<u32, NUM_CAS_CONSTANTS>& constants)
  {
-@@ -4998,6 +5442,19 @@ void GSDeviceVK::DestroyResources()
+@@ -5017,6 +5461,19 @@ void GSDeviceVK::DestroyResources()
  		if (it != VK_NULL_HANDLE)
  			vkDestroyPipeline(m_device, it, nullptr);
  	}
@@ -15637,7 +16138,7 @@ index f87aaf5..e3f59b7 100644
  
  	if (m_imgui_pipeline != VK_NULL_HANDLE)
  		vkDestroyPipeline(m_device, m_imgui_pipeline, nullptr);
-@@ -5061,6 +5518,9 @@ void GSDeviceVK::DestroyResources()
+@@ -5080,6 +5537,9 @@ void GSDeviceVK::DestroyResources()
  			vkDestroyCommandPool(m_device, resources.command_pool, nullptr);
  	}
  
@@ -15647,7 +16148,7 @@ index f87aaf5..e3f59b7 100644
  	if (m_timestamp_query_pool != VK_NULL_HANDLE)
  		vkDestroyQueryPool(m_device, m_timestamp_query_pool, nullptr);
  
-@@ -5175,6 +5635,7 @@ VkShaderModule GSDeviceVK::GetTFXFragmentShader(const GSHWDrawConfig::PSSelector
+@@ -5194,6 +5654,7 @@ VkShaderModule GSDeviceVK::GetTFXFragmentShader(const GSHWDrawConfig::PSSelector
  	AddMacro(ss, "PS_ANISOTROPIC_FILTERING", sel.sw_aniso);
  	AddMacro(ss, "PS_ROV_COLOR", sel.rov_color);
  	AddMacro(ss, "PS_ROV_DEPTH", static_cast<u32>(sel.rov_depth));
@@ -15655,7 +16156,7 @@ index f87aaf5..e3f59b7 100644
  	ss << m_tfx_source;
  
  	VkShaderModule mod = g_vulkan_shader_cache->GetFragmentShader(ss.str());
-@@ -5185,7 +5646,47 @@ VkShaderModule GSDeviceVK::GetTFXFragmentShader(const GSHWDrawConfig::PSSelector
+@@ -5204,7 +5665,47 @@ VkShaderModule GSDeviceVK::GetTFXFragmentShader(const GSHWDrawConfig::PSSelector
  	return mod;
  }
  
@@ -15703,7 +16204,7 @@ index f87aaf5..e3f59b7 100644
  {
  	static constexpr std::array<VkPrimitiveTopology, 3> topology_lookup = {{
  		VK_PRIMITIVE_TOPOLOGY_POINT_LIST, // Point
-@@ -5194,39 +5695,18 @@ VkPipeline GSDeviceVK::CreateTFXPipeline(const PipelineSelector& p)
+@@ -5213,39 +5714,18 @@ VkPipeline GSDeviceVK::CreateTFXPipeline(const PipelineSelector& p)
  	}};
  
  	GSHWDrawConfig::BlendState pbs{p.bs};
@@ -15744,7 +16245,7 @@ index f87aaf5..e3f59b7 100644
  	gpb.SetPrimitiveTopology(topology_lookup[p.topology]);
  	gpb.SetRasterizationState(VK_POLYGON_MODE_FILL, VK_CULL_MODE_NONE, VK_FRONT_FACE_CLOCKWISE);
  	if (m_optional_extensions.vk_ext_line_rasterization &&
-@@ -5319,6 +5799,8 @@ VkPipeline GSDeviceVK::CreateTFXPipeline(const PipelineSelector& p)
+@@ -5338,6 +5818,8 @@ VkPipeline GSDeviceVK::CreateTFXPipeline(const PipelineSelector& p)
  	if (p.ds_as_rt)
  		gpb.SetBlendAttachment(p.rt ? 1 : 0, false, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ZERO, VK_BLEND_OP_ADD,
  			VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ZERO, VK_BLEND_OP_ADD, VK_COLOR_COMPONENT_R_BIT);
@@ -15753,7 +16254,7 @@ index f87aaf5..e3f59b7 100644
  
  	VkPipeline pipeline = gpb.Create(m_device, g_vulkan_shader_cache->GetPipelineCache(true));
  	if (pipeline)
-@@ -5336,8 +5818,18 @@ VkPipeline GSDeviceVK::GetTFXPipeline(const PipelineSelector& p)
+@@ -5355,8 +5837,18 @@ VkPipeline GSDeviceVK::GetTFXPipeline(const PipelineSelector& p)
  	if (it != m_tfx_pipelines.end())
  		return it->second;
  
@@ -15772,7 +16273,7 @@ index f87aaf5..e3f59b7 100644
  	return pipeline;
  }
  
-@@ -5348,6 +5840,15 @@ bool GSDeviceVK::BindDrawPipeline(const PipelineSelector& p)
+@@ -5367,6 +5859,15 @@ bool GSDeviceVK::BindDrawPipeline(const PipelineSelector& p)
  		return false;
  
  	SetPipeline(pipeline);
@@ -15788,7 +16289,7 @@ index f87aaf5..e3f59b7 100644
  
  	return ApplyTFXState(p.Layout());
  }
-@@ -5356,6 +5857,10 @@ void GSDeviceVK::InitializeState()
+@@ -5375,6 +5876,10 @@ void GSDeviceVK::InitializeState()
  {
  	m_current_framebuffer = FramebufferInfo();
  	m_current_render_pass = VK_NULL_HANDLE;
@@ -15799,7 +16300,7 @@ index f87aaf5..e3f59b7 100644
  
  	for (u32 i = 0; i < NUM_TFX_TEXTURES; i++)
  		m_tfx_textures[i] = m_null_texture.get();
-@@ -5477,6 +5982,9 @@ void GSDeviceVK::ExecuteCommandBufferAndRestartPresent(bool wait_for_completion,
+@@ -5496,6 +6001,9 @@ void GSDeviceVK::ExecuteCommandBufferAndRestartPresent(bool wait_for_completion,
  	rp.framebuffer = fb;
  	rp.renderArea.extent.width  = swap_chain_texture->GetWidth();
  	rp.renderArea.extent.height = swap_chain_texture->GetHeight();
@@ -15809,7 +16310,7 @@ index f87aaf5..e3f59b7 100644
  	vkCmdBeginRenderPass(GetCurrentCommandBuffer(), &rp, VK_SUBPASS_CONTENTS_INLINE);
  }
  
-@@ -5645,6 +6153,16 @@ void GSDeviceVK::PSSetShaderResource(int i, GSTexture* sr, bool check_state, Res
+@@ -5664,6 +6172,16 @@ void GSDeviceVK::PSSetShaderResource(int i, GSTexture* sr, bool check_state, Res
  
  			vkTex->CommitClear();
  
@@ -15826,7 +16327,7 @@ index f87aaf5..e3f59b7 100644
  			if (vkTex->GetLayout() != layout)
  			{
  				update_layout = true;
-@@ -5683,9 +6201,18 @@ void GSDeviceVK::PSSetSampler(GSHWDrawConfig::SamplerSelector sel)
+@@ -5702,9 +6220,18 @@ void GSDeviceVK::PSSetSampler(GSHWDrawConfig::SamplerSelector sel)
  void GSDeviceVK::SetUtilityTexture(GSTexture* tex, VkSampler sampler)
  {
  	GSTextureVK* vkTex = static_cast<GSTextureVK*>(tex);
@@ -15845,7 +16346,7 @@ index f87aaf5..e3f59b7 100644
  		vkTex->TransitionToLayout(GSTextureVK::Layout::ShaderReadOnly);
  		vkTex->SetUseFenceCounter(GetCurrentFenceCounter());
  	}
-@@ -5694,7 +6221,11 @@ void GSDeviceVK::SetUtilityTexture(GSTexture* tex, VkSampler sampler)
+@@ -5713,7 +6240,11 @@ void GSDeviceVK::SetUtilityTexture(GSTexture* tex, VkSampler sampler)
  		vkTex = m_null_texture.get();
  	}
  
@@ -15858,7 +16359,7 @@ index f87aaf5..e3f59b7 100644
  		return;
  
  	m_utility_texture = vkTex;
-@@ -5742,6 +6273,9 @@ void GSDeviceVK::BeginRenderPass(VkRenderPass rp, const GSVector4i& rect)
+@@ -5761,6 +6292,9 @@ void GSDeviceVK::BeginRenderPass(VkRenderPass rp, const GSVector4i& rect)
  
  	m_current_render_pass = rp;
  	m_current_render_pass_area = rect;
@@ -15868,7 +16369,7 @@ index f87aaf5..e3f59b7 100644
  
  	VkRenderPassBeginInfo begin_info = {VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
  	begin_info.renderPass = m_current_render_pass;
-@@ -5750,6 +6284,9 @@ void GSDeviceVK::BeginRenderPass(VkRenderPass rp, const GSVector4i& rect)
+@@ -5769,6 +6303,9 @@ void GSDeviceVK::BeginRenderPass(VkRenderPass rp, const GSVector4i& rect)
  	begin_info.renderArea.offset.y = rect.y;
  	begin_info.renderArea.extent.width  = rect.width();
  	begin_info.renderArea.extent.height = rect.height();
@@ -15878,7 +16379,7 @@ index f87aaf5..e3f59b7 100644
  	vkCmdBeginRenderPass(GetCurrentCommandBuffer(), &begin_info, VK_SUBPASS_CONTENTS_INLINE);
  
  	m_command_buffer_render_passes++;
-@@ -5762,6 +6299,9 @@ void GSDeviceVK::BeginClearRenderPass(VkRenderPass rp, const GSVector4i& rect, c
+@@ -5781,6 +6318,9 @@ void GSDeviceVK::BeginClearRenderPass(VkRenderPass rp, const GSVector4i& rect, c
  
  	m_current_render_pass = rp;
  	m_current_render_pass_area = rect;
@@ -15888,7 +16389,7 @@ index f87aaf5..e3f59b7 100644
  
  	VkRenderPassBeginInfo begin_info = {VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
  	begin_info.renderPass = m_current_render_pass;
-@@ -5772,6 +6312,11 @@ void GSDeviceVK::BeginClearRenderPass(VkRenderPass rp, const GSVector4i& rect, c
+@@ -5791,6 +6331,11 @@ void GSDeviceVK::BeginClearRenderPass(VkRenderPass rp, const GSVector4i& rect, c
  	begin_info.renderArea.extent.height = rect.height();
  	begin_info.clearValueCount = cv_count;
  	begin_info.pClearValues = cv;
@@ -15900,7 +16401,7 @@ index f87aaf5..e3f59b7 100644
  	vkCmdBeginRenderPass(GetCurrentCommandBuffer(), &begin_info, VK_SUBPASS_CONTENTS_INLINE);
  
  	m_command_buffer_render_passes++;
-@@ -5811,6 +6356,10 @@ bool GSDeviceVK::BeginPresentRenderPass(VkRenderPass rp, const GSVector4i& rect,
+@@ -5830,6 +6375,10 @@ bool GSDeviceVK::BeginPresentRenderPass(VkRenderPass rp, const GSVector4i& rect,
  	begin_info.renderArea.extent.height = rect.height();
  	begin_info.clearValueCount = 1;
  	begin_info.pClearValues = &s_present_clear_color;
@@ -15911,7 +16412,7 @@ index f87aaf5..e3f59b7 100644
  	vkCmdBeginRenderPass(GetCurrentCommandBuffer(), &begin_info, VK_SUBPASS_CONTENTS_INLINE);
  
  	return true;
-@@ -5825,13 +6374,23 @@ void GSDeviceVK::EndRenderPass()
+@@ -5844,13 +6393,23 @@ void GSDeviceVK::EndRenderPass()
  	g_perfmon.Put(GSPerfMon::RenderPasses, 1);
  
  	vkCmdEndRenderPass(GetCurrentCommandBuffer());
@@ -15935,7 +16436,7 @@ index f87aaf5..e3f59b7 100644
  
  	m_is_presenting = false;
  }
-@@ -5856,6 +6415,10 @@ void GSDeviceVK::SetScissor(const GSVector4i& scissor)
+@@ -5875,6 +6434,10 @@ void GSDeviceVK::SetScissor(const GSVector4i& scissor)
  
  void GSDeviceVK::SetPipeline(VkPipeline pipeline)
  {
@@ -15946,7 +16447,7 @@ index f87aaf5..e3f59b7 100644
  	if (m_current_pipeline == pipeline)
  		return;
  
-@@ -6069,6 +6632,12 @@ bool GSDeviceVK::ApplyUtilityState(bool already_execed)
+@@ -6088,6 +6651,12 @@ bool GSDeviceVK::ApplyUtilityState(bool already_execed)
  		Vulkan::DescriptorSetUpdateBuilder dsub;
  		dsub.AddCombinedImageSamplerDescriptorWrite(
  			VK_NULL_HANDLE, 0, m_utility_texture->GetView(), m_utility_sampler, m_utility_texture->GetVkLayout());
@@ -15959,7 +16460,7 @@ index f87aaf5..e3f59b7 100644
  		dsub.PushUpdate(cmdbuf, VK_PIPELINE_BIND_POINT_GRAPHICS, m_utility_pipeline_layout, 0, false);
  	}
  
-@@ -6134,6 +6703,7 @@ void GSDeviceVK::SetupDATE(GSTexture* rt, GSTexture* ds, SetDATM datm, const GSV
+@@ -6153,6 +6722,7 @@ void GSDeviceVK::SetupDATE(GSTexture* rt, GSTexture* ds, SetDATM datm, const GSV
  GSTextureVK* GSDeviceVK::SetupPrimitiveTrackingDATE(GSHWDrawConfig& config)
  {
  	g_perfmon.Put(GSPerfMon::TextureCopies, 1);
@@ -15967,7 +16468,7 @@ index f87aaf5..e3f59b7 100644
  
  	// How this is done:
  	// - can't put a barrier for the image in the middle of the normal render pass, so that's out
-@@ -6232,6 +6802,7 @@ void GSDeviceVK::ExternalFeedbackBarrier(GSTextureVK* tex)
+@@ -6251,6 +6821,7 @@ void GSDeviceVK::ExternalFeedbackBarrier(GSTextureVK* tex)
  	}
  
  	g_perfmon.Put(GSPerfMon::Barriers, 1);
@@ -15975,7 +16476,7 @@ index f87aaf5..e3f59b7 100644
  
  	// If the current layout is not feedback loop, just do a transition.
  	if (tex->GetLayout() != GSTextureVK::Layout::FeedbackLoop)
-@@ -6255,7 +6826,24 @@ void GSDeviceVK::ExternalFeedbackBarrier(GSTextureVK* tex)
+@@ -6274,7 +6845,24 @@ void GSDeviceVK::ExternalFeedbackBarrier(GSTextureVK* tex)
  
  void GSDeviceVK::RenderHW(GSHWDrawConfig& config)
  {
@@ -16000,7 +16501,7 @@ index f87aaf5..e3f59b7 100644
  	{
  		if (config.rt == config.tex)
  		{
-@@ -6496,6 +7084,65 @@ void GSDeviceVK::RenderHW(GSHWDrawConfig& config)
+@@ -6515,6 +7103,65 @@ void GSDeviceVK::RenderHW(GSHWDrawConfig& config)
  		pipe.feedback_loop_flags = flags;
  	}
  
@@ -16066,7 +16567,7 @@ index f87aaf5..e3f59b7 100644
  	GSTextureVK* depth_for_barrier = nullptr;
  	if (pipe.Layout() == PipelineLayout::TFXROV)
  	{
-@@ -6618,6 +7265,10 @@ void GSDeviceVK::RenderHW(GSHWDrawConfig& config)
+@@ -6637,6 +7284,10 @@ void GSDeviceVK::RenderHW(GSHWDrawConfig& config)
  		rc.rect.offset = {config.drawarea.left, config.drawarea.top};
  		rc.rect.extent = {static_cast<u32>(config.drawarea.width()), static_cast<u32>(config.drawarea.height())};
  		rc.layerCount = 1;
@@ -16077,7 +16578,7 @@ index f87aaf5..e3f59b7 100644
  		vkCmdClearAttachments(m_current_command_buffer, 1, &ca, 1, &rc);
  	}
  
-@@ -6640,6 +7291,13 @@ void GSDeviceVK::RenderHW(GSHWDrawConfig& config)
+@@ -6659,6 +7310,13 @@ void GSDeviceVK::RenderHW(GSHWDrawConfig& config)
  	if (!date_image || colclip_rt)
  		UploadHWDrawVerticesAndIndices(config);
  
@@ -16091,7 +16592,7 @@ index f87aaf5..e3f59b7 100644
  	// now we can do the actual draw
  	if (BindDrawPipeline(pipe))
  		SendHWDraw(config, pipe.IsRTFeedbackLoop() ? fb.rt : nullptr,
-@@ -6867,9 +7525,286 @@ void GSDeviceVK::FeedbackBarrier(GSTextureVK* rt, GSTextureVK* ds, bool by_regio
+@@ -6886,9 +7544,286 @@ void GSDeviceVK::FeedbackBarrier(GSTextureVK* rt, GSTextureVK* ds, bool by_regio
  	vkCmdPipelineBarrier2KHR(GetCurrentCommandBuffer(), &dependency);
  }
  
@@ -16378,7 +16879,7 @@ index f87aaf5..e3f59b7 100644
  	if (!m_features.texture_barrier) [[unlikely]]
  	{
  		Draw(config);
-@@ -6880,7 +7815,7 @@ void GSDeviceVK::SendHWDraw(const GSHWDrawConfig& config, GSTextureVK* draw_rt,
+@@ -6899,7 +7834,7 @@ void GSDeviceVK::SendHWDraw(const GSHWDrawConfig& config, GSTextureVK* draw_rt,
  	if ((one_barrier || full_barrier) && !(config.IsFeedbackLoopRT(m_pipeline_selector.ps) || config.IsFeedbackLoopDepth(m_pipeline_selector.ps))) [[unlikely]]
  		Console.Warning("VK: Possible unnecessary barrier detected.");
  #endif
@@ -16387,7 +16888,7 @@ index f87aaf5..e3f59b7 100644
  
  	if (full_barrier)
  	{
-@@ -6890,11 +7825,20 @@ void GSDeviceVK::SendHWDraw(const GSHWDrawConfig& config, GSTextureVK* draw_rt,
+@@ -6909,11 +7844,20 @@ void GSDeviceVK::SendHWDraw(const GSHWDrawConfig& config, GSTextureVK* draw_rt,
  		const u32 draw_list_size = static_cast<u32>(config.drawlist->size());
  
  		GL_PUSH("Split the draw");
@@ -16408,7 +16909,7 @@ index f87aaf5..e3f59b7 100644
  
  			const u32 count = config.drawlist->at(n) * indices_per_prim;
  			Draw(config, p, count);
-@@ -6906,8 +7850,12 @@ void GSDeviceVK::SendHWDraw(const GSHWDrawConfig& config, GSTextureVK* draw_rt,
+@@ -6925,8 +7869,12 @@ void GSDeviceVK::SendHWDraw(const GSHWDrawConfig& config, GSTextureVK* draw_rt,
  
  	if (one_barrier)
  	{
@@ -16422,7 +16923,7 @@ index f87aaf5..e3f59b7 100644
  
  	Draw(config);
 diff --git a/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.h b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.h
-index 35b3a97..0558316 100644
+index 35b3a97..dea0a68 100644
 --- a/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.h
 +++ b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.h
 @@ -49,6 +49,8 @@ public:
@@ -16434,7 +16935,18 @@ index 35b3a97..0558316 100644
  	};
  
  	// Global state accessors
-@@ -394,9 +396,13 @@ public:
+@@ -131,6 +133,10 @@ public:
+ 	void DeferFramebufferDestruction(VkFramebuffer object);
+ 	void DeferImageDestruction(VkImage object, VmaAllocation allocation);
+ 	void DeferImageViewDestruction(VkImageView object);
++#ifdef __PROSPERO__
++	/// Crux2: fn runs once the GPU has finished the frame being recorded (RTE's retired objects).
++	void PS5DeferCleanup(std::function<void()> fn);
++#endif
+ 
+ 	// Wait for a fence to be completed.
+ 	// Also invokes callbacks for completion.
+@@ -394,9 +400,13 @@ public:
  	{
  		NUM_TFX_DYNAMIC_OFFSETS = 2,
  		NUM_UTILITY_SAMPLERS = 1,
@@ -16448,7 +16960,7 @@ index 35b3a97..0558316 100644
  	};
  	enum TFX_DESCRIPTOR_SET : u32
  	{
-@@ -482,6 +488,52 @@ private:
+@@ -482,6 +492,52 @@ private:
  	VkRenderPass m_tfx_render_pass[2][2][2][3][2][2][3][3] = {}; // [rt][ds][colclip][date][fbl][dsp][rt_op][ds_op]
  
  	std::array<VkPipeline, NUM_CAS_PIPELINES> m_cas_pipelines = {};
@@ -16501,7 +17013,7 @@ index 35b3a97..0558316 100644
  	VkPipeline m_imgui_pipeline = VK_NULL_HANDLE;
  
  	GSHWDrawConfig::VSConstantBuffer m_vs_cb_cache;
-@@ -502,6 +554,22 @@ private:
+@@ -502,6 +558,22 @@ private:
  
  	bool DoCAS(
  		GSTexture* sTex, GSTexture* dTex, bool sharpen_only, const std::array<u32, NUM_CAS_CONSTANTS>& constants) final;
@@ -16524,7 +17036,7 @@ index 35b3a97..0558316 100644
  
  	VkSampler GetSampler(GSHWDrawConfig::SamplerSelector ss);
  	void ClearSamplerCache() final;
-@@ -509,6 +577,9 @@ private:
+@@ -509,6 +581,9 @@ private:
  	VkShaderModule GetTFXVertexShader(GSHWDrawConfig::VSSelector sel);
  	VkShaderModule GetTFXFragmentShader(const GSHWDrawConfig::PSSelector& sel);
  	VkPipeline CreateTFXPipeline(const PipelineSelector& p);
@@ -16534,7 +17046,7 @@ index 35b3a97..0558316 100644
  	VkPipeline GetTFXPipeline(const PipelineSelector& p);
  
  	VkShaderModule GetUtilityVertexShader(const std::string& source, const char* replace_main);
-@@ -527,6 +598,8 @@ private:
+@@ -527,6 +602,8 @@ private:
  	bool CompileMergePipelines();
  	bool CompilePostProcessingPipelines();
  	bool CompileCASPipelines();
@@ -16543,7 +17055,7 @@ index 35b3a97..0558316 100644
  
  	bool CompileImGuiPipeline();
  	void RenderImGui();
-@@ -541,6 +614,9 @@ protected:
+@@ -541,6 +618,9 @@ protected:
  	virtual void DoStretchRect(GSTexture* sTex, const GSVector4& sRect, const GSVector4& dRect,
  		PresentShader shader, Filter filter) override;
  public:
@@ -16553,7 +17065,7 @@ index 35b3a97..0558316 100644
  	GSDeviceVK();
  	~GSDeviceVK() override;
  
-@@ -581,6 +657,31 @@ public:
+@@ -581,6 +661,31 @@ public:
  	bool IsPresenting() const;
  
  	bool SetGPUTimingEnabled(bool enabled) override;
@@ -16585,7 +17097,7 @@ index 35b3a97..0558316 100644
  	void StartGPUTiming(u32 index);
  	void EndGPUTiming(u32 index);
  	void ReadGPUTiming(u32 index);
-@@ -658,12 +759,71 @@ public:
+@@ -658,12 +763,71 @@ public:
  	void FeedbackBarrier(GSTextureVK* rt, GSTextureVK* ds, bool by_region);
  	void SendHWDraw(const GSHWDrawConfig& config, GSTextureVK* draw_rt, GSTextureVK* draw_ds,
  		bool one_barrier, bool full_barrier);
@@ -16657,7 +17169,7 @@ index 35b3a97..0558316 100644
  	VkFormat LookupNativeFormat(GSTexture::Format format) const;
  
  	__fi VkFramebuffer GetCurrentFramebuffer() const { return m_current_framebuffer.framebuffer; }
-@@ -771,6 +931,10 @@ private:
+@@ -771,6 +935,10 @@ private:
  
  	const GSTextureVK* m_utility_texture = nullptr;
  	VkSampler m_utility_sampler = VK_NULL_HANDLE;
@@ -16670,10 +17182,10 @@ index 35b3a97..0558316 100644
  	PipelineLayout m_current_pipeline_layout = PipelineLayout::Undefined;
 diff --git a/pcsx2/GS/Renderers/Vulkan/GSDeviceVK_PS5.cpp b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK_PS5.cpp
 new file mode 100644
-index 0000000..6170cb6
+index 0000000..a9dc6f8
 --- /dev/null
 +++ b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK_PS5.cpp
-@@ -0,0 +1,2144 @@
+@@ -0,0 +1,2149 @@
 +// Crux2 - the console's picture tools on PCSX2's Vulkan device: AMD FSR 3's optical flow for frame
 +// generation and NVIDIA Image Scaling (ps5/frontend/ps5_compute_fx.h, compute shaders), and the
 +// look: a libretro preset run as a chain of passes (ps5/frontend/ps5_slang.h and
@@ -17097,6 +17609,11 @@ index 0000000..6170cb6
 +	// output's next layout change makes its writes visible to the pass that shows it.)
 +	InvalidateCachedState();
 +	return true;
++}
++
++void GSDeviceVK::PS5DeferCleanup(std::function<void()> fn)
++{
++	m_frame_resources[m_current_frame].cleanup_resources.push_back(std::move(fn));
 +}
 +
 +bool GSDeviceVK::DoNIS(GSTexture* sTex, GSTexture* dTex, float sharpness)
@@ -23691,7 +24208,7 @@ index 255b6ea..be7ca63 100644
 +#endif
  } // namespace Patch
 diff --git a/pcsx2/Pcsx2Config.cpp b/pcsx2/Pcsx2Config.cpp
-index 51c34b9..7b1a7f0 100644
+index 51c34b9..bedcc46 100644
 --- a/pcsx2/Pcsx2Config.cpp
 +++ b/pcsx2/Pcsx2Config.cpp
 @@ -532,11 +532,13 @@ void Pcsx2Config::RecompilerOptions::LoadSave(SettingsWrapper& wrap)
@@ -23758,16 +24275,19 @@ index 51c34b9..7b1a7f0 100644
  		OpEqu(Dithering) &&
  		OpEqu(MaxAnisotropy) &&
  		OpEqu(SWExtraThreads) &&
-@@ -904,6 +920,8 @@ bool Pcsx2Config::GSOptions::OptionsAreEqual(const GSOptions& right) const
+@@ -904,6 +920,11 @@ bool Pcsx2Config::GSOptions::OptionsAreEqual(const GSOptions& right) const
  		OpEqu(Adapter) &&
  
  		OpEqu(HWDumpDirectory) &&
 +		OpEqu(PS5Look) &&
 +		OpEqu(PS5SidePicture) &&
++		OpEqu(PS5TextureUpscale) &&
++		OpEqu(PS5TextureUpscaleFilter) &&
++		OpEqu(PS5TextureUpscaleSharpness) &&
  		OpEqu(SWDumpDirectory));
  }
  
-@@ -1071,7 +1089,29 @@ void Pcsx2Config::GSOptions::LoadSave(SettingsWrapper& wrap)
+@@ -1071,7 +1092,29 @@ void Pcsx2Config::GSOptions::LoadSave(SettingsWrapper& wrap)
  	SettingsWrapIntEnumEx(GSDumpCompression, "GSDumpCompression");
  	SettingsWrapIntEnumEx(HWDownloadMode, "HWDownloadMode");
  	SettingsWrapIntEnumEx(CASMode, "CASMode");
@@ -23797,16 +24317,23 @@ index 51c34b9..7b1a7f0 100644
  	SettingsWrapBitfieldEx(Dithering, "dithering_ps2");
  	SettingsWrapBitfieldEx(MaxAnisotropy, "MaxAnisotropy");
  	SettingsWrapBitfieldEx(SWExtraThreads, "extrathreads");
-@@ -1124,6 +1164,8 @@ void Pcsx2Config::GSOptions::LoadSave(SettingsWrapper& wrap)
+@@ -1124,6 +1167,15 @@ void Pcsx2Config::GSOptions::LoadSave(SettingsWrapper& wrap)
  
  	SettingsWrapEntry(Adapter);
  	SettingsWrapEntry(HWDumpDirectory);
 +	SettingsWrapEntryEx(PS5Look, "Look");
 +	SettingsWrapEntryEx(PS5SidePicture, "SidePicture");
++	SettingsWrapEntryEx(PS5TextureUpscale, "TextureUpscale");
++	SettingsWrapEntryEx(PS5TextureUpscaleFilter, "TextureUpscaleFilter");
++	SettingsWrapEntryEx(PS5TextureUpscaleSharpness, "TextureUpscaleSharpness");
++	if (PS5TextureUpscale != 2 && PS5TextureUpscale != 4)
++		PS5TextureUpscale = 0;
++	PS5TextureUpscaleFilter = std::clamp(PS5TextureUpscaleFilter, 0, 2);
++	PS5TextureUpscaleSharpness = std::clamp(PS5TextureUpscaleSharpness, 0, 2);
  	if (!HWDumpDirectory.empty() && !Path::IsAbsolute(HWDumpDirectory))
  		HWDumpDirectory = Path::Combine(EmuFolders::DataRoot, HWDumpDirectory);
  	SettingsWrapEntry(SWDumpDirectory);
-@@ -1369,7 +1411,13 @@ void Pcsx2Config::DEV9Options::LoadSave(SettingsWrapper& wrap)
+@@ -1369,7 +1421,13 @@ void Pcsx2Config::DEV9Options::LoadSave(SettingsWrapper& wrap)
  			LoadIPHelper(Mask, maskStr);
  			LoadIPHelper(Gateway, gatewayStr);
  			LoadIPHelper(DNS1, dns1Str);
@@ -23820,7 +24347,7 @@ index 51c34b9..7b1a7f0 100644
  		}
  
  		SettingsWrapEntry(AutoMask);
-@@ -2031,6 +2079,7 @@ void Pcsx2Config::LoadSaveCore(SettingsWrapper& wrap)
+@@ -2031,6 +2089,7 @@ void Pcsx2Config::LoadSaveCore(SettingsWrapper& wrap)
  	GS.LoadSave(wrap);
  	SPU2.LoadSave(wrap);
  	DEV9.LoadSave(wrap);
@@ -23828,7 +24355,7 @@ index 51c34b9..7b1a7f0 100644
  	Gamefixes.LoadSave(wrap);
  	Profiler.LoadSave(wrap);
  	Savestate.LoadSave(wrap);
-@@ -2410,3 +2459,12 @@ std::string EmuFolders::GetOverridableResourcePath(std::string_view name)
+@@ -2410,3 +2469,12 @@ std::string EmuFolders::GetOverridableResourcePath(std::string_view name)
  
  	return upath;
  }

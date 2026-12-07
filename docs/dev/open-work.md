@@ -11,6 +11,11 @@ item is done or something new is learned; delete what no longer applies.
   anything from it is in the tree.
 - b075fe1 and the work after it are Unreleased ([`CHANGELOG.md`](../../CHANGELOG.md)). **Nothing of
   it has run on a console**; the host tests and the interface crawl pass.
+- After v1.0.26 (2026-12-07, Unreleased): PCSX2's pin moved to master `8f1e37b` (17 commits, `ps5.patch`
+  applied without a conflict) and the SDK's to `88d6e41`; texture upscaling by RTE (below). PS2Recomp is
+  left at `e563698`: its upstream's next commit (`ccc1655`, one commit of 14,000 lines) conflicts with
+  def-jam-vendetta-recomp's patch in 16 files, so `check-sources.sh` reports it behind until that patch is
+  rebased (crux2recomp's own job). None of it has run on a console.
 - The pins were moved on 2026-11-15 (PCSX2 master after v2.9.179, PS5_Vulkan
   `7f492b4`, the SDK `3345cde` with upstream v0.45's C++ runtime, PS2Recomp `e563698`); `check-sources.sh`
   reports every source current. None of it has run on a console. Save states from before don't load.
@@ -417,6 +422,37 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
   (nothing of the arcade left: `g_arcade_active` false, clocks back, the user's memory cards and USB ports).
 - Not done: a Big Picture page for the JVS bindings (they are in `[JVS]`; the defaults are written once), the
   drum (Taiko) sensors have no default buttons, the touch panel games' touch.
+
+## Texture upscaling by RTE (2026-12-07): built, untested on a console
+
+- RTE (Runtime Texture Enhancement, `vendor/rte` by `ps5/tools/fetch-rte.sh`, pinned at `e5cdb7c`) on the hash
+  cache: `GS/Renderers/HW/GSTextureCache_RTE.cpp` in the patch, following RTE's audit of Crux2
+  (`docs/phase0-audit.md` sections 4 and 7 in RTE). Settings > Picture > Graphics > Texture Upscaling (Off, 2x,
+  4x; `[EmuCore/GS] TextureUpscale`), its filter (`TextureUpscaleFilter`: Edge-Keeping, FSR 1, FSR 1 +
+  Sharpening) and sharpening (`TextureUpscaleSharpness`). Off by default until a console shows it (rule 7).
+- How: an entry the hash cache makes for its own RGBA8 texture of one level becomes an RTE object (its key the
+  HashCacheKey folded to 64 bits); each draw that samples it touches it (`GSRendererHW`, after `LookupSource`,
+  with CLAMP's WMS/WMT as RTE's clamp bits); at VSync, before the present, RTE records the due images into the
+  frame's command buffer after its draws (the render pass ended only on a frame that makes one), and a touched
+  entry whose image is ready shows it through a `GSTextureVK::Adopt` wrapper, as `InjectHashCacheTexture` swaps
+  a pack's texture in (`m_src.SwapTexture`). The entry keeps its own texture (`rte_native`); RTE's budget
+  evicting an image, the entry leaving the hash cache, a pack's texture arriving or the setting changing puts
+  it back first. RTE's retired objects go through `GSDeviceVK::PS5DeferCleanup` (the frame's fence); turning
+  it off or changing the filter submits and waits once, then RTE frees what it holds.
+- Left out on purpose: mipmapped entries (RTE puts its larger levels above the game's level 0, which PCSX2's
+  explicit LOD would read as the game's level 1), paltex (UNorm8) entries, packs' textures, targets and
+  depth (no hash entries), paraLLEl-GS (no texture cache), Lanczos-3 (it can overshoot the entry's
+  `alpha_minmax`, which PCSX2's alpha test optimisations trust; Edge-Keeping and EASU clamp to the nearest
+  texels).
+- Checked on the PC: the title compiles and links with RTE; the inventory (three new rows, nothing lost) and
+  the words check. Not checked anywhere: RTE's GPU work on PCSX2's device.
+- To check on a console: the boot log's `rte:` lines (the device's caps, then every ten seconds images made,
+  memory, GPU ms); textures visibly sharper in a 2D-heavy game and a 3D one at 2x and 4x; no wrong textures,
+  flicker or missing ones as images arrive (a second after a texture first shows) and when the 1 GB budget
+  evicts; frame rate against Off; turning it off and on, and changing the filter, while a game runs; a game
+  with a texture pack (the pack wins); a save state loaded (the hash cache is emptied: RTE's entries go with
+  it); draws through PCSX2's shader-side sampling (palette, region clamp), where the larger texture can
+  shift the mip level chosen.
 
 ## Known problems
 

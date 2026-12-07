@@ -106,6 +106,9 @@ export PS5_CLANG=${PS5_CLANG:-$(command -v clang || true)}
 
 [[ -f $root/vendor/pcsx2/CMakeLists.txt ]] || bash "$ps5/tools/fetch-pcsx2.sh"
 bash "$ps5/tools/build-deps.sh"
+# RTE (ps5/tools/fetch-rte.sh, vendor/rte): compiled in when there, for texture upscaling (off unless
+# chosen in the settings); without it the setting does nothing.
+rte_dir=$(bash "$ps5/tools/fetch-rte.sh")
 
 # (Precompiled headers are off: with them, clang 18 for this target rejects va_start
 # in a template instantiated from the header, "__va_list_tag *" against "__va_list_tag[1]".
@@ -115,7 +118,7 @@ bash "$ps5/tools/build-deps.sh"
 # across files at link time, as PCSX2's release builds are.)
 # (The flags are given at configure time only: a build folder configured with other flags is
 # configured again, so a change of them here reaches every object.)
-configure_flags="$pgo_link_flags|$pgo_flags"
+configure_flags="$pgo_link_flags|$pgo_flags|$rte_dir"
 if [[ -f $build/build.ninja && $(cat "$build/configure-flags.txt" 2>/dev/null) != "$configure_flags" ]]; then
     rm -f "$build/CMakeCache.txt" "$build/build.ninja"
 fi
@@ -124,7 +127,7 @@ if [[ ! -f $build/build.ninja ]]; then
     printf '%s\n' "$configure_flags" > "$build/configure-flags.txt"
     cmake -S "$root/vendor/pcsx2" -B "$build" -G Ninja -DCMAKE_MAKE_PROGRAM="$ninja" \
         -DCMAKE_TOOLCHAIN_FILE="$sdk/toolchain/prospero.cmake" \
-        -DPS5PX_ROOT="$ps5" \
+        -DPS5PX_ROOT="$ps5" -DPS5PX_RTE_DIR="$rte_dir" \
         -DCMAKE_BUILD_TYPE=Release -DCMAKE_VERBOSE_MAKEFILE=OFF -DCMAKE_CXX_SCAN_FOR_MODULES=OFF \
         -DENABLE_QT_UI=OFF -DENABLE_TESTS=OFF -DENABLE_GSRUNNER=OFF \
         -DUSE_OPENGL=OFF -DUSE_VULKAN=ON -DX11_API=OFF -DWAYLAND_API=OFF -DUSE_BACKTRACE=OFF \
@@ -199,9 +202,10 @@ digest=$( {
     echo "$pcsx2_revision"
     git -C "$root/vendor/pcsx2" diff HEAD | sha256sum
     (cd "$ps5" && { find broker cmake common elevation frontend package pgs src sce_sys patches -type f -print0
-        printf '%s\0' tools/build-parallel-gs.sh tools/build.sh tools/build-deps.sh tools/build-elevator.sh tools/build-broker.sh tools/build-notify-relay.sh tools/build-profile-runtime.sh tools/link-title.sh tools/make-symbols.py tools/setup-sdk.sh tools/fetch-pcsx2.sh
+        printf '%s\0' tools/build-parallel-gs.sh tools/build.sh tools/build-deps.sh tools/build-elevator.sh tools/build-broker.sh tools/build-notify-relay.sh tools/build-profile-runtime.sh tools/link-title.sh tools/make-symbols.py tools/setup-sdk.sh tools/fetch-pcsx2.sh tools/fetch-rte.sh
         } | LC_ALL=C sort -z | xargs -0 sha256sum)
     echo "$sdk_revision $vulkan_revision $archive_digest"
+    echo "rte ${rte_dir:+$(git -C "$rte_dir" rev-parse HEAD)}"
     sha256sum "$PS5PX_PGS_OBJECT" | cut -d ' ' -f 1
     echo "version ${PS5PX_VERSION:-} release $release"
     echo "pgo $pgo ${pgo_profile:+$(sha256sum "$pgo_profile" | cut -d ' ' -f 1)}"
@@ -212,7 +216,7 @@ pgo_note=
 [[ $pgo == cs-generate ]] && pgo_note="; profiling build, second round on profile ${profile_digest:0:12}"
 [[ $pgo == use ]] && pgo_note="; profile ${profile_digest:0:12}"
 [[ $release == 1 ]] || pgo_note+="; developer build"
-identity="$digest (pcsx2 ${pcsx2_revision:0:12} + ps5 patch; sdk ${sdk_revision:0:7}; PS5_Vulkan ${vulkan_revision:0:7}; RADV ${archive_digest:0:12} from Mesa ${mesa_revision:0:7}$radv_note$pgo_note)"
+identity="$digest (pcsx2 ${pcsx2_revision:0:12} + ps5 patch; sdk ${sdk_revision:0:7}; PS5_Vulkan ${vulkan_revision:0:7}; RADV ${archive_digest:0:12} from Mesa ${mesa_revision:0:7}$radv_note${rte_dir:+; RTE $(git -C "$rte_dir" rev-parse --short=7 HEAD)}$pgo_note)"
 echo "$identity" > "$build/build-identity.txt"
 
 # The identity and the time of this build, for the boot log.

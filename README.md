@@ -769,6 +769,23 @@ says what it does: `picture: downsampled (Sharp) from 3840x2688 to 2880x2160`, `
 there is one, otherwise at the picture's own size. It is sharper than FXAA; it does not add
 samples, so it cannot replace a higher internal resolution. Neither has run on a console yet.
 
+### Texture upscaling (new)
+
+Settings > Picture > Graphics > **Texture Upscaling**: **Off** (the default), **2x** or **4x**. The
+game's textures are drawn again at that size on the GPU, once each has stayed the same for a second,
+and shown in their place as a texture pack's are: sharper writing, edges and patterns on surfaces
+seen up close, with nothing of the game changed. It is RTE (Runtime Texture Enhancement, RTE by
+Press5elect, `vendor/rte`), the engine OGBox's texture upscaling uses. **Texture Upscaling Filter**:
+**Edge-Keeping** (sharp edges without halos), **FSR 1** (AMD's edge-adaptive upscale) or **FSR 1 +
+Sharpening**, with **Texture Upscaling Sharpening** (Low, Medium, High). It uses up to 1 GB of graphics
+memory and the textures PCSX2 keeps by their contents, so it needs Texture Preloading at Full (the
+standard). Left as they are: a texture pack's textures (a pack wins), mipmapped textures, palette
+textures converted on the GPU, and what the game draws into its own textures. Where a game samples a
+texture through PCSX2's shader-side sampling (some palette and region-clamped draws), the larger
+texture adds little. The boot log says what it does: `rte: texture upscaling 2x, edge-keeping filter`,
+then every ten seconds how many images were made and how much memory and GPU time they take. It has
+not run on a console yet.
+
 ### Frame generation
 
 Settings > Picture > Frame generation > **Frame Generation** (off by default) makes pictures between the game's
@@ -1051,6 +1068,7 @@ Crux2, and changing it for your own use, need nothing: the licence does not let 
 | What the recomp kit's Windows converter (`recomp/bin/windows-x64`) is built with: ELFIO, toml11, fmt, rabbitizer, nlohmann/json; libdwarf; mingw-w64's runtime and GCC's libstdc++ | their authors | MIT; LGPL-2.1; the mingw-w64 licences and the GCC Runtime Library Exception |
 | MihawkGen (frame generation) | Mihawk | GPL-3.0-or-later |
 | AMD FidelityFX (FSR 1, FSR 3 optical flow); NVIDIA Image Scaling | Advanced Micro Devices; NVIDIA | MIT |
+| RTE (texture upscaling; its FSR 1 EASU and RCAS are AMD's, MIT) | Press5elect (RTE, with OGBox's edge-keeping filter) | GPL-3.0-or-later, with the attribution terms of its `NOTICE` |
 | libvpx (the startup video's decoder) | The WebM Project authors | BSD-3-Clause |
 | Move Management's loopback input protocol and reference client (the payload itself is not in the package) | REXCRAFT88 and the Move Management contributors | GPL-3.0 |
 | Project Porpoise's aim fusion, for the PlayStation Move light gun | Ruben (Project Porpoise) | GPL-3.0-or-later |

@@ -21,11 +21,19 @@ archive, ps5vkctl, PCSX2 in `vendor/pcsx2`, this repository's SDK pin). It needs
 clang 18 or later, python3, glslangValidator, rsync, curl, zstd and make. The console's address
 goes in PS5_Vulkan's `.env` (`PS5_HOST=...`), which every console tool reads; never commit it.
 
+The link needs LLD 21 or later: the SDK's tools take the newest `llvm-config-NN` they find (23 down
+to 15; `LLVM_CONFIG` names another), and LLD 18 and 20 only warn "unknown -z value:
+nodynamic-undefined-weak" and make the core's weak references (a thread-local's `_ZTH...` init
+function) imports, which the native tool refuses: "no public SDK stub exports required symbol
+_ZTH10g_xmmtypes". On Ubuntu, apt.llvm.org's `llvm-toolchain-<release>-23` gives `clang-23 lld-23
+llvm-23` (the 2026-12-07 build was made with 23.1.8; set `PS5_CLANG=/usr/lib/llvm-23/bin/clang` too).
+
 ## The commands
 
 ```bash
 ps5/tools/bootstrap.sh --check          # what is there and what is missing
 ps5/tools/fetch-pcsx2.sh                # PCSX2 at the pin with ps5/patches/pcsx2/ps5.patch
+ps5/tools/fetch-rte.sh                  # RTE at the pin in vendor/rte (build.sh runs it; texture upscaling)
 ps5/tools/build-radv-crux2.sh           # RADV with ps5/patches/mesa-27 (long; after a Mesa patch change)
 ps5/tools/build.sh                      # libraries, link, sign, notices: dist/PPSA99249/
 PS5PX_VERSION=v1.0.19 ps5/tools/build.sh   # the version shown in the title (none by default)
@@ -66,13 +74,14 @@ Where each pin lives, and its value on this branch (the v1.0.18 tree plus b075fe
 
 | Source | Pinned in | Pin |
 | --- | --- | --- |
-| PCSX2 | `ps5/tools/fetch-pcsx2.sh` (`revision=`) | `8b37ff471f8f` (master of 2026-11-30, v2.9.206 plus the controller database; `840774630f7a` in v1.0.22 to v1.0.25) |
-| Payload SDK fork | `ps5/tools/setup-sdk.sh` (`sdk_revision=`) | `3345cde` (over upstream's v0.45 release; was `b5efad5`, over v0.42) |
+| PCSX2 | `ps5/tools/fetch-pcsx2.sh` (`revision=`) | `8f1e37b59d2b` (master of 2026-12-07, after v2.9.219, the controller database; `8b37ff471f8f` in v1.0.26, `840774630f7a` in v1.0.22 to v1.0.25) |
+| Payload SDK fork | `ps5/tools/setup-sdk.sh` (`sdk_revision=`) | `88d6e41` (over upstream's v0.45 release; `3345cde` in v1.0.26, `b5efad5` over v0.42 before) |
 | PS5_Vulkan | `ps5/tools/bootstrap.sh` (`vulkan_revision=`); the checkout beside this repository is checked against it | `7f492b4` (v1.0.18 was built with `f410e67`) |
 | PS5 Mesa | PS5_Vulkan's `tools/build-radv.sh` (`mesa_revision=`) | `1ba9874` (at PS5_Vulkan `f410e67` and `ace98a9`) |
 | Mesa main (the 27.0-devel merge) | `ps5/patches/mesa-27/0012` | `0618bfe0ffb` (2026-10-31), **held** (`ps5/patches/mesa-27/HOLD`: the 2026-11-15 refresh hung the GPU) |
 | paraLLEl-GS, Granite, volk, Vulkan headers | `crux2recomp/ps5/tools/fetch-parallel-gs.sh` | `cc6184a`, `16e7395`, `47cddf7`, `11d6898` |
 | PS2Recomp | `crux2recomp/ps5/tools/fetch-ps2recomp.sh` (`revision=`) | `e563698` |
+| RTE (texture upscaling) | `ps5/tools/fetch-rte.sh` (`revision=`); not checked by `check-sources.sh` | `e5cdb7c` (RTE's main of 2026-12-07) |
 
 The reverted v1.0.19/v1.0.20 work had moved several of these (PCSX2 to v2.9.166, the SDK to
 `e105cf6`, PS5_Vulkan pinned at `ace98a9`, Mesa main to `6b41b56dea2`, PS2Recomp to `e563698`):

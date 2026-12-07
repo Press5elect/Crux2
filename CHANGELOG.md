@@ -6,6 +6,24 @@ where Settings > Network > Updates > What's New reads it: keep the `## vX.Y.Z (d
 not shown). The full notes of each published release are in
 [`docs/releases/`](docs/releases/README.md).
 
+## Unreleased
+
+- Added: **Texture Upscaling** (Settings > Picture > Graphics; off by default until a console has
+  shown it): the game's textures drawn again at 2x or 4x their size on the GPU by RTE (Runtime Texture
+  Enhancement, RTE by Press5elect), once each has stayed the same for a second, and shown in their place as a
+  texture pack's are. Three filters: Edge-Keeping (the default), FSR 1, and FSR 1 + Sharpening with its
+  strength. Up to 1 GB of graphics memory. Needs Texture Preloading at Full (the standard); texture pack
+  replacements, mipmapped textures and palette textures converted on the GPU are left as they are. Not yet
+  run on a console.
+- Changed: built on PCSX2 master of 2026-12-07 (`8f1e37b`, after v2.9.219; 17 commits after v1.0.26's):
+  the Vulkan renderer no longer signals its spin semaphore when the spin queue is the graphics queue, the
+  hardware renderer keeps up to the last two draw transfers and grows a target on preload when its valid
+  area ends up larger, and the game database and controller database are newer. The save state format is
+  unchanged.
+- Changed: the payload SDK fork is at `88d6e41` (was `3345cde`): a committed unit of memory is filled before
+  any thread can see it (a race that could hand a thread stale memory), and the heap's allocator under names
+  of its own.
+
 ## v1.0.26 (2026-12-01)
 
 - Added: **Arcade games** (Namco System 246, System 256 and Super System 256), with PCSX2x6's code: an

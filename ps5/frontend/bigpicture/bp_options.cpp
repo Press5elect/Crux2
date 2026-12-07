@@ -952,6 +952,31 @@ Page graphicsPage(int layer, bool forGame)
 	rows.push_back(heading("UPSCALING FIXES", fixFlags));
 	upscalingFixRows(rows, fixFlags);
 
+	// ---- Texture Upscaling: RTE (Runtime Texture Enhancement, vendor/rte) on the hash cache's textures
+	// (GS/Renderers/HW/GSTextureCache_RTE.cpp). Off by default until a console has shown it.
+	rows.push_back(heading("TEXTURE UPSCALING"));
+	rows.push_back(hw(listOf("Texture Upscaling",
+		"Redraws the game's textures at 2x or 4x their size with a sharper filter once each has stayed the same for a second. Uses up "
+		"to 1 GB of GPU memory and needs Texture Preloading set to Full. Texture pack replacements, mipmapped textures and palette "
+		"textures converted on the GPU are left unchanged.",
+		GS, "TextureUpscale", 0, {"Off (Default)", "2x", "4x"}, {0, 2, 4})));
+	{
+		Option o = list("Texture Upscaling Filter",
+			"Selects how the larger textures are drawn. Edge-Keeping keeps edges sharp without halos. FSR 1 is AMD's edge-adaptive "
+			"upscale. FSR 1 + Sharpening adds AMD's sharpening after it.",
+			GS, "TextureUpscaleFilter", 0, {"Edge-Keeping (Default)", "FSR 1", "FSR 1 + Sharpening"}, 0, ADV);
+		o.enabled = [hardware](int l) { return hardware(l) && effectiveInt(l, GS, "TextureUpscale", 0) != 0; };
+		rows.push_back(std::move(o));
+	}
+	{
+		Option o = list("Texture Upscaling Sharpening", "Determines how much AMD's sharpening adds with the FSR 1 + Sharpening filter.",
+			GS, "TextureUpscaleSharpness", 1, {"Low", "Medium (Default)", "High"}, 0, ADV);
+		o.enabled = [hardware](int l) {
+			return hardware(l) && effectiveInt(l, GS, "TextureUpscale", 0) != 0 && effectiveInt(l, GS, "TextureUpscaleFilter", 0) == 2;
+		};
+		rows.push_back(std::move(o));
+	}
+
 	// ---- Texture Replacement
 	rows.push_back(heading("TEXTURE REPLACEMENT"));
 	rows.push_back(hw(toggle("Load textures",

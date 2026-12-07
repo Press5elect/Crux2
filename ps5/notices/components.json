@@ -1132,6 +1132,24 @@
 			}
 		},
 		{
+			"id": "rte",
+			"name": "RTE (Runtime Texture Enhancement): texture upscaling's images drawn by compute shaders on the GS's own Vulkan device (Settings: Texture upscaling, off unless chosen): OGBox's edge-directed filter, AMD FidelityFX Super Resolution 1.0's EASU and RCAS for textures (vendor/rte, by ps5/tools/fetch-rte.sh; compiled into the title)",
+			"licence": "GPL-3.0-or-later, with the attribution terms of its NOTICE (GPL-3.0 section 7(b): keep \"RTE by Press5elect\", and \"OGBox by Press5elect\" for the parts made from OGBox); its EASU and RCAS: MIT (AMD)",
+			"copyright": "Copyright (C) 2026 Press5elect (RTE by Press5elect); EASU and RCAS: Copyright (c) 2021 Advanced Micro Devices, Inc. All rights reserved.",
+			"modifications": "none: used as it is; Crux2 calls it from GS/Renderers/HW/GSTextureCache_RTE.cpp",
+			"texts": {
+				"RTE-NOTICE.txt": "vendor/rte/NOTICE",
+				"RTE-FidelityFX-FSR-LICENSE.txt": "vendor/rte/licenses/FidelityFX-FSR-LICENSE.txt"
+			},
+			"artifacts": [
+				"eboot.bin"
+			],
+			"source": {
+				"url": "https://github.com/Press5elect/RTE",
+				"revision": "@rte"
+			}
+		},
+		{
 			"id": "nis",
 			"name": "NVIDIA Image Scaling (NIS) v1.0.3, compiled into the title",
 			"licence": "MIT",

@@ -99,6 +99,7 @@ def pins() -> dict:
         m = _re.search(r"with (ps5/patches/[\w.-]+)", provenance.read_text(errors="replace"))
         if m:
             mesa_patches = m.group(1)
+    build_dir = Path(os.environ.get("PS5PX_BUILD_DIR", str(ROOT / "build/ps5")))
     return {
         "@pcsx2": pcsx2 + " + ps5/patches/pcsx2/ps5.patch",
         "@sdk": read(ROOT / ".deps/native/ps5-payload-sdk/.ps5-sdk-revision"),
@@ -115,6 +116,10 @@ def pins() -> dict:
         # build/ps5-pgo-use, ...), build/ps5 when it is not set.
         "@identity": read(Path(os.environ.get("PS5PX_BUILD_DIR", str(ROOT / "build/ps5"))) / "build-identity.txt"),
         "@certifi": "certifi " + certifi_version,
+        # RTE: compiled in when the build found it (vendor/pcsx2's CMake writes rte-built.txt);
+        # None leaves the part out of the notices.
+        "@rte": (git_revision(Path(read(build_dir / "rte-built.txt", "")))
+                 if read(build_dir / "rte-built.txt", "") else None),
         # paraLLEl-GS and what it is built with: the revisions Crux2 Recomp's fetch scripts pin.
         **recomp_pins(),
     }
@@ -184,6 +189,8 @@ def stage(app: Path) -> int:
     lines = [legal.rstrip(), "", "=" * 92, "THE PARTS", "=" * 92, ""]
     records = []
     for component in components:
+        if resolved.get(component["source"]["revision"], "") is None:
+            continue                    # (a part this build does not have: RTE without vendor/rte)
         texts = []
         for name, source in component["texts"].items():
             source = recomp_source(source)
