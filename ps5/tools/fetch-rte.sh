@@ -20,8 +20,8 @@ set -euo pipefail
 ps5=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 root=$(dirname "$ps5")
 vendor="$root/vendor/rte"
-# e5cdb7c (2026-12-07): RTE's main; its code as OGBox 1.0.8 has it (13fefc06f3), with the README after.
-revision=e5cdb7cbb2547c42afe29d794e517ecb7bd38d74
+# e3bcec4 (2026-12-07): 6x added (level 0 and two halvings); 2x and 4x as OGBox 1.0.8 has them.
+revision=e3bcec4076d5c4b07056b9d25482ae3386391d48
 source=${RTE_MIRROR:-https://github.com/Press5elect/RTE}
 [[ -d $source ]] && source=$(cd "$source" && pwd)
 

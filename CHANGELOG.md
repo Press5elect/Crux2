@@ -9,12 +9,13 @@ not shown). The full notes of each published release are in
 ## Unreleased
 
 - Added: **Texture Upscaling** (Settings > Picture > Graphics; off by default until a console has
-  shown it): the game's textures drawn again at 2x or 4x their size on the GPU by RTE (Runtime Texture
+  shown it): the game's textures drawn again at 2x, 4x or 6x their size on the GPU by RTE (Runtime Texture
   Enhancement, RTE by Press5elect), once each has stayed the same for a second, and shown in their place as a
   texture pack's are. Three filters: Edge-Keeping (the default), FSR 1, and FSR 1 + Sharpening with its
-  strength. Up to 1 GB of graphics memory. Needs Texture Preloading at Full (the standard); texture pack
-  replacements, mipmapped textures and palette textures converted on the GPU are left as they are. Not yet
-  run on a console.
+  strength. Up to 1 GB of graphics memory (2 GB at 6x), let go when the game closes. Textures from 4
+  texels a side are upscaled. Needs Texture Preloading at Full (the standard); texture pack replacements,
+  mipmapped textures and palette textures converted on the GPU are left as they are. 2x and 4x ran on a
+  console in two games; 6x and the smaller textures have not yet.
 - Changed: built on PCSX2 master of 2026-12-07 (`8f1e37b`, after v2.9.219; 17 commits after v1.0.26's):
   the Vulkan renderer no longer signals its spin semaphore when the spin queue is the graphics queue, the
   hardware renderer keeps up to the last two draw transfers and grows a target on preload when its valid

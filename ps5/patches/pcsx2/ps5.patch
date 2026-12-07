@@ -14771,17 +14771,17 @@ index d28b642..959a533 100644
  extern std::unique_ptr<GSTextureCache> g_texture_cache;
 diff --git a/pcsx2/GS/Renderers/HW/GSTextureCache_RTE.cpp b/pcsx2/GS/Renderers/HW/GSTextureCache_RTE.cpp
 new file mode 100644
-index 0000000..efc2a17
+index 0000000..1d552bc
 --- /dev/null
 +++ b/pcsx2/GS/Renderers/HW/GSTextureCache_RTE.cpp
-@@ -0,0 +1,348 @@
+@@ -0,0 +1,395 @@
 +// SPDX-FileCopyrightText: 2026 Press5elect (Crux2)
 +// SPDX-License-Identifier: GPL-3.0+
 +
 +// Crux2: RTE (Runtime Texture Enhancement, RTE by Press5elect, GPL-3.0-or-later; vendor/rte) on the
 +// hardware renderer's hash cache. The hash cache holds the game's textures by their contents
 +// (HashCacheKey: the texels, the palette, the format, the size, TEXA and the region), which is what
-+// RTE keys its images by. RTE draws a texture again 2x or 4x larger with a compute filter once it has
++// RTE keys its images by. RTE draws a texture again 2x, 4x or 6x larger with a compute filter once it has
 +// stayed the same and been drawn with for a second, and the hash cache entry then shows RTE's image in
 +// place of its own texture, as a texture pack's texture is shown (InjectHashCacheTexture): a Source
 +// keeps its logical size and scale 1, and its coordinates are normalised, so a larger texture is
@@ -14791,7 +14791,12 @@ index 0000000..efc2a17
 +// indexed (paltex) one, not a mipmapped one: RTE's image puts its larger levels above the game's level
 +// 0, which explicit LOD would not expect). Targets, depth and paraLLEl-GS have no hash cache entries.
 +// The filters offered keep alpha within each output texel's nearest source texels, so an entry's
-+// alpha_minmax stays true.
++// alpha_minmax stays true. Textures of 4 texels a side and up are enhanced (RTE's own floor is 16,
++// OGBox's): the 8 x 8 ones games draw were left out at 16. Strips of 1 or 2 texels stay as they are.
++//
++// 6x (RTE's levels 6x, 3x, 1.5x; none is the game's size): the wrapper shows all three. The sampler
++// clamps a one-level source's LOD to level 0 unless trilinear filtering is forced, as at 2x and 4x.
++// A game's images go when it closes (Crux2RteGameClosed), not kept for the next game.
 +//
 +// Everything here runs on the GS draw thread, as the texture cache and every Vulkan call do (VMA and
 +// the command buffers are not locked). RTE records into the frame's command buffer after its draws
@@ -14810,11 +14815,13 @@ index 0000000..efc2a17
 +#include "GS/Renderers/Vulkan/GSDeviceVK.h"
 +#include "GS/Renderers/Vulkan/GSTextureVK.h"
 +
++#include "rte/classifier.h"
 +#include "rte/config.h"
 +#include "rte/identity.h"
 +#include "rte/scheduler.h"
 +#include "rte/vk.h"
 +
++#include <cstring>
 +#include <memory>
 +#include <string>
 +#include <vector>
@@ -14835,12 +14842,14 @@ index 0000000..efc2a17
 +	struct RteState
 +	{
 +		int factor = 0, filter = 0, sharpness = 1; // the settings RTE was made with
++		rte::Config cfg;                           // and RTE's config from them
 +		bool failed = false;                       // it could not be made on this device: not tried again
 +		std::unique_ptr<rte::vk::Backend> backend;
 +		std::unique_ptr<rte::TextureScheduler> sched;
 +		std::vector<GSTextureCache::HashCacheEntry*> ids; // RTE's object -> the entry
 +		std::vector<u32> free_ids;
 +		u32 shown = 0;  // entries showing an image
++		u32 sized_out = 0; // new entries too small or too large for an image, since the last log line
 +		u64 frames = 0;
 +		bool pass_ended = false; // this VSync's commands are outside PCSX2's render pass
 +	};
@@ -14877,7 +14886,8 @@ index 0000000..efc2a17
 +
 +	void Log(void*, const char* line)
 +	{
-+		ps5px_log("rte: %s", line);
++		// (RTE's own lines begin "rte: " already)
++		ps5px_log(std::strncmp(line, "rte: ", 5) == 0 ? "%s" : "rte: %s", line);
 +	}
 +
 +	rte::Key KeyOf(const GSTextureCache::HashCacheKey& key)
@@ -14902,6 +14912,8 @@ index 0000000..efc2a17
 +	d.h = static_cast<u32>(t->GetHeight());
 +	d.levels = 1;
 +	d.fmt = rte::Format::RGBA8;
++	if (!rte::size_ok(d.w, d.h, s_rte.cfg))
++		s_rte.sized_out++;
 +	s_rte.sched->defined(id, KeyOf(key), d);
 +}
 +
@@ -14951,9 +14963,11 @@ index 0000000..efc2a17
 +	if (!img || img->fmt != rte::Format::RGBA8)
 +		return;
 +	GSTexture* const own = e->texture;
-+	const int w = own->GetWidth() << img->shift, h = own->GetHeight() << img->shift;
++	const int f = static_cast<int>(img->factor), w = own->GetWidth() * f, h = own->GetHeight() * f;
++	// 2x, 4x: down to the level of the game's size; 6x: every level (none is the game's size)
++	const int levels = f == 6 ? static_cast<int>(img->levels) : static_cast<int>(img->shift) + 1;
 +	std::unique_ptr<GSTextureVK> wrapper = GSTextureVK::Adopt(img->image, GSTexture::Texture, GSTexture::Format::Color,
-+		w, h, static_cast<int>(img->shift) + 1, VK_FORMAT_R8G8B8A8_UNORM);
++		w, h, levels, VK_FORMAT_R8G8B8A8_UNORM);
 +	if (!wrapper)
 +		return;
 +	wrapper->OverrideImageLayout(GSTextureVK::Layout::ShaderReadOnly); // as RTE leaves it
@@ -15018,6 +15032,11 @@ index 0000000..efc2a17
 +			c.factor = static_cast<unsigned>(factor);
 +			c.algo = AlgoOf(filter);
 +			c.sharpnessStops = StopsOf(sharpness);
++			c.minSide = 4;
++			// 6x: a 6x image is 2.25 times a 4x one; a game held 591 MiB at 4x (boot log, 2026-12-07)
++			if (factor == 6)
++				c.budget = 2048ull << 20;
++			s_rte.cfg = c;
 +			std::string why;
 +			s_rte.backend = rte::vk::Backend::create(h, c.entries, c.sharpnessStops, &why);
 +			if (!s_rte.backend)
@@ -15097,14 +15116,42 @@ index 0000000..efc2a17
 +	if (++s_rte.frames % LOG_FRAMES == 0)
 +	{
 +		const rte::Stats& st = s_rte.sched->stats();
-+		ps5px_log("rte: %u images made (%u reused, %u evicted, %u failed), %u shown, %llu MiB, GPU %.2f ms",
-+			st.made, st.reused, st.evicted, st.failed, s_rte.shown,
++		ps5px_log("rte: %u images made (%u reused, %u evicted, %u failed; %u new textures too small or large), %u shown, "
++			"%llu MiB, GPU %.2f ms",
++			st.made, st.reused, st.evicted, st.failed, s_rte.sized_out, s_rte.shown,
 +			static_cast<unsigned long long>(s_rte.backend->bytesHeld() >> 20), s_rte.backend->gpuMs());
 +		s_rte.sched->resetStats();
++		s_rte.sized_out = 0;
 +	}
 +}
 +
++// A game closed (ps5_host.cpp, on the GS thread): its images go with it, instead of filling the
++// next game's budget (a second game started with the first's 160 MiB, boot log 2026-12-07). RTE is
++// made again at the next game's first frame.
++void Crux2RteGameClosed()
++{
++	if (!s_rte.backend)
++		return;
++	const u64 held = s_rte.backend->bytesHeld();
++	if (g_texture_cache)
++		g_texture_cache->RteShutdown();
++	else
++	{
++		if (g_gs_device)
++			GSDeviceVK::GetInstance()->ExecuteCommandBuffer(true);
++		s_rte.sched.reset();
++		s_rte.backend.reset();
++		s_rte.ids.clear();
++		s_rte.free_ids.clear();
++		s_rte.shown = 0;
++		s_rte.factor = 0;
++	}
++	ps5px_log("rte: %llu MiB of upscaled textures let go with the game", static_cast<unsigned long long>(held >> 20));
++}
++
 +#else // no RTE in this build: texture upscaling does nothing
++
++void Crux2RteGameClosed() {}
 +
 +void GSTextureCache::RteNewEntry(const HashCacheKey&, HashCacheEntry&) {}
 +void GSTextureCache::RteForget(HashCacheEntry&) {}
@@ -24208,7 +24255,7 @@ index 255b6ea..be7ca63 100644
 +#endif
  } // namespace Patch
 diff --git a/pcsx2/Pcsx2Config.cpp b/pcsx2/Pcsx2Config.cpp
-index 51c34b9..bedcc46 100644
+index 51c34b9..526db8d 100644
 --- a/pcsx2/Pcsx2Config.cpp
 +++ b/pcsx2/Pcsx2Config.cpp
 @@ -532,11 +532,13 @@ void Pcsx2Config::RecompilerOptions::LoadSave(SettingsWrapper& wrap)
@@ -24326,7 +24373,7 @@ index 51c34b9..bedcc46 100644
 +	SettingsWrapEntryEx(PS5TextureUpscale, "TextureUpscale");
 +	SettingsWrapEntryEx(PS5TextureUpscaleFilter, "TextureUpscaleFilter");
 +	SettingsWrapEntryEx(PS5TextureUpscaleSharpness, "TextureUpscaleSharpness");
-+	if (PS5TextureUpscale != 2 && PS5TextureUpscale != 4)
++	if (PS5TextureUpscale != 2 && PS5TextureUpscale != 4 && PS5TextureUpscale != 6)
 +		PS5TextureUpscale = 0;
 +	PS5TextureUpscaleFilter = std::clamp(PS5TextureUpscaleFilter, 0, 2);
 +	PS5TextureUpscaleSharpness = std::clamp(PS5TextureUpscaleSharpness, 0, 2);

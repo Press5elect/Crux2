@@ -3298,8 +3298,8 @@ pages:
         rows:
           - id: "EmuCore/GS.TextureUpscale"
             label: "Texture Upscaling"
-            desc: "Redraws the game's textures at 2x or 4x their size with a sharper filter once each has stayed the same for a second. Uses up to 1 GB of GPU memory and needs Texture Preloading set to Full. Texture pack replacements, mipmapped textures and palette textures converted on the GPU are left unchanged."
-            choices: ["Off (Default)", "2x", "4x"]
+            desc: "Redraws the game's textures at 2x, 4x or 6x their size with a sharper filter once each has stayed the same for a second. Uses up to 1 GB of GPU memory (2 GB at 6x) and needs Texture Preloading set to Full. Texture pack replacements, mipmapped textures and palette textures converted on the GPU are left unchanged."
+            choices: ["Off (Default)", "2x", "4x", "6x"]
             kind: "intlist"
             area: "Picture"
             section: "Graphics"

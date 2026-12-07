@@ -771,20 +771,22 @@ samples, so it cannot replace a higher internal resolution. Neither has run on a
 
 ### Texture upscaling (new)
 
-Settings > Picture > Graphics > **Texture Upscaling**: **Off** (the default), **2x** or **4x**. The
+Settings > Picture > Graphics > **Texture Upscaling**: **Off** (the default), **2x**, **4x** or **6x**. The
 game's textures are drawn again at that size on the GPU, once each has stayed the same for a second,
 and shown in their place as a texture pack's are: sharper writing, edges and patterns on surfaces
 seen up close, with nothing of the game changed. It is RTE (Runtime Texture Enhancement, RTE by
 Press5elect, `vendor/rte`), the engine OGBox's texture upscaling uses. **Texture Upscaling Filter**:
 **Edge-Keeping** (sharp edges without halos), **FSR 1** (AMD's edge-adaptive upscale) or **FSR 1 +
-Sharpening**, with **Texture Upscaling Sharpening** (Low, Medium, High). It uses up to 1 GB of graphics
-memory and the textures PCSX2 keeps by their contents, so it needs Texture Preloading at Full (the
-standard). Left as they are: a texture pack's textures (a pack wins), mipmapped textures, palette
+Sharpening**, with **Texture Upscaling Sharpening** (Low, Medium, High). 6x suits a game drawn at about
+six times its resolution (4K): a 256-texel texture becomes 1536; a texture whose 6x would pass 2048
+texels gets 4x. Textures of 4 texels a side and more are upscaled (strips of 1 or 2 texels are not).
+It uses up to 1 GB of graphics memory (2 GB at 6x), let go when the game closes, and the textures PCSX2
+keeps by their contents, so it needs Texture Preloading at Full (the standard). Left as they are: a texture pack's textures (a pack wins), mipmapped textures, palette
 textures converted on the GPU, and what the game draws into its own textures. Where a game samples a
 texture through PCSX2's shader-side sampling (some palette and region-clamped draws), the larger
 texture adds little. The boot log says what it does: `rte: texture upscaling 2x, edge-keeping filter`,
-then every ten seconds how many images were made and how much memory and GPU time they take. It has
-not run on a console yet.
+then every ten seconds how many images were made and how much memory and GPU time they take. 2x and 4x
+ran on a console in two games, with all three filters; 6x has not yet.
 
 ### Frame generation
 

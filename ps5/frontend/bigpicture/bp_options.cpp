@@ -956,10 +956,10 @@ Page graphicsPage(int layer, bool forGame)
 	// (GS/Renderers/HW/GSTextureCache_RTE.cpp). Off by default until a console has shown it.
 	rows.push_back(heading("TEXTURE UPSCALING"));
 	rows.push_back(hw(listOf("Texture Upscaling",
-		"Redraws the game's textures at 2x or 4x their size with a sharper filter once each has stayed the same for a second. Uses up "
-		"to 1 GB of GPU memory and needs Texture Preloading set to Full. Texture pack replacements, mipmapped textures and palette "
+		"Redraws the game's textures at 2x, 4x or 6x their size with a sharper filter once each has stayed the same for a second. "
+		"Uses up to 1 GB of GPU memory (2 GB at 6x) and needs Texture Preloading set to Full. Texture pack replacements, mipmapped textures and palette "
 		"textures converted on the GPU are left unchanged.",
-		GS, "TextureUpscale", 0, {"Off (Default)", "2x", "4x"}, {0, 2, 4})));
+		GS, "TextureUpscale", 0, {"Off (Default)", "2x", "4x", "6x"}, {0, 2, 4, 6})));
 	{
 		Option o = list("Texture Upscaling Filter",
 			"Selects how the larger textures are drawn. Edge-Keeping keeps edges sharp without halos. FSR 1 is AMD's edge-adaptive "

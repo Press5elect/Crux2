@@ -81,7 +81,7 @@ Where each pin lives, and its value on this branch (the v1.0.18 tree plus b075fe
 | Mesa main (the 27.0-devel merge) | `ps5/patches/mesa-27/0012` | `0618bfe0ffb` (2026-10-31), **held** (`ps5/patches/mesa-27/HOLD`: the 2026-11-15 refresh hung the GPU) |
 | paraLLEl-GS, Granite, volk, Vulkan headers | `crux2recomp/ps5/tools/fetch-parallel-gs.sh` | `cc6184a`, `16e7395`, `47cddf7`, `11d6898` |
 | PS2Recomp | `crux2recomp/ps5/tools/fetch-ps2recomp.sh` (`revision=`) | `e563698` |
-| RTE (texture upscaling) | `ps5/tools/fetch-rte.sh` (`revision=`); not checked by `check-sources.sh` | `e5cdb7c` (RTE's main of 2026-12-07) |
+| RTE (texture upscaling) | `ps5/tools/fetch-rte.sh` (`revision=`); not checked by `check-sources.sh` | `e3bcec4` (2026-12-07: 6x added; on RTE's main once pushed, until then `RTE_MIRROR=../RTE`) |
 
 The reverted v1.0.19/v1.0.20 work had moved several of these (PCSX2 to v2.9.166, the SDK to
 `e105cf6`, PS5_Vulkan pinned at `ace98a9`, Mesa main to `6b41b56dea2`, PS2Recomp to `e563698`):

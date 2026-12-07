@@ -105,6 +105,7 @@ extern "C" void ps5px_publish_thread_cpu_time(void);
 extern "C" void ps5px_set_coarse_thread_times(bool on);
 extern "C" void ps5px_counters_line(char* line, unsigned size, double seconds);
 extern bool g_ps5_same_micro_skip; // MTVU.cpp
+void Crux2RteGameClosed(); // GSTextureCache_RTE.cpp: a game's upscaled textures let go
 // The driver's acquire wait statistics (ps5/patches/mesa-27/0022); weak: a driver without it has none.
 extern "C" int wsi_videoout_take_wait_stats(uint64_t* values, int count) __attribute__((weak));
 extern "C" void ps5px_profiler_set_window_extra(void (*extra)(void));
@@ -1512,6 +1513,9 @@ void Host::OnVMDestroyed()
 			// draws none. At 6x they are hundreds of MB, which the next game would start with on top of
 			// its own. They go now. (Games played one after another slowed down and hitched; the memory
 			// lines say whether this was it. needs proper testing)
+			// The game's upscaled textures (Texture Upscaling, RTE) go too: they would fill the next
+			// game's budget.
+			Crux2RteGameClosed();
 			if (g_gs_device)
 			{
 				const u64 pooled = g_gs_device->GetPoolMemoryUsage();

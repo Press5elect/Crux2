@@ -423,12 +423,26 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
 - Not done: a Big Picture page for the JVS bindings (they are in `[JVS]`; the defaults are written once), the
   drum (Taiko) sensors have no default buttons, the touch panel games' touch.
 
-## Texture upscaling by RTE (2026-12-07): built, untested on a console
+## Texture upscaling by RTE (2026-12-07): 4x shown on a console; 6x and small textures not yet
 
-- RTE (Runtime Texture Enhancement, `vendor/rte` by `ps5/tools/fetch-rte.sh`, pinned at `e5cdb7c`) on the hash
+- First console run (test build 74303bbe6bf0f660, 2026-12-07, two games at 4x): images made and shown (up to 61
+  and 133 at once), all three filters and changing them while a game ran, GPU 0.01-0.86 ms in a 10 s report,
+  244 and 591 MiB held, nothing evicted, a clean exit. Found: the second game started with the first's 160 MiB
+  (RTE was not let go between games), the log doubled RTE's own `rte: rte:`, and 2-27 "failed" every 10 s in
+  one game, most likely textures under RTE's 16-texel floor (the game made 8 x 8 ones). Not known: how it looked,
+  and the frame rate against Off (no run without it to compare).
+- Next test build (661fe26f29e30179): 6x (RTE `e3bcec4`: level 0 and two halvings, 6x, 3x and 1.5x, none the
+  game's size; 2 GB budget; a texture over 2048 at 6x gets 4x), a 4-texel floor (`minSide`), RTE let go when a
+  game closes (`Crux2RteGameClosed`, beside the pool purge), the doubled prefix gone, and a count of new textures
+  too small or large in the 10 s line. RTE's tests on lavapipe: 6x against the CPU references (largest
+  difference 1); its plan against OGBox's for 619080 cases, 0 differ (2x and 4x unchanged). Lavapipe from the
+  distribution (Mesa 25.0) fails 16 of the BC block comparisons before and after the change (README: none on
+  Mesa main).
+
+- RTE (Runtime Texture Enhancement, `vendor/rte` by `ps5/tools/fetch-rte.sh`, pinned at `e3bcec4`) on the hash
   cache: `GS/Renderers/HW/GSTextureCache_RTE.cpp` in the patch, following RTE's audit of Crux2
   (`docs/phase0-audit.md` sections 4 and 7 in RTE). Settings > Picture > Graphics > Texture Upscaling (Off, 2x,
-  4x; `[EmuCore/GS] TextureUpscale`), its filter (`TextureUpscaleFilter`: Edge-Keeping, FSR 1, FSR 1 +
+  4x, 6x; `[EmuCore/GS] TextureUpscale`), its filter (`TextureUpscaleFilter`: Edge-Keeping, FSR 1, FSR 1 +
   Sharpening) and sharpening (`TextureUpscaleSharpness`). Off by default until a console shows it (rule 7).
 - How: an entry the hash cache makes for its own RGBA8 texture of one level becomes an RTE object (its key the
   HashCacheKey folded to 64 bits); each draw that samples it touches it (`GSRendererHW`, after `LookupSource`,
