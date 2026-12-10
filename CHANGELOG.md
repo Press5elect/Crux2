@@ -22,6 +22,10 @@ not shown). The full notes of each published release are in
   covered the wrong bytes, so another copy in the same buffer could be read stale; FXAA divided by zero
   in a flat area and, under Vulkan, took its neighbours filtered (the picture's border took in what lies
   outside it): they are exact pixels now. From LWTS-Dev's pcsx2-performance. Untested on a console.
+- Changed: the EE recompiler's code is a little shorter, with the same results: a division by a constant
+  1, -1 or (unsigned) a power of two needs no division and other constants none of the checks; ANDI 0xFF
+  and 0xFFFF are one instruction; a load or store address from a register is one LEA; a LUI that repeats a
+  register's constant is skipped. From LWTS-Dev's pcsx2-performance. Untested on a console.
 
 ## v1.0.26 (2026-12-01)
 

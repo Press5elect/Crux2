@@ -30376,7 +30376,7 @@ index ea33fa9..ff4007d 100644
  			if (m_cfc2_pc != apc)
  				DevCon.WriteLn("CTC2 at %08X paired with CFC2 %08X", apc, m_cfc2_pc);
 diff --git a/pcsx2/x86/ix86-32/iR5900.cpp b/pcsx2/x86/ix86-32/iR5900.cpp
-index 026197c..2067eb2 100644
+index 026197c..fe0ec7d 100644
 --- a/pcsx2/x86/ix86-32/iR5900.cpp
 +++ b/pcsx2/x86/ix86-32/iR5900.cpp
 @@ -18,6 +18,9 @@
@@ -30546,7 +30546,21 @@ index 026197c..2067eb2 100644
  	{
  		xMOV(rax, ptr64[&cpuRegs.nextEventCycle]);
  		xADD(ptr64[&cpuRegs.cycle], scaleblockcycles());
-@@ -1987,7 +2047,7 @@ static void PreBlockCheck(u32 blockpc)
+@@ -1401,7 +1461,12 @@ static void iBranchTest(u32 newpc)
+ 	else
+ 	{
+ 		xMOV(rax, ptr64[&cpuRegs.cycle]);
+-		xADD(rax, scaleblockcycles());
++		// (INC for one cycle, a byte shorter; the SUB below sets the flags. After LWTS-Dev's pcsx2-performance.)
++		const u32 block_cycles = scaleblockcycles();
++		if (block_cycles == 1)
++			xINC(rax);
++		else
++			xADD(rax, block_cycles);
+ 		xMOV(ptr64[&cpuRegs.cycle], rax); // update cycles
+ 		xSUB(rax, ptr64[&cpuRegs.nextEventCycle]);
+ 
+@@ -1987,7 +2052,7 @@ static void PreBlockCheck(u32 blockpc)
  			std::fprintf(fp, " %s: %08X%08X%08X%08X", R3000A::disRNameGPR[i], cpuRegs.GPR.r[i].UL[3], cpuRegs.GPR.r[i].UL[2], cpuRegs.GPR.r[i].UL[1], cpuRegs.GPR.r[i].UL[0]);
  		}
  #if 1
@@ -30555,7 +30569,7 @@ index 026197c..2067eb2 100644
  		for (int i = 0; i < 32; i++)
  			std::fprintf(fp, " %08X", fpuRegs.fpr[i].UL);
  #endif
-@@ -2023,6 +2083,9 @@ static void PreBlockCheck(u32 blockpc)
+@@ -2023,6 +2088,9 @@ static void PreBlockCheck(u32 blockpc)
  void dyna_block_discard(u32 start, u32 sz)
  {
  	eeRecPerfLog.Write(Color_StrongGray, "Clearing Manual Block @ 0x%08X  [size=%d]", start, sz * 4);
@@ -30565,7 +30579,7 @@ index 026197c..2067eb2 100644
  	recClear(start, sz);
  }
  
-@@ -2031,6 +2094,9 @@ void dyna_block_discard(u32 start, u32 sz)
+@@ -2031,6 +2099,9 @@ void dyna_block_discard(u32 start, u32 sz)
  // and the block is re-assigned for write protection.
  void dyna_page_reset(u32 start, u32 sz)
  {
@@ -30575,7 +30589,7 @@ index 026197c..2067eb2 100644
  	recClear(start & ~0xfffUL, 0x400);
  	manual_counter[start >> 12]++;
  	mmap_MarkCountedRamPage(start);
-@@ -2189,8 +2255,129 @@ static bool recSkipTimeoutLoop(s32 reg, bool is_timeout_loop)
+@@ -2189,8 +2260,129 @@ static bool recSkipTimeoutLoop(s32 reg, bool is_timeout_loop)
  	return true;
  }
  
@@ -30705,7 +30719,7 @@ index 026197c..2067eb2 100644
  	u32 i = 0;
  	u32 willbranch3 = 0;
  
-@@ -2316,6 +2503,13 @@ static void recRecompile(const u32 startpc)
+@@ -2316,6 +2508,13 @@ static void recRecompile(const u32 startpc)
  	const int n1 = isBreakpointNeeded(i);
  	const int n2 = isMemcheckNeeded(i);
  	const int n = std::max<int>(n1, n2);
@@ -30719,7 +30733,7 @@ index 026197c..2067eb2 100644
  	if (n != 0)
  	{
  		s_nEndBlock = i + n * 4;
-@@ -2551,6 +2745,19 @@ StartRecomp:
+@@ -2551,6 +2750,19 @@ StartRecomp:
  		is_timeout_loop = false;
  	}
  
@@ -30739,11 +30753,134 @@ index 026197c..2067eb2 100644
  	// rec info //
  	bool has_cop2_instructions = false;
  	{
+diff --git a/pcsx2/x86/ix86-32/iR5900AritImm.cpp b/pcsx2/x86/ix86-32/iR5900AritImm.cpp
+index ab15ea4..3aa4617 100644
+--- a/pcsx2/x86/ix86-32/iR5900AritImm.cpp
++++ b/pcsx2/x86/ix86-32/iR5900AritImm.cpp
+@@ -190,9 +190,37 @@ static void recLogicalOpI(int info, LogicalOp op)
+ 	}
+ }
+ 
++// ANDI's immediate is zero-extended and below 2^16, and a 32-bit write clears the upper half: 0xff and 0xffff are a
++// single zero-extending move, any other mask a 32-bit move and AND (no REX.W). After LWTS-Dev's pcsx2-performance.
+ static void recANDI_(int info)
+ {
+-	recLogicalOpI(info, LogicalOp::AND);
++	const xRegister32 dest(EEREC_T);
++	if (_ImmU_ == 0)
++	{
++		xXOR(dest, dest);
++		return;
++	}
++
++	if (_ImmU_ == 0xff)
++	{
++		if (info & PROCESS_EE_S)
++			xMOVZX(dest, xRegister8(xRegister32(EEREC_S)));
++		else
++			xMOVZX(dest, ptr8[&cpuRegs.GPR.r[_Rs_].UC[0]]);
++		return;
++	}
++
++	if (_ImmU_ == 0xffff)
++	{
++		if (info & PROCESS_EE_S)
++			xMOVZX(dest, xRegister16(EEREC_S));
++		else
++			xMOVZX(dest, ptr16[&cpuRegs.GPR.r[_Rs_].US[0]]);
++		return;
++	}
++
++	recMoveStoT(info);
++	xAND(dest, _ImmU_);
+ }
+ 
+ EERECOMPILE_CODEX(eeRecompileCodeRC1, ANDI, XMMINFO_WRITET | XMMINFO_READS | XMMINFO_64BITOP);
+diff --git a/pcsx2/x86/ix86-32/iR5900LoadStore.cpp b/pcsx2/x86/ix86-32/iR5900LoadStore.cpp
+index 9540eb3..09f9cf9 100644
+--- a/pcsx2/x86/ix86-32/iR5900LoadStore.cpp
++++ b/pcsx2/x86/ix86-32/iR5900LoadStore.cpp
+@@ -60,6 +60,23 @@ using namespace Interpreter::OpcodeImpl;
+ 
+ //////////////////////////////////////////////////////////////////////////////////////////
+ //
++// arg1 = Rs + Imm (Rs not a constant). Rs already in a host register: one LEA instead of a move and an add (the
++// 32-bit LEA truncates as the 32-bit add did; flags are not live here). After LWTS-Dev's pcsx2-performance.
++static void recAddressToArg1()
++{
++	const int base = _Imm_ ? _checkX86reg(X86TYPE_GPR, _Rs_, MODE_READ) : -1;
++	if (base >= 0)
++	{
++		xLEA(arg1regd, ptr[xAddressReg(base) + _Imm_], true);
++	}
++	else
++	{
++		_eeMoveGPRtoR(arg1regd, _Rs_);
++		if (_Imm_ != 0)
++			xADD(arg1regd, _Imm_);
++	}
++}
++
+ static void recLoadQuad(u32 bits, bool sign)
+ {
+ 	pxAssume(bits == 128);
+@@ -123,9 +140,7 @@ static void recLoad(u32 bits, bool sign)
+ 	{
+ 		// Load arg1 with the source memory address that we're reading from.
+ 		_freeX86reg(arg1regd);
+-		_eeMoveGPRtoR(arg1regd, _Rs_);
+-		if (_Imm_ != 0)
+-			xADD(arg1regd, _Imm_);
++		recAddressToArg1();
+ 
+ 		x86reg = vtlb_DynGenReadNonQuad(bits, sign, false, arg1regd.GetId(), alloc_cb);
+ 	}
+@@ -179,10 +194,8 @@ static void recStore(u32 bits)
+ 	{
+ 		if (_Rs_ != 0)
+ 		{
+-			// TODO(Stenzek): Preload Rs when it's live. Turn into LEA.
+-			_eeMoveGPRtoR(arg1regd, _Rs_);
+-			if (_Imm_ != 0)
+-				xADD(arg1regd, _Imm_);
++			// TODO(Stenzek): Preload Rs when it's live.
++			recAddressToArg1();
+ 		}
+ 		else
+ 		{
+diff --git a/pcsx2/x86/ix86-32/iR5900Move.cpp b/pcsx2/x86/ix86-32/iR5900Move.cpp
+index 38eff41..48f6987 100644
+--- a/pcsx2/x86/ix86-32/iR5900Move.cpp
++++ b/pcsx2/x86/ix86-32/iR5900Move.cpp
+@@ -45,6 +45,15 @@ void recLUI()
+ 	if (!_Rt_)
+ 		return;
+ 
++	// Rt already holds this constant (an assembler's "lui at" again around hardware register writes): nothing changes,
++	// and its write-back is not repeated. After LWTS-Dev's pcsx2-performance.
++	const s64 value = static_cast<s32>(cpuRegs.code << 16);
++	if (GPR_IS_CONST1(_Rt_) && g_cpuConstRegs[_Rt_].SD[0] == value)
++	{
++		EE::Profiler.EmitOp(eeOpcode::LUI);
++		return;
++	}
++
+ 	// need to flush the upper 64 bits for xmm
+ 	GPR_DEL_CONST(_Rt_);
+ 	_deleteGPRtoX86reg(_Rt_, DELETE_REG_FREE_NO_WRITEBACK);
 diff --git a/pcsx2/x86/ix86-32/iR5900MultDiv.cpp b/pcsx2/x86/ix86-32/iR5900MultDiv.cpp
-index 0d1c67a..ae98184 100644
+index 0d1c67a..46bd883 100644
 --- a/pcsx2/x86/ix86-32/iR5900MultDiv.cpp
 +++ b/pcsx2/x86/ix86-32/iR5900MultDiv.cpp
-@@ -339,7 +339,8 @@ static void recDIVconst(int upper)
+@@ -4,6 +4,7 @@
+ #include "Common.h"
+ #include "R5900OpcodeTables.h"
+ #include "x86/iR5900.h"
++#include <bit>
+ 
+ using namespace x86Emitter;
+ 
+@@ -339,7 +340,8 @@ static void recDIVconst(int upper)
  		quot = (g_cpuConstRegs[_Rs_].SL[0] < 0) ? 1 : -1;
  		rem = g_cpuConstRegs[_Rs_].SL[0];
  	}
@@ -30753,6 +30890,101 @@ index 0d1c67a..ae98184 100644
  }
  
  static void recDIV_const()
+@@ -415,6 +417,58 @@ static void recDIVsuper(int info, bool sign, bool upper, int process)
+ 	recWritebackHILO(info, false, upper);
+ }
+ 
++// Rt is a constant and Rs is not: the divisor's special cases are settled while compiling (after LWTS-Dev's
++// pcsx2-performance). 0 as recDIVsuper's divide by zero; 1 and (signed) -1 with no division (-0x80000000 is
++// 0x80000000 remainder 0, recDIVsuper's overflow case); an unsigned power of two by a shift and a mask; any other
++// with the host's division and none of the checks (|divisor| >= 2 cannot overflow or fault). Needs testing.
++static void recDivideByConstant(int info, bool sign, bool upper)
++{
++	const u32 divisor = g_cpuConstRegs[_Rt_].UL[0];
++	_eeMoveGPRtoR(rax, _Rs_);
++	if (divisor == 0)
++	{
++		xMOV(edx, eax);
++		if (sign) //set EAX to (EAX < 0)?1:-1
++		{
++			xSAR(eax, 31); //(EAX < 0)?-1:0
++			xSHL(eax, 1); //(EAX < 0)?-2:0
++			xNOT(eax); //(EAX < 0)?1:-1
++		}
++		else
++			xMOV(eax, 0xffffffff);
++	}
++	else if (divisor == 1 || (sign && divisor == 0xffffffffu))
++	{
++		if (divisor != 1)
++			xNEG(eax);
++		xXOR(edx, edx);
++	}
++	else if (!sign && std::has_single_bit(divisor))
++	{
++		xMOV(edx, eax);
++		xAND(edx, static_cast<s32>(divisor - 1));
++		xSHR(eax, static_cast<u8>(std::countr_zero(divisor)));
++	}
++	else
++	{
++		const xRegister32 divisor_reg((info & PROCESS_EE_T) ? EEREC_T : ecx.GetId());
++		pxAssert(divisor_reg.GetId() != edx.GetId());
++		if (!(info & PROCESS_EE_T))
++			xMOV(divisor_reg, divisor);
++		if (sign)
++		{
++			xCDQ();
++			xDIV(divisor_reg);
++		}
++		else
++		{
++			xXOR(edx, edx);
++			xUDIV(divisor_reg);
++		}
++	}
++	recWritebackHILO(info, false, upper);
++}
++
+ static void recDIV_(int info)
+ {
+ 	recDIVsuper(info, 1, 0, 0);
+@@ -427,7 +481,7 @@ static void recDIV_consts(int info)
+ 
+ static void recDIV_constt(int info)
+ {
+-	recDIVsuper(info, 1, 0, PROCESS_CONSTT);
++	recDivideByConstant(info, true, false);
+ }
+ 
+ // We handle S reading in the routine itself, since it needs to go into eax.
+@@ -468,7 +522,7 @@ static void recDIVU_consts(int info)
+ 
+ static void recDIVU_constt(int info)
+ {
+-	recDIVsuper(info, false, false, PROCESS_CONSTT);
++	recDivideByConstant(info, false, false);
+ }
+ 
+ EERECOMPILE_CODERC0(DIVU, /*XMMINFO_READS |*/ XMMINFO_READT);
+@@ -490,7 +544,7 @@ static void recDIV1_consts(int info)
+ 
+ static void recDIV1_constt(int info)
+ {
+-	recDIVsuper(info, true, true, PROCESS_CONSTT);
++	recDivideByConstant(info, true, true);
+ }
+ 
+ EERECOMPILE_CODERC0(DIV1, /*XMMINFO_READS |*/ XMMINFO_READT);
+@@ -512,7 +566,7 @@ static void recDIVU1_consts(int info)
+ 
+ static void recDIVU1_constt(int info)
+ {
+-	recDIVsuper(info, false, true, PROCESS_CONSTT);
++	recDivideByConstant(info, false, true);
+ }
+ 
+ EERECOMPILE_CODERC0(DIVU1, /*XMMINFO_READS |*/ XMMINFO_READT);
 diff --git a/pcsx2/x86/microVU.cpp b/pcsx2/x86/microVU.cpp
 index 0f628f7..7d92fcd 100644
 --- a/pcsx2/x86/microVU.cpp

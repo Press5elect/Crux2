@@ -426,6 +426,11 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
   and charged apart), the emitter's r12/r13 bases, the Vulkan readback's barrier offset and invalidated range
   (every copy since the last Map), FXAA's flat-area exit and exact neighbour texels under Vulkan. Disc seek and read speed (`DiscSeekRate`,
   `DiscReadRate`, 1x by default) with the host wait logged under `CdvdVerboseReads`.
+- The EE recompiler's small changes (same results, shorter code): `recDivideByConstant` for DIV, DIVU, DIV1 and
+  DIVU1 with a constant divisor (checked against the division path for 4.4 million cases on the PC), ANDI 0xFF/0xFFFF
+  as MOVZX and 32-bit otherwise, `recAddressToArg1` (an LEA for loads and, Crux2's addition, stores), the repeated LUI
+  skipped, INC for a one-cycle block. Not taken: the text pointer at `fpuRegs.fpr[0]` (shorter cycle and FPU
+  accesses, longer GPR ones: measure the code size first) and the 400-600% cycle scaling.
 - To check on a console: FXAA on (edges, the picture's border); a game that reads the GS back (readbacks
   in the boot log's perf lines); a game's loading at 32x seek against 1x; one game that streams while playing,
   from a share, with the wait in the log; a PS2 game at 1x as before.
