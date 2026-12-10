@@ -418,6 +418,24 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
 - Not done: a Big Picture page for the JVS bindings (they are in `[JVS]`; the defaults are written once), the
   drum (Taiko) sensors have no default buttons, the touch panel games' touch.
 
+## From LWTS-Dev's pcsx2-performance (2026-12-10): fixes and disc speed built, untested on a console
+
+- Taken: the EE recompiler's constant DIV (HI was 0xFFFFFFFF for a negative quotient), SIF1's TIE bit,
+  SPU2's sample cache after a wrapped DMA write, `1 << TW` for a height in `GSTextureCache.cpp`, the
+  texture copies' sort (a strict weak ordering, the preload first), the GIF FIFO-full return (accepted
+  and charged apart), the emitter's r12/r13 bases. Disc seek and read speed (`DiscSeekRate`,
+  `DiscReadRate`, 1x by default) with the host wait logged under `CdvdVerboseReads`.
+- To check on a console: a game's loading at 32x seek against 1x; one game that streams while playing,
+  from a share, with the wait in the log; a PS2 game at 1x as before.
+- Left for later: the fork's `GetMemUsage` (format size and mipmaps counted; Crux2's memory budgets
+  would need measuring again), the texture fetch before the ROV interlock (behind a default-off setting,
+  measured at 6x), the "cached" disc speed on Crux2's disc cache with a budget (not the fork's whole-image
+  allocation), the IOP RAM shrink (about 120 MB if the shared mapping is committed: read the boot log's
+  memory lines first; every IOP DMA must wrap), VU1 clock and fast graphics DMA.
+- Not taken: the fork's ordered alpha test (Crux2's ROV already covers it), its NVIDIA-only barriers, the
+  adaptive texture cache, EE above 300%, the disc worker delay HLE, the CHD reader rewrite, its save state
+  record.
+
 ## Known problems
 
 - PCSX2 `f17c4c8` shows **Depth Feedback Mode** (`EmuCore/GS` `DepthFeedbackMode`: None, Auto, Depth,

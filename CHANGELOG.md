@@ -6,6 +6,19 @@ where Settings > Network > Updates > What's New reads it: keep the `## vX.Y.Z (d
 not shown). The full notes of each published release are in
 [`docs/releases/`](docs/releases/README.md).
 
+## Unreleased
+
+- Added: **Disc seek speed** and **Disc read speed** (Settings > Emulation > Emulation; 1x by default,
+  after LWTS-Dev's pcsx2-performance): a disc image's seeks and reads up to 128x or uncapped, for shorter
+  loading. Disc images only. With CDVD verbose reads on, the log says how long the emulator waited for the
+  image at each read. Untested on a console.
+- Fixed: a division by a constant in the EE recompiler gave a wrong remainder when the result was
+  negative; SIF1 read VIF1's interrupt bit; sound written past the end of sound memory left stale samples
+  cached; a texture's height was taken from its width in one texture cache check; the texture copies'
+  sort was not a valid ordering (and the local memory preload now goes first); a full GIF FIFO made an
+  MFIFO wrap look complete; the x86 code emitter misencoded memory operands based on r12 and r13
+  (unused today). Found in LWTS-Dev's pcsx2-performance.
+
 ## v1.0.26 (2026-12-01)
 
 - Added: **Arcade games** (Namco System 246, System 256 and Super System 256), with PCSX2x6's code: an
