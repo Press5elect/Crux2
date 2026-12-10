@@ -423,9 +423,11 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
 - Taken: the EE recompiler's constant DIV (HI was 0xFFFFFFFF for a negative quotient), SIF1's TIE bit,
   SPU2's sample cache after a wrapped DMA write, `1 << TW` for a height in `GSTextureCache.cpp`, the
   texture copies' sort (a strict weak ordering, the preload first), the GIF FIFO-full return (accepted
-  and charged apart), the emitter's r12/r13 bases. Disc seek and read speed (`DiscSeekRate`,
+  and charged apart), the emitter's r12/r13 bases, the Vulkan readback's barrier offset and invalidated range
+  (every copy since the last Map), FXAA's flat-area exit and exact neighbour texels under Vulkan. Disc seek and read speed (`DiscSeekRate`,
   `DiscReadRate`, 1x by default) with the host wait logged under `CdvdVerboseReads`.
-- To check on a console: a game's loading at 32x seek against 1x; one game that streams while playing,
+- To check on a console: FXAA on (edges, the picture's border); a game that reads the GS back (readbacks
+  in the boot log's perf lines); a game's loading at 32x seek against 1x; one game that streams while playing,
   from a share, with the wait in the log; a PS2 game at 1x as before.
 - Left for later: the fork's `GetMemUsage` (format size and mipmaps counted; Crux2's memory budgets
   would need measuring again), the texture fetch before the ROV interlock (behind a default-off setting,

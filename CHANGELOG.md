@@ -18,6 +18,10 @@ not shown). The full notes of each published release are in
   sort was not a valid ordering (and the local memory preload now goes first); a full GIF FIFO made an
   MFIFO wrap look complete; the x86 code emitter misencoded memory operands based on r12 and r13
   (unused today). Found in LWTS-Dev's pcsx2-performance.
+- Fixed: a texture read back from the graphics card refreshed only the rows asked for, and its barrier
+  covered the wrong bytes, so another copy in the same buffer could be read stale; FXAA divided by zero
+  in a flat area and, under Vulkan, took its neighbours filtered (the picture's border took in what lies
+  outside it): they are exact pixels now. From LWTS-Dev's pcsx2-performance. Untested on a console.
 
 ## v1.0.26 (2026-12-01)
 

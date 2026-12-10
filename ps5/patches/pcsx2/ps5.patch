@@ -704,6 +704,56 @@ index 0000000..c46d04d
 +	<use id="b3c78105-d848-4caf-aed1-814714328f86 copy" href="#img1" x="37" y="-43"/>
 +</svg>
 \ No newline at end of file
+diff --git a/bin/resources/shaders/common/fxaa.fx b/bin/resources/shaders/common/fxaa.fx
+index 3efba5c..bda7b4f 100644
+--- a/bin/resources/shaders/common/fxaa.fx
++++ b/bin/resources/shaders/common/fxaa.fx
+@@ -76,7 +76,19 @@ struct FxaaTex { SamplerState smpl; Texture2D tex; };
+ #define FxaaSat(x) clamp(x, 0.0, 1.0)
+ #define FxaaTex sampler2D
+ #define FxaaTexTop(t, p) textureLod(t, p, 0.0)
++#if (FXAA_GLSL_VK == 1)
++// Vulkan draws FXAA over a target of the picture's own size (GSDevice::FXAA): the nine neighbourhood samples
++// are exact texels, clamped at the picture's edge (filtered, the border's took in what lies outside it).
++// The edge search keeps its filtered samples. (Crux2, after LWTS-Dev's pcsx2-performance.)
++vec4 FxaaNeighbor(sampler2D tex, ivec2 offset)
++{
++	ivec2 pixel = ivec2(gl_FragCoord.xy) + offset;
++	return texelFetch(tex, clamp(pixel, ivec2(0), textureSize(tex, 0) - 1), 0);
++}
++#define FxaaTexOff(t, p, o, r) FxaaNeighbor(t, o)
++#else
+ #define FxaaTexOff(t, p, o, r) textureLodOffset(t, p, 0.0, o)
++#endif
+ 
+ #elif defined(__METAL_VERSION__)
+ #define FxaaTex texture2d<float>
+@@ -161,7 +173,11 @@ float FxaaLuma(float4 rgba)
+ float4 FxaaPixelShader(float2 pos, FxaaTex tex, float2 fxaaRcpFrame, float fxaaSubpix, float fxaaEdgeThreshold, float fxaaEdgeThresholdMin)
+ {
+ 	float2 posM = pos;
++#if (FXAA_GLSL_VK == 1)
++	float4 rgbyM = texelFetch(tex, ivec2(gl_FragCoord.xy), 0);
++#else
+ 	float4 rgbyM = FxaaTexTop(tex, posM);
++#endif
+ 	rgbyM.w = RGBLuminance(rgbyM.xyz);
+ 	#define lumaM rgbyM.w
+ 
+@@ -183,11 +199,9 @@ float4 FxaaPixelShader(float2 pos, FxaaTex tex, float2 fxaaRcpFrame, float fxaaS
+ 	float rangeMaxScaled = rangeMax * fxaaEdgeThreshold;
+ 	float rangeMaxClamped = max(fxaaEdgeThresholdMin, rangeMaxScaled);
+ 
+-	#if (FxaaEarlyExit == 1)
+-	// Potential optimization, early exit.
+-	if (range < rangeMaxClamped)
++	// A flat neighbourhood has no edge direction, and its range no reciprocal (a division by zero below).
++	if (range == 0.0 || (FxaaEarlyExit == 1 && range < rangeMaxClamped))
+ 		return rgbyM;
+-	#endif
+ 
+ 	float lumaNW = FxaaLuma(FxaaTexOff(tex, posM, int2(-1,-1), fxaaRcpFrame.xy));
+ 	float lumaSE = FxaaLuma(FxaaTexOff(tex, posM, int2( 1, 1), fxaaRcpFrame.xy));
 diff --git a/cmake/BuildParameters.cmake b/cmake/BuildParameters.cmake
 index b8ead9b..1a7939c 100644
 --- a/cmake/BuildParameters.cmake
@@ -19065,7 +19115,7 @@ index 0000000..6170cb6
 +	return true;
 +}
 diff --git a/pcsx2/GS/Renderers/Vulkan/GSTextureVK.cpp b/pcsx2/GS/Renderers/Vulkan/GSTextureVK.cpp
-index bdf5356..991a48f 100644
+index bdf5356..976746a 100644
 --- a/pcsx2/GS/Renderers/Vulkan/GSTextureVK.cpp
 +++ b/pcsx2/GS/Renderers/Vulkan/GSTextureVK.cpp
 @@ -226,8 +226,26 @@ std::unique_ptr<GSTextureVK> GSTextureVK::Create(Usage usage, Format format, int
@@ -19219,8 +19269,47 @@ index bdf5356..991a48f 100644
  
  	// Count as a UAV barrier if we transition to/from UAV.
  	if (IsRenderTargetOrDepthStencil() &&
+@@ -930,6 +1020,7 @@ void GSDownloadTextureVK::CopyFromTexture(
+ 	buffer_info.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+ 	buffer_info.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+ 	buffer_info.buffer = m_buffer;
++	buffer_info.offset = copy_offset; // (the copy's own bytes: from 0, a copy lower in the buffer was left out)
+ 	buffer_info.size = copy_size;
+ 
+ 	VkDependencyInfo barrier_info = {VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+@@ -942,19 +1033,24 @@ void GSDownloadTextureVK::CopyFromTexture(
+ 		vkTex->TransitionSubresourcesToLayout(cmdbuf, src_level, 1, GSTextureVK::Layout::CopySrc, old_layout);
+ 
+ 	m_copy_fence_counter = GSDeviceVK::GetInstance()->GetCurrentFenceCounter();
+-	m_needs_cache_invalidate = true;
++	// Every copy since the last read, so Map() refreshes all of them (it refreshed only what it was asked to
++	// read, and a copy elsewhere in the buffer could be read stale). After LWTS-Dev's pcsx2-performance.
++	m_invalidate_begin = std::min<VkDeviceSize>(m_invalidate_begin, copy_offset);
++	m_invalidate_end = std::max<VkDeviceSize>(m_invalidate_end, static_cast<VkDeviceSize>(copy_offset) + copy_size);
+ 	m_needs_flush = true;
+ }
+ 
+ bool GSDownloadTextureVK::Map(const GSVector4i& read_rc)
+ {
+ 	// Always mapped, but we might need to invalidate the cache.
+-	if (m_needs_cache_invalidate)
++	if (m_invalidate_begin < m_invalidate_end)
+ 	{
+-		u32 copy_offset, copy_size, copy_rows;
+-		GetTransferSize(read_rc, &copy_offset, &copy_size, &copy_rows);
+-		vmaInvalidateAllocation(GSDeviceVK::GetInstance()->GetAllocator(), m_allocation, copy_offset, copy_size);
+-		m_needs_cache_invalidate = false;
++		const VkResult res = vmaInvalidateAllocation(GSDeviceVK::GetInstance()->GetAllocator(), m_allocation,
++			m_invalidate_begin, m_invalidate_end - m_invalidate_begin);
++		if (res != VK_SUCCESS)
++			LOG_VULKAN_ERROR(res, "vmaInvalidateAllocation() failed: ");
++		m_invalidate_begin = VK_WHOLE_SIZE;
++		m_invalidate_end = 0;
+ 	}
+ 
+ 	return true;
 diff --git a/pcsx2/GS/Renderers/Vulkan/GSTextureVK.h b/pcsx2/GS/Renderers/Vulkan/GSTextureVK.h
-index 9bc3dfb..9062378 100644
+index 9bc3dfb..2e2359b 100644
 --- a/pcsx2/GS/Renderers/Vulkan/GSTextureVK.h
 +++ b/pcsx2/GS/Renderers/Vulkan/GSTextureVK.h
 @@ -205,6 +205,31 @@ public:
@@ -19265,6 +19354,15 @@ index 9bc3dfb..9062378 100644
  
  	// Contains the fence counter when the texture was last used.
  	// When this matches the current fence counter, the texture was used this command buffer.
+@@ -263,5 +291,7 @@ private:
+ 	u64 m_copy_fence_counter = 0;
+ 	u32 m_buffer_size = 0;
+ 
+-	bool m_needs_cache_invalidate = false;
++	// The bytes copied into the buffer since Map() last refreshed the CPU's view of them (empty: begin >= end).
++	VkDeviceSize m_invalidate_begin = VK_WHOLE_SIZE;
++	VkDeviceSize m_invalidate_end = 0;
+ };
 diff --git a/pcsx2/GS/Renderers/Vulkan/VKBuilders.cpp b/pcsx2/GS/Renderers/Vulkan/VKBuilders.cpp
 index e412126..2485411 100644
 --- a/pcsx2/GS/Renderers/Vulkan/VKBuilders.cpp
