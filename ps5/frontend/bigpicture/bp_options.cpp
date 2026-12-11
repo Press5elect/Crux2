@@ -501,7 +501,7 @@ Page emulationPage(int layer, bool forGame)
 		"Underclocks or overclocks the emulated Emotion Engine CPU.",
 		SPEED, "EECycleRate", 0, {"50%", "60%", "75%", "100% (the PS2's own)", "130%", "180%", "300%"}, -3));
 	// Crux2: Vif1_Dma.cpp PS5Vif1Schedule.
-	rows.push_back(list("Graphics DMA Batching", "Runs the game's graphics data (VIF1 chain packets) back to back instead of stopping for each small packet, then charges the time the packets would have taken. Much less work for the EE thread in games that send many small packets, more so when overclocked. A larger size batches more. Not yet tested on a console: a game that flickers, hangs or misdraws with it on needs it off.", SPEED, "PS5Vif1Batch", 0, {"Off", "256 cycles", "1024 cycles", "4096 cycles"}, 0,
+	rows.push_back(list("Graphics DMA Batching", "Runs the game's graphics data (VIF1 chain packets) back to back instead of stopping for each small packet, then charges the time the packets would have taken. Less work for the EE thread in games that send many small packets, more so when overclocked. A larger size batches more. A game that flickers, hangs or misdraws with it on needs a smaller size or Off.", SPEED, "PS5Vif1Batch", 3, {"Off", "256 cycles", "1024 cycles", "4096 cycles"}, 0,
 		Option::NextStart));
 	rows.push_back(expert(list("EE cycle skipping", "Makes the emulated Emotion Engine skip cycles. Helps a small subset of games like SOTC. Most of the time it's "
 		"harmful to performance.", SPEED, "EECycleSkip", 0,

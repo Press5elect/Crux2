@@ -514,14 +514,20 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
   all handlers), with as many scans run again at once (each tag's setup, under 4 cycles); the IOP's 48-cycle
   reschedules a few hundred, the counters 33 thousand. One event test for each VIF1 chain tag, about every 200 EE
   cycles.
-- **Graphics DMA Batching** (`[EmuCore/Speedhacks] PS5Vif1Batch`: off, 256, 1024, 4096 EE cycles; off by default,
-  untested on a console): `PS5Vif1Schedule` (Vif1_Dma.cpp) takes the place of vif1Interrupt's two plain
+- **Graphics DMA Batching** (`[EmuCore/Speedhacks] PS5Vif1Batch`: off, 256, 1024, 4096 EE cycles; 4096 by default
+  since the owner's run of build d977d2db: SLUS-21423 at each size from the smallest up, four other games at 4096,
+  nothing wrong seen): `PS5Vif1Schedule` (Vif1_Dma.cpp) takes the place of vif1Interrupt's two plain
   `CPU_INT(DMAC_VIF1, g_vif1Cycles)`: while a scan's debt plus the tag's cycles stays under the limit, the cycles go
   into the debt and the next tag runs in the same scan (CPU_INT's under-4-cycles path); past it, the next VIF1 event
   is scheduled for the tag's cycles plus the debt. The debt is cleared at each scan's start: a batch that the scan
   ended (the DMA's end, a stall, a GIF path wait scheduled by its own CPU_INT) is not charged, so such a DMA ends up
   to the limit early. VU waits, GIF path waits and stalls keep their timing. To check: the `events:` line's event
   tests and VIF1 handlers a second, the EE %, and the game's look, at each size.
+  In that run SLUS-21423's first two runs (the smallest sizes) fell behind for a few seconds (a `slow:` line at
+  85%, EE 100%); the last two (1024, 4096) held full speed (100% on average, 1% low 59.7 fps). The boot log did not
+  say which size each run had: the boot log's `emulation:` line at each game's start now names the EE cycle rate,
+  cycle skip, batching and Lean EE Code. Still unmeasured: how much EE time it saves (a `profile all` run's
+  `events:` lines, Off against 4096).
 - To check on a console: FXAA on (edges, the picture's border); a game that reads the GS back (readbacks
   in the boot log's perf lines); a game's loading at 32x seek against 1x; one game that streams while playing,
   from a share, with the wait in the log; a PS2 game at 1x as before.

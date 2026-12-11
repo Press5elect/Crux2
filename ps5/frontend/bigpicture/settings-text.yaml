@@ -1108,7 +1108,7 @@ pages:
             choices_source: "pcsx2/ImGui/FullscreenUI_Settings.cpp:2679"
           - id: "EmuCore/Speedhacks.PS5Vif1Batch"
             label: "Graphics DMA Batching"
-            desc: "Runs the game's graphics data (VIF1 chain packets) back to back instead of stopping for each small packet, then charges the time the packets would have taken. Much less work for the EE thread in games that send many small packets, more so when overclocked. A larger size batches more. Not yet tested on a console: a game that flickers, hangs or misdraws with it on needs it off."
+            desc: "Runs the game's graphics data (VIF1 chain packets) back to back instead of stopping for each small packet, then charges the time the packets would have taken. Less work for the EE thread in games that send many small packets, more so when overclocked. A larger size batches more. A game that flickers, hangs or misdraws with it on needs a smaller size or Off."
             choices: ["Off", "256 cycles", "1024 cycles", "4096 cycles"]
             kind: "intlist"
             area: "Emulation"

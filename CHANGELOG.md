@@ -8,9 +8,9 @@ not shown). The full notes of each published release are in
 
 ## Unreleased
 
-- Added: **Graphics DMA Batching** (Settings > Emulation, off by default until a console has shown it): the
-  game's graphics data sent back to back instead of one small packet at a time, its time charged after; for
-  games that send many small packets, above all overclocked.
+- Added: **Graphics DMA Batching** (Settings > Emulation, 4096 cycles by default): the game's graphics
+  data sent back to back instead of one small packet at a time, its time charged after; for games that send
+  many small packets, above all overclocked. The boot log names the EE settings in effect at each game's start.
 - Added: **Texture Upscaling** (Settings > Picture > Graphics; off by default until a console has
   shown it): the game's textures drawn again at 2x, 4x or 6x their size on the GPU by RTE (Runtime Texture
   Enhancement, RTE by Press5elect), once each has stayed the same for a second, and shown in their place as a
