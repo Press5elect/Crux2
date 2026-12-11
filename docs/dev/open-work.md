@@ -492,6 +492,14 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
   as MOVZX and 32-bit otherwise, `recAddressToArg1` (an LEA for loads and, Crux2's addition, stores), the repeated LUI
   skipped, INC for a one-cycle block. Not taken: the text pointer at `fpuRegs.fpr[0]` (shorter cycle and FPU
   accesses, longer GPR ones: measure the code size first) and the 400-600% cycle scaling.
+  All behind `[EmuCore/CPU/Recompiler] PS5LeanEECode` (on; read at each recompiler reset, logged as
+  `EE: lean code on/off`).
+- The owner's `profile all` run of SLUS-21423 (2026-12-11, build 46a41f91, the city): the emulation thread on a
+  processor 96-98% of the time at 77-100% speed. Of it: EE blocks 30-33%, `recEventTest` itself 25% (the event
+  test with the hardware it inlines: offsets +0xf72, +0xd56, +0x3e7, +0xb38 to disassemble on that build),
+  `vifCode_DirectHL` 17% (PATH2 GS data copied to the GS thread, 6% of it in a system copy), the SPU2 mix 5%,
+  microVU0 2-3%, IOP blocks 3%. The EE recompiler's share is the game's code: the shorter encodings cannot
+  account for the load. To find: what in `recEventTest` costs a quarter of the thread.
 - To check on a console: FXAA on (edges, the picture's border); a game that reads the GS back (readbacks
   in the boot log's perf lines); a game's loading at 32x seek against 1x; one game that streams while playing,
   from a share, with the wait in the log; a PS2 game at 1x as before.
