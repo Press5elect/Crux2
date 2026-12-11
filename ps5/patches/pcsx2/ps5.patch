@@ -1576,10 +1576,10 @@ index aa96c64..00e993d 100644
  }
 diff --git a/common/PS5Counters.h b/common/PS5Counters.h
 new file mode 100644
-index 0000000..75c4092
+index 0000000..2326996
 --- /dev/null
 +++ b/common/PS5Counters.h
-@@ -0,0 +1,102 @@
+@@ -0,0 +1,117 @@
 +// SPDX-FileCopyrightText: 2026 Press5elect
 +// SPDX-License-Identifier: GPL-3.0+
 +// Additional term (GPL-3.0 section 7(b)): keep the attribution "Crux2 by Press5elect"; see NOTICE.
@@ -1671,8 +1671,23 @@ index 0000000..75c4092
 +		Counter iop_clears;         ///< IOP stores that cleared compiled code (recClearIOP)
 +	};
 +
++	/// Written by the EE thread (R5900.cpp's event test): how often the event test runs and what it does,
++	/// for the boot log's "events:" line in a test or profiled run.
++	struct alignas(64) EEEvents
++	{
++		Counter tests;           ///< event tests run (_cpuEventTest_Shared)
++		Counter nothing_fired;   ///< ... that ran no interrupt handler (the wait, the IOP's or a counter's time)
++		Counter iop_runs;        ///< ... that ran IOP code (psxCpu->ExecuteBlock)
++		Counter counter_updates; ///< ... that updated the EE's counters (rcntUpdate)
++		Counter scan_loops;      ///< interrupt scans run again at once (CPU_INT under 4 cycles)
++		Counter fired_all;       ///< interrupt handlers run, all kinds
++		Counter iop_rapid;       ///< event tests that asked for the next one 48 cycles on (the EE ahead of the IOP)
++		Counter fired[32];       ///< interrupt handlers run, by EE_EventType
++	};
++
 +	extern VUThread vu;
 +	extern EEMemory mem;
++	extern EEEvents events;
 +	extern GSThread gs;
 +	extern EEThread ee;
 +
@@ -24918,18 +24933,30 @@ index 331259a..c42bcdb 100644
  }
  
 diff --git a/pcsx2/R5900.cpp b/pcsx2/R5900.cpp
-index b068101..801739a 100644
+index b068101..4b51ccd 100644
 --- a/pcsx2/R5900.cpp
 +++ b/pcsx2/R5900.cpp
-@@ -6,6 +6,7 @@
+@@ -6,6 +6,8 @@
  #include "common/Path.h"
  #include "common/StringUtil.h"
  #include "ps2/BiosTools.h"
 +#include "common/ARCADE.h"
++#include "common/PS5Counters.h"
  #include "R5900.h"
  #include "R3000A.h"
  #include "ps2/pgif.h" // pgif init
-@@ -283,9 +284,10 @@ static __fi bool _cpuTestInterrupts()
+@@ -249,6 +251,10 @@ static __fi void TESTINT( u8 n, void (*callback)() )
+ 	if(CHECK_INSTANTDMAHACK || cpuTestCycle( cpuRegs.sCycle[n], cpuRegs.eCycle[n] ) )
+ 	{
+ 		cpuClearInt( n );
++#ifdef __PROSPERO__
++		PS5Counters::Add(PS5Counters::events.fired[n]);
++		PS5Counters::Add(PS5Counters::events.fired_all);
++#endif
+ 		callback();
+ 	}
+ 	else
+@@ -283,9 +289,10 @@ static __fi bool _cpuTestInterrupts()
  
  		if (cpuRegs.interrupt & ((1 << DMAC_VIF0) | (1 << DMAC_FROM_IPU) | (1 << DMAC_TO_IPU)
  			| (1 << DMAC_FROM_SPR) | (1 << DMAC_TO_SPR) | (1 << DMAC_MFIFO_VIF) | (1 << DMAC_MFIFO_GIF)
@@ -24941,7 +24968,32 @@ index b068101..801739a 100644
  
  			TESTINT(DMAC_FROM_IPU, ipu0Interrupt);
  			TESTINT(DMAC_TO_IPU, ipu1Interrupt);
-@@ -369,7 +371,9 @@ __fi void _cpuEventTest_Shared()
+@@ -302,7 +309,12 @@ static __fi bool _cpuTestInterrupts()
+ 		}
+ 
+ 		if (eeRunInterruptScan == INT_REQ_LOOP)
++		{
++#ifdef __PROSPERO__
++			PS5Counters::Add(PS5Counters::events.scan_loops);
++#endif
+ 			eeRunInterruptScan = INT_RUNNING;
++		}
+ 		else
+ 			break;
+ 	}
+@@ -361,6 +373,11 @@ static bool cpuIntsEnabled(int Interrupt)
+ __fi void _cpuEventTest_Shared()
+ {
+ 	eeEventTestIsActive = true;
++#ifdef __PROSPERO__
++	// Crux2: how often this runs and what it does (common/PS5Counters.h; a plain add each, no clock read).
++	PS5Counters::Add(PS5Counters::events.tests);
++	const u64 fired_before = PS5Counters::events.fired_all.load(std::memory_order_relaxed);
++#endif
+ 	cpuRegs.nextEventCycle = cpuRegs.cycle + eeWaitCycles;
+ 	cpuRegs.lastEventCycle = cpuRegs.cycle;
+ 	// ---- INTC / DMAC (CPU-level Exceptions) -----------------
+@@ -369,7 +386,9 @@ __fi void _cpuEventTest_Shared()
  	// be able to read the value before the exception handler clears it).
  
  	uint mask = intcInterrupt() | dmacInterrupt();
@@ -24952,7 +25004,27 @@ index b068101..801739a 100644
  		cpuException(mask, cpuRegs.branch);
  
  	// ---- IOP -------------
-@@ -434,7 +438,20 @@ __fi void _cpuEventTest_Shared()
+@@ -393,6 +412,9 @@ __fi void _cpuEventTest_Shared()
+ 		//if( EEsCycle < -450 )
+ 		//	Console.WriteLn( " IOP ahead by: %d cycles", -EEsCycle );
+ 
++#ifdef __PROSPERO__
++		PS5Counters::Add(PS5Counters::events.iop_runs);
++#endif
+ 		EEsCycle = psxCpu->ExecuteBlock(EEsCycle);
+ 
+ 		iopEventAction = false;
+@@ -402,6 +424,9 @@ __fi void _cpuEventTest_Shared()
+ 
+ 	if (cpuTestCycle(nextStartCounter, nextDeltaCounter))
+ 	{
++#ifdef __PROSPERO__
++		PS5Counters::Add(PS5Counters::events.counter_updates);
++#endif
+ 		rcntUpdate();
+ 		_cpuTestPERF();
+ 	}
+@@ -434,7 +459,20 @@ __fi void _cpuEventTest_Shared()
  	CpuVU1->ExecuteBlock();
  
  	// ---- Schedule Next Event Test --------------
@@ -24973,7 +25045,28 @@ index b068101..801739a 100644
  	const int nextIopEventDeta = ((psxRegs.iopNextEventCycle - psxRegs.cycle) * mutiplier);
  	// 8 or more cycles behind and there's an event scheduled
  	if (EEsCycle >= nextIopEventDeta)
-@@ -695,6 +712,20 @@ void eeloadHook()
+@@ -442,6 +480,9 @@ __fi void _cpuEventTest_Shared()
+ 		// EE's running way ahead of the IOP still, so we should branch quickly to give the
+ 		// IOP extra timeslices in short order.
+ 
++#ifdef __PROSPERO__
++		PS5Counters::Add(PS5Counters::events.iop_rapid);
++#endif
+ 		cpuSetNextEventDelta(48);
+ 		//Console.Warning( "EE ahead of the IOP -- Rapid Event!  %d", EEsCycle );
+ 	}
+@@ -454,6 +495,10 @@ __fi void _cpuEventTest_Shared()
+ 	// Apply vsync and other counter nextCycles
+ 	cpuSetNextEvent(nextStartCounter, nextDeltaCounter);
+ 
++#ifdef __PROSPERO__
++	if (PS5Counters::events.fired_all.load(std::memory_order_relaxed) == fired_before)
++		PS5Counters::Add(PS5Counters::events.nothing_fired);
++#endif
+ 	eeEventTestIsActive = false;
+ }
+ 
+@@ -695,6 +740,20 @@ void eeloadHook()
  		if (!elfname.empty())
  		{
  			// Find and save location of default/fallback call "rom0:OSDSYS"; to be used later by eeloadHook2()

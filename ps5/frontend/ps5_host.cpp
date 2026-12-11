@@ -104,6 +104,7 @@ extern "C" int sceKernelUsleep(unsigned microseconds);
 extern "C" void ps5px_publish_thread_cpu_time(void);
 extern "C" void ps5px_set_coarse_thread_times(bool on);
 extern "C" void ps5px_counters_line(char* line, unsigned size, double seconds);
+extern "C" void ps5px_events_line(char* line, unsigned size, double seconds);
 extern bool g_ps5_same_micro_skip; // MTVU.cpp
 void Crux2RteGameClosed(); // GSTextureCache_RTE.cpp: a game's upscaled textures let go
 // The driver's acquire wait statistics (ps5/patches/mesa-27/0022); weak: a driver without it has none.
@@ -1307,6 +1308,9 @@ void PS5Host::TestRunTick()
 					{
 						char counters[1024];
 						ps5px_counters_line(counters, sizeof(counters), window_seconds);
+						ps5px_log("test: window %u: %s", s_test.window_index, counters);
+						// How often the EE's event test ran and what for (R5900.cpp, PS5Counters::EEEvents).
+						ps5px_events_line(counters, sizeof(counters), window_seconds);
 						ps5px_log("test: window %u: %s", s_test.window_index, counters);
 					}
 					// Where the graphics thread waited for an image to draw the next frame into, and why (the

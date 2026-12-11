@@ -500,6 +500,15 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
   `vifCode_DirectHL` 17% (PATH2 GS data copied to the GS thread, 6% of it in a system copy), the SPU2 mix 5%,
   microVU0 2-3%, IOP blocks 3%. The EE recompiler's share is the game's code: the shorter encodings cannot
   account for the load. To find: what in `recEventTest` costs a quarter of the thread.
+- `recEventTest` read on a rebuild of that build (clang 23.1.8 07d1eed783f3, the same sources, PGO profile and RTE; only
+  RADV's archive differs, so offsets move by a few bytes): both `recEventTest`s (iR5900.cpp's and iR3000A.cpp's, 67 KB
+  each) are `_cpuEventTest_Shared` with the DMA handlers inlined. The hot offsets are VIF1's DMA: the chain tag's read
+  (`dmaGetAddr`, `vif1SetupTransfer`'s TTE copy), VIF1_STAT/FQC from D1_QWC, the GIF unit's path checks, and
+  `TESTINT`'s rescheduling of interrupts not yet due (stores to `cpuRegs.nextEventCycle`). Spread thin over the
+  function: the event test runs very often, each time a little VIF1 work. Not wasted bookkeeping; no exact change
+  removes it. What decides the fix is how often it runs and why: the `events:` line (2026-12-11), printed with each
+  test window (a `profile all` run): event tests a second, those that ran no handler, ran the IOP, updated the
+  counters, asked for the next one in 48 cycles for the IOP, scans run again at once, and the busiest handlers.
 - To check on a console: FXAA on (edges, the picture's border); a game that reads the GS back (readbacks
   in the boot log's perf lines); a game's loading at 32x seek against 1x; one game that streams while playing,
   from a share, with the wait in the log; a PS2 game at 1x as before.
