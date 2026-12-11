@@ -1287,6 +1287,7 @@ Page advancedPage(int layer)
 		SPEED, "PS5WaitLoopSpan", true, f | Option::NextStart), SPEED, "WaitLoop", true));
 	rows.push_back(toggle("Enable fast memory access", "Uses backpatching to avoid register flushing on every memory access.", REC, "EnableFastmem", true, f));
 	rows.push_back(toggle("Pause on TLB miss", "Pauses the virtual machine when a TLB miss occurs, instead of ignoring it and continuing.", REC, "PauseOnTLBMiss", false, f));
+	rows.push_back(toggle("Lean EE Code", "The EE recompiler writes shorter code for a division by a constant, ANDI masks, load and store addresses and a repeated LUI, with the same results. Off: the code as PCSX2 writes it, to compare a game's EE usage both ways.", REC, "PS5LeanEECode", true, f | Option::NextStart));
 	rows.push_back(toggle("IOP Stores Inline", "The IOP recompiler writes stores to IOP memory itself instead of calling the memory handlers. "
 		"Not yet tested on a console: a game that hangs or loses sound with it on needs it off.", REC, "IopInlineRamStores", false, f | Option::NextStart));
 	rows.push_back(toggle("Enable 128MB RAM (dev console)", "Exposes additional memory to the virtual machine, expanding the EE and IOP memory to 128MB and 8MB "

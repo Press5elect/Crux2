@@ -25,7 +25,8 @@ not shown). The full notes of each published release are in
 - Changed: the EE recompiler's code is a little shorter, with the same results: a division by a constant
   1, -1 or (unsigned) a power of two needs no division and other constants none of the checks; ANDI 0xFF
   and 0xFFFF are one instruction; a load or store address from a register is one LEA; a LUI that repeats a
-  register's constant is skipped. From LWTS-Dev's pcsx2-performance. Untested on a console.
+  register's constant is skipped. From LWTS-Dev's pcsx2-performance. Runs on a console; Settings > Emulation >
+  Advanced > Lean EE Code (on) turns it off, to compare a game's EE usage both ways.
 
 ## v1.0.26 (2026-12-01)
 

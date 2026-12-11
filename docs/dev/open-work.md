@@ -429,7 +429,10 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
 - The EE recompiler's small changes (same results, shorter code): `recDivideByConstant` for DIV, DIVU, DIV1 and
   DIVU1 with a constant divisor (checked against the division path for 4.4 million cases on the PC), ANDI 0xFF/0xFFFF
   as MOVZX and 32-bit otherwise, `recAddressToArg1` (an LEA for loads and, Crux2's addition, stores), the repeated LUI
-  skipped, INC for a one-cycle block. Not taken: the text pointer at `fpuRegs.fpr[0]` (shorter cycle and FPU
+  skipped, INC for a one-cycle block. All behind `[EmuCore/CPU/Recompiler] PS5LeanEECode` (on; read at each
+  recompiler reset, logged as `EE: lean code on/off`). The owner's run (2026-12-11) played four games with it on;
+  SLUS-21423 showed EE 99-100% at 90-94% speed in the city and SLUS-20587 86-89% (its soft-float FPU and VU0).
+  To check: SLUS-21423 in the same scene with it off and on (the `slow:` lines' EE %), then a `profile all` run. Not taken: the text pointer at `fpuRegs.fpr[0]` (shorter cycle and FPU
   accesses, longer GPR ones: measure the code size first) and the 400-600% cycle scaling.
 - To check on a console: FXAA on (edges, the picture's border); a game that reads the GS back (readbacks
   in the boot log's perf lines); a game's loading at 32x seek against 1x; one game that streams while playing,
