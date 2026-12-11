@@ -1,4 +1,4 @@
-Crux2's changes to PCSX2 (the PS5 port), on PCSX2 8f1e37b59d2b0fa8195ac5b9b28dab0ddd550c70.
+Crux2's changes to PCSX2 (the PS5 port), on PCSX2 cf68d519363259a07ac114a8aecb4bf9080fcd50.
 Copyright (C) 2026 Press5elect. GPL-3.0-or-later, with the attribution term of NOTICE
 (GPL-3.0 section 7(b)): keep "Crux2 by Press5elect". PCSX2 itself: PCSX2 Dev Team.
 
@@ -704,6 +704,56 @@ index 0000000..c46d04d
 +	<use id="b3c78105-d848-4caf-aed1-814714328f86 copy" href="#img1" x="37" y="-43"/>
 +</svg>
 \ No newline at end of file
+diff --git a/bin/resources/shaders/common/fxaa.fx b/bin/resources/shaders/common/fxaa.fx
+index 3efba5c..bda7b4f 100644
+--- a/bin/resources/shaders/common/fxaa.fx
++++ b/bin/resources/shaders/common/fxaa.fx
+@@ -76,7 +76,19 @@ struct FxaaTex { SamplerState smpl; Texture2D tex; };
+ #define FxaaSat(x) clamp(x, 0.0, 1.0)
+ #define FxaaTex sampler2D
+ #define FxaaTexTop(t, p) textureLod(t, p, 0.0)
++#if (FXAA_GLSL_VK == 1)
++// Vulkan draws FXAA over a target of the picture's own size (GSDevice::FXAA): the nine neighbourhood samples
++// are exact texels, clamped at the picture's edge (filtered, the border's took in what lies outside it).
++// The edge search keeps its filtered samples. (Crux2, after LWTS-Dev's pcsx2-performance.)
++vec4 FxaaNeighbor(sampler2D tex, ivec2 offset)
++{
++	ivec2 pixel = ivec2(gl_FragCoord.xy) + offset;
++	return texelFetch(tex, clamp(pixel, ivec2(0), textureSize(tex, 0) - 1), 0);
++}
++#define FxaaTexOff(t, p, o, r) FxaaNeighbor(t, o)
++#else
+ #define FxaaTexOff(t, p, o, r) textureLodOffset(t, p, 0.0, o)
++#endif
+ 
+ #elif defined(__METAL_VERSION__)
+ #define FxaaTex texture2d<float>
+@@ -161,7 +173,11 @@ float FxaaLuma(float4 rgba)
+ float4 FxaaPixelShader(float2 pos, FxaaTex tex, float2 fxaaRcpFrame, float fxaaSubpix, float fxaaEdgeThreshold, float fxaaEdgeThresholdMin)
+ {
+ 	float2 posM = pos;
++#if (FXAA_GLSL_VK == 1)
++	float4 rgbyM = texelFetch(tex, ivec2(gl_FragCoord.xy), 0);
++#else
+ 	float4 rgbyM = FxaaTexTop(tex, posM);
++#endif
+ 	rgbyM.w = RGBLuminance(rgbyM.xyz);
+ 	#define lumaM rgbyM.w
+ 
+@@ -183,11 +199,9 @@ float4 FxaaPixelShader(float2 pos, FxaaTex tex, float2 fxaaRcpFrame, float fxaaS
+ 	float rangeMaxScaled = rangeMax * fxaaEdgeThreshold;
+ 	float rangeMaxClamped = max(fxaaEdgeThresholdMin, rangeMaxScaled);
+ 
+-	#if (FxaaEarlyExit == 1)
+-	// Potential optimization, early exit.
+-	if (range < rangeMaxClamped)
++	// A flat neighbourhood has no edge direction, and its range no reciprocal (a division by zero below).
++	if (range == 0.0 || (FxaaEarlyExit == 1 && range < rangeMaxClamped))
+ 		return rgbyM;
+-	#endif
+ 
+ 	float lumaNW = FxaaLuma(FxaaTexOff(tex, posM, int2(-1,-1), fxaaRcpFrame.xy));
+ 	float lumaSE = FxaaLuma(FxaaTexOff(tex, posM, int2( 1, 1), fxaaRcpFrame.xy));
 diff --git a/cmake/BuildParameters.cmake b/cmake/BuildParameters.cmake
 index b8ead9b..1a7939c 100644
 --- a/cmake/BuildParameters.cmake
@@ -2134,10 +2184,47 @@ index fe0ef28..efe6b37 100644
  	{
  		{SIMDInstructionInfo(0xfc).p66().i().commutative()}, // B
 diff --git a/common/emitter/x86emitter.cpp b/common/emitter/x86emitter.cpp
-index 0c70b8a..55abeab 100644
+index 0c70b8a..c45d9ff 100644
 --- a/common/emitter/x86emitter.cpp
 +++ b/common/emitter/x86emitter.cpp
-@@ -1196,14 +1196,14 @@ const xRegister32
+@@ -383,10 +383,14 @@ const xRegister32
+ 			}
+ 			else
+ 			{
+-				if (info.Index == rbp && displacement_size == 0)
+-					displacement_size = 1; // forces [ebp] to be encoded as [ebp+0]!
+-
+-				ModRM(displacement_size, regfield, info.Index.Id & 7);
++				if ((info.Index.Id & 7) == ModRm_UseDisp32 && displacement_size == 0)
++					displacement_size = 1; // [rbp] and [r13] are encoded as [reg+0]
++
++				const int base = info.Index.Id & 7;
++				ModRM(displacement_size, regfield, base);
++				// A lone r12 base needs a SIB byte with no index, as rsp does.
++				if (base == ModRm_UseSib)
++					SibSB(0, Sib_EIZ, base);
+ 			}
+ 		}
+ 		else
+@@ -400,14 +404,14 @@ const xRegister32
+ 			if (info.Base.IsEmpty())
+ 			{
+ 				ModRM(0, regfield, ModRm_UseSib);
+-				SibSB(info.Scale, info.Index.Id, Sib_UseDisp32);
++				SibSB(info.Scale, info.Index.Id & 7, Sib_UseDisp32);
+ 				xWrite<s32>(info.Displacement);
+ 				return;
+ 			}
+ 			else
+ 			{
+-				if (info.Base == rbp && displacement_size == 0)
+-					displacement_size = 1; // forces [ebp] to be encoded as [ebp+0]!
++				if ((info.Base.Id & 7) == Sib_UseDisp32 && displacement_size == 0)
++					displacement_size = 1; // [rbp+...] and [r13+...] are encoded with a displacement
+ 
+ 				ModRM(displacement_size, regfield, ModRm_UseSib);
+ 				SibSB(info.Scale, info.Index.Id & 7, info.Base.Id & 7);
+@@ -1196,14 +1200,14 @@ const xRegister32
  	void xImpl_DwordShift::operator()(const xRegister16or32or64& to, const xRegister16or32or64& from, const xRegisterCL& /* clreg */) const
  	{
  		pxAssert(to->GetOperandSize() == from->GetOperandSize());
@@ -2215,10 +2302,18 @@ index 410cb39..3db0ba0 100644
  			if (ImGuiManager::InitializeFullscreenUI())
  			{
 diff --git a/pcsx2/CDVD/CDVD.cpp b/pcsx2/CDVD/CDVD.cpp
-index 3b6ab2e..4acdc08 100644
+index aa1e966..086f67b 100644
 --- a/pcsx2/CDVD/CDVD.cpp
 +++ b/pcsx2/CDVD/CDVD.cpp
-@@ -33,6 +33,10 @@
+@@ -25,6 +25,7 @@
+ #include "common/Path.h"
+ #include "common/StringUtil.h"
+ #include "common/Threading.h"
++#include "common/Timer.h"
+ 
+ #include <cctype>
+ #include <ctime>
+@@ -33,6 +34,10 @@
  #endif
  #include <memory>
  
@@ -2229,7 +2324,7 @@ index 3b6ab2e..4acdc08 100644
  cdvdStruct cdvd;
  
  u32 PSXCLK = 36864000;
-@@ -47,6 +51,9 @@ static constexpr size_t NVRAM_SIZE = 1024;
+@@ -47,6 +52,9 @@ static constexpr size_t NVRAM_SIZE = 1024;
  static u8 s_nvram[NVRAM_SIZE];
  
  static constexpr u32 DEFAULT_MECHA_VERSION = 0x00020603;
@@ -2239,25 +2334,60 @@ index 3b6ab2e..4acdc08 100644
  static u32 s_mecha_version = 0;
  
  static __fi void SetSCMDResultSize(u8 size) noexcept
-@@ -70,7 +77,7 @@ static void CDVDSECTORREADY_INT(u32 eCycle)
+@@ -63,14 +71,38 @@ static void CDVDCancelReadAhead()
+ 	psxRegs.interrupt &= ~(1 << IopEvt_CdvdSectorReady);
+ }
  
- 	if (EmuConfig.Speedhacks.fastCDVD)
++// Crux2 (after LWTS-Dev's pcsx2-performance): Disc Read Speed and Disc Seek Speed scale a disc image's
++// data reads and seeks (not a physical disc's, not CD audio's). Faster than the drive, so a game that
++// times itself by its loading can break: per game, 1x by default. Needs testing on a console.
++static bool DiscSpeedActive()
++{
++	return (EmuConfig.Speedhacks.DiscReadRate || EmuConfig.Speedhacks.DiscSeekRate) &&
++		   CDVDsys_GetSourceType() == CDVD_SourceType::Iso &&
++		   (cdvd.nCommand == N_CD_READ || cdvd.nCommand == N_DVD_READ || cdvd.nCommand == N_CD_SEEK);
++}
++
++// Disc reads' host time (CdvdVerboseReads): how long the emulation thread waited for the image's reader
++// (a network share's round trips), logged and reset with each read command.
++static Common::Timer::Value s_disc_wait_ticks = 0;
++static u32 s_disc_waits = 0;
++
++static void LogDiscWait()
++{
++	if (s_disc_waits)
++		Console.WriteLnFmt(Color_Gray, "CDVD: the emulator waited {:.3f} ms for the disc image ({} reads)",
++			Common::Timer::ConvertValueToMilliseconds(s_disc_wait_ticks), s_disc_waits);
++	s_disc_wait_ticks = 0;
++	s_disc_waits = 0;
++}
++
+ static void CDVDSECTORREADY_INT(u32 eCycle)
+ {
+ 	if (psxRegs.interrupt & (1 << IopEvt_CdvdSectorReady))
+ 		return;
+ 
+-	if (EmuConfig.Speedhacks.fastCDVD)
++	if (EmuConfig.Speedhacks.fastCDVD && !DiscSpeedActive())
  	{
 -		if (eCycle < Cdvd_FullSeek_Cycles && eCycle > 1)
 +		if (eCycle < Cdvd_FullSeek_Cycles() && eCycle > 1)
  			eCycle *= 0.5f;
  	}
  
-@@ -83,7 +90,7 @@ static void CDVDREAD_INT(u32 eCycle)
+@@ -81,9 +113,9 @@ static void CDVDREAD_INT(u32 eCycle)
+ {
+ 	// Give it an arbitary FAST value. Good for ~5000kb/s in ULE when copying a file from CDVD to HDD
  	// Keep long seeks out though, as games may try to push dmas while seeking. (Tales of the Abyss)
- 	if (EmuConfig.Speedhacks.fastCDVD)
+-	if (EmuConfig.Speedhacks.fastCDVD)
++	if (EmuConfig.Speedhacks.fastCDVD && !DiscSpeedActive())
  	{
 -		if (eCycle < Cdvd_FullSeek_Cycles && eCycle > 1)
 +		if (eCycle < Cdvd_FullSeek_Cycles() && eCycle > 1)
  			eCycle *= 0.5f;
  	}
  
-@@ -135,7 +142,7 @@ const NVMLayout* getNvmLayout() noexcept
+@@ -135,7 +167,7 @@ const NVMLayout* getNvmLayout() noexcept
  
  static void cdvdCreateNewNVM()
  {
@@ -2266,7 +2396,7 @@ index 3b6ab2e..4acdc08 100644
  
  	// Write NVM ILink area with dummy data (Age of Empires 2)
  	// Also write language data defaulting to English (Guitar Hero 2)
-@@ -178,7 +185,8 @@ void cdvdLoadNVRAM()
+@@ -178,7 +210,8 @@ void cdvdLoadNVRAM()
  		const NVMLayout* nvmLayout = getNvmLayout();
  		constexpr u8 zero[16] = {0};
  
@@ -2276,7 +2406,7 @@ index 3b6ab2e..4acdc08 100644
  			(((BiosVersion >> 8) == 2) && ((BiosVersion & 0xff) != 10) &&
  				(std::memcmp(&s_nvram[nvmLayout->regparams], zero, 12) == 0)))
  		{
-@@ -192,7 +200,7 @@ void cdvdLoadNVRAM()
+@@ -192,7 +225,7 @@ void cdvdLoadNVRAM()
  	fp = FileSystem::OpenManagedCFileTryIgnoreCase(mecfile.c_str(), "rb", &error);
  	if (!fp || std::fread(&s_mecha_version, sizeof(s_mecha_version), 1, fp.get()) != 1)
  	{
@@ -2285,7 +2415,7 @@ index 3b6ab2e..4acdc08 100644
  
  		ERROR_LOG("Failed to open or read MEC file at {}: {}, creating default.", Path::GetFileName(nvmfile),
  			error.GetDescription());
-@@ -202,6 +210,8 @@ void cdvdLoadNVRAM()
+@@ -202,6 +235,8 @@ void cdvdLoadNVRAM()
  			Host::ReportErrorAsync("Error", "Failed to write MEC file. Check your BIOS setup/permission settings.");
  	}
  	DEV_LOG("Mechacon version: 0x{:08X}", s_mecha_version);
@@ -2294,7 +2424,7 @@ index 3b6ab2e..4acdc08 100644
  }
  
  void cdvdSaveNVRAM()
-@@ -355,6 +365,13 @@ s32 cdvdReadConfig(u8* config)
+@@ -355,6 +390,13 @@ s32 cdvdReadConfig(u8* config)
  				// HACK: Set the "initialized" flag when fast booting, otherwise some games crash (e.g. Jak 1).
  				config[2] |= 0x80;
  			}
@@ -2308,22 +2438,105 @@ index 3b6ab2e..4acdc08 100644
  
  			cdvd.CBlockIndex++;
  		}
-@@ -1494,12 +1511,12 @@ static uint cdvdStartSeek(uint newsector, CDVD_MODE_TYPE mode, bool transition_t
+@@ -1338,12 +1380,18 @@ __fi void cdvdReadInterrupt()
+ 	{
+ 		if (cdvd.ReadErr == 0)
+ 		{
++			const Common::Timer::Value wait_start = EmuConfig.CdvdVerboseReads ? Common::Timer::GetCurrentValue() : 0;
+ 			while ((cdvd.ReadErr = DoCDVDgetBuffer(&cdr.Transfer[0])), cdvd.ReadErr == -2)
+ 			{
+ 				// not finished yet ... block on the read until it finishes.
+ 				Threading::Sleep(0);
+ 				Threading::SpinWait();
+ 			}
++			if (EmuConfig.CdvdVerboseReads)
++			{
++				s_disc_wait_ticks += Common::Timer::GetCurrentValue() - wait_start;
++				s_disc_waits++;
++			}
+ 		}
+ 
+ 		if (cdvd.ReadErr == -1)
+@@ -1465,6 +1513,11 @@ static uint cdvdStartSeek(uint newsector, CDVD_MODE_TYPE mode, bool transition_t
+ 	cdvd.RotSpeed = cdvdRotationTime(mode);
+ 
+ 	cdvd.ReadTime = cdvdBlockReadTime(mode);
++	const bool disc_speed = DiscSpeedActive();
++	const u8 seek_rate = disc_speed ? EmuConfig.Speedhacks.DiscSeekRate : 0;
++	if (disc_speed)
++		cdvd.ReadTime = Pcsx2Config::SpeedhackOptions::ScaleDiscDelay(cdvd.ReadTime, EmuConfig.Speedhacks.DiscReadRate);
++	const bool seek_uncapped = seek_rate == Pcsx2Config::SpeedhackOptions::DISC_RATE_UNCAPPED;
+ 
+ 	if (cdvd.Spinning && transition_to_CLV)
+ 	{
+@@ -1484,7 +1537,7 @@ static uint cdvdStartSeek(uint newsector, CDVD_MODE_TYPE mode, bool transition_t
+ 	if (!cdvd.Spinning)
+ 	{
+ 		CDVD_LOG("CdSpinUp > Simulating CdRom Spinup Time, and seek to sector %d", cdvd.SeekToSector);
+-		seektime = PSXCLK / 3; // 333ms delay
++		seektime = seek_uncapped ? 1 : PSXCLK / 3; // 333ms delay
+ 		cdvd.Spinning = true;
+ 		cdvd.nextSectorsBuffered = 0;
+ 		CDVDSECTORREADY_INT(seektime + cdvd.ReadTime);
+@@ -1498,12 +1551,12 @@ static uint cdvdStartSeek(uint newsector, CDVD_MODE_TYPE mode, bool transition_t
  		{
  			// Full Seek
  			CDVD_LOG("CdSeek Begin > to sector %d, from %d - delta=%d [FULL]", cdvd.SeekToSector, cdvd.CurrentSector, delta);
 -			seektime = Cdvd_FullSeek_Cycles;
-+			seektime = Cdvd_FullSeek_Cycles();
++			seektime = Pcsx2Config::SpeedhackOptions::ScaleDiscDelay(Cdvd_FullSeek_Cycles(), seek_rate);
  		}
  		else
  		{
  			CDVD_LOG("CdSeek Begin > to sector %d, from %d - delta=%d [FAST]", cdvd.SeekToSector, cdvd.CurrentSector, delta);
 -			seektime = Cdvd_FastSeek_Cycles;
-+			seektime = Cdvd_FastSeek_Cycles();
++			seektime = Pcsx2Config::SpeedhackOptions::ScaleDiscDelay(Cdvd_FastSeek_Cycles(), seek_rate);
  		}
  		isSeeking = true;
  	}
-@@ -2592,6 +2609,16 @@ static void cdvdWrite16(u8 rt) // SCOMMAND
+@@ -1556,12 +1609,13 @@ static uint cdvdStartSeek(uint newsector, CDVD_MODE_TYPE mode, bool transition_t
+ 		}
+ 	}
+ 
+-	seektime += drive_speed_change_cycles;
++	if (!seek_uncapped)
++		seektime += drive_speed_change_cycles;
+ 
+ 	// Only do this on reads, the seek kind of accounts for this and then it reads the sectors after
+ 	if ((delta || cdvd.Action == cdvdAction_Seek) && !isSeeking && !cdvd.nextSectorsBuffered)
+ 	{
+-		const u32 rotationalLatency = cdvdRotationTime(static_cast<CDVD_MODE_TYPE>(cdvdIsDVD())) / 2; // Half it to average the rotational latency.
++		const u32 rotationalLatency = Pcsx2Config::SpeedhackOptions::ScaleDiscDelay(cdvdRotationTime(static_cast<CDVD_MODE_TYPE>(cdvdIsDVD())) / 2, seek_rate); // Half it to average the rotational latency.
+ 		//DevCon.Warning("%s rotational latency at sector %d is %d cycles", (cdvd.SpindlCtrl & CDVD_SPINDLE_CAV) ? "CAV" : "CLV", cdvd.SeekToSector, rotationalLatency);
+ 		if (cdvd.Action == cdvdAction_Seek)
+ 		{
+@@ -2093,6 +2147,8 @@ static void cdvdWrite04(u8 rt)
+ 			CDVD_LOG("CDRead > startSector=%d, seekTo=%d nSectors=%d, RetryCnt=%x, Speed=%dx(%s), ReadMode=%x(%x) SpindleCtrl=%x",
+ 				cdvd.CurrentSector, cdvd.SeekToSector, cdvd.SectorCnt, cdvd.RetryCntMax, cdvd.Speed, (cdvd.SpindlCtrl & CDVD_SPINDLE_CAV) ? "CAV" : "CLV", cdvd.ReadMode, cdvd.NCMDParamBuff[10], cdvd.SpindlCtrl);
+ 
++			if (EmuConfig.CdvdVerboseReads)
++				LogDiscWait();
+ 			if (EmuConfig.CdvdVerboseReads)
+ 				Console.WriteLn(Color_Gray, "CDRead: Reading Sector %07d (%03d Blocks of Size %d) at Speed=%dx(%s) Spindle=%x",
+ 					cdvd.SeekToSector, cdvd.SectorCnt, cdvd.BlockSize, cdvd.Speed, (cdvd.SpindlCtrl & CDVD_SPINDLE_CAV) ? "CAV" : "CLV", cdvd.SpindlCtrl);
+@@ -2191,6 +2247,8 @@ static void cdvdWrite04(u8 rt)
+ 			CDVD_LOG("CDRead > startSector=%d, seekTo=%d, nSectors=%d, RetryCnt=%x, Speed=%dx(%s), ReadMode=%x(%x) SpindleCtrl=%x",
+ 				cdvd.CurrentSector, cdvd.SeekToSector, cdvd.SectorCnt, cdvd.RetryCntMax, cdvd.Speed, (cdvd.SpindlCtrl & CDVD_SPINDLE_CAV) ? "CAV" : "CLV", cdvd.ReadMode, cdvd.NCMDParamBuff[10], cdvd.SpindlCtrl);
+ 
++			if (EmuConfig.CdvdVerboseReads)
++				LogDiscWait();
+ 			if (EmuConfig.CdvdVerboseReads)
+ 				Console.WriteLn(Color_Gray, "CdAudioRead: Reading Sector %07d (%03d Blocks of Size %d) at Speed=%dx(%s) Spindle=%x",
+ 					cdvd.CurrentSector, cdvd.SectorCnt, cdvd.BlockSize, cdvd.Speed, (cdvd.SpindlCtrl & CDVD_SPINDLE_CAV) ? "CAV" : "CLV", cdvd.SpindlCtrl);
+@@ -2286,6 +2344,8 @@ static void cdvdWrite04(u8 rt)
+ 			CDVD_LOG("DvdRead > startSector=%d, seekTo=%d nSectors=%d, RetryCnt=%x, Speed=%dx(%s), ReadMode=%x(%x) SpindleCtrl=%x",
+ 				cdvd.CurrentSector, cdvd.SeekToSector, cdvd.SectorCnt, cdvd.RetryCntMax, cdvd.Speed, (cdvd.SpindlCtrl & CDVD_SPINDLE_CAV) ? "CAV" : "CLV", cdvd.ReadMode, cdvd.NCMDParamBuff[10], cdvd.SpindlCtrl);
+ 
++			if (EmuConfig.CdvdVerboseReads)
++				LogDiscWait();
+ 			if (EmuConfig.CdvdVerboseReads)
+ 				Console.WriteLn(Color_Gray, "DvdRead: Reading Sector %07d (%03d Blocks of Size %d) at Speed=%dx(%s) SpindleCtrl=%x",
+ 					cdvd.SeekToSector, cdvd.SectorCnt, cdvd.BlockSize, cdvd.Speed, (cdvd.SpindlCtrl & CDVD_SPINDLE_CAV) ? "CAV" : "CLV", cdvd.SpindlCtrl);
+@@ -2595,6 +2655,16 @@ static void cdvdWrite16(u8 rt) // SCOMMAND
  			case 0x12: // sceCdReadILinkId (0:9)
  				SetSCMDResultSize(9);
  				cdvdReadILinkID(&cdvd.SCMDResultBuff[1]);
@@ -2340,7 +2553,7 @@ index 3b6ab2e..4acdc08 100644
  				if ((!cdvd.SCMDResultBuff[3]) && (!cdvd.SCMDResultBuff[4])) // nvm file is missing correct iLinkId, return hardcoded one
  				{
  					cdvd.SCMDResultBuff[0] = 0x00;
-@@ -2608,7 +2635,7 @@ static void cdvdWrite16(u8 rt) // SCOMMAND
+@@ -2611,7 +2681,7 @@ static void cdvdWrite16(u8 rt) // SCOMMAND
  
  			case 0x13: // sceCdWriteILinkID (8:1)
  				SetSCMDResultSize(1);
@@ -3679,7 +3892,7 @@ index a3c11b8..ae100bd 100644
  
  #include "Memory.h"
 diff --git a/pcsx2/Config.h b/pcsx2/Config.h
-index 21adcf1..a4209fa 100644
+index 21adcf1..33bd261 100644
 --- a/pcsx2/Config.h
 +++ b/pcsx2/Config.h
 @@ -9,9 +9,12 @@
@@ -3793,7 +4006,39 @@ index 21adcf1..a4209fa 100644
  		std::string SWDumpDirectory;
  
  		GSOptions();
-@@ -1390,6 +1454,19 @@ struct Pcsx2Config
+@@ -1136,6 +1200,10 @@ struct Pcsx2Config
+ 		static constexpr s8 MIN_EE_CYCLE_RATE = -3;
+ 		static constexpr s8 MAX_EE_CYCLE_RATE = 3;
+ 		static constexpr u8 MAX_EE_CYCLE_SKIP = 3;
++		// Crux2 (after LWTS-Dev's pcsx2-performance): disc image read and seek speed, 1x 2x 4x 8x 16x 32x
++		// 128x or uncapped (0..7). 1x is the drive's own timing.
++		static constexpr u8 DISC_RATE_128X = 6;
++		static constexpr u8 DISC_RATE_UNCAPPED = 7;
+ 
+ 		BITFIELD32()
+ 		bool
+@@ -1149,6 +1217,20 @@ struct Pcsx2Config
+ 
+ 		s8 EECycleRate; // EE cycle rate selector (1.0, 1.5, 2.0)
+ 		u8 EECycleSkip; // EE Cycle skip factor (0, 1, 2, or 3)
++		u8 DiscReadRate; // a disc image's sector read time, DISC_RATE_* (0: 1x)
++		u8 DiscSeekRate; // its seeks, rotational latency and (uncapped) spin-up, DISC_RATE_* (0: 1x)
++
++		// The delay at a disc speed selector: shifted right by the speed's power of two; 128x by 7; uncapped
++		// one cycle, which keeps the read's completion an event of its own.
++		static constexpr u32 ScaleDiscDelay(u32 cycles, u8 rate)
++		{
++			if (rate == 0)
++				return cycles;
++			if (rate >= DISC_RATE_UNCAPPED)
++				return 1;
++			const u32 shifted = cycles >> (rate == DISC_RATE_128X ? 7 : rate);
++			return shifted ? shifted : 1;
++		}
+ 
+ 		SpeedhackOptions();
+ 		void LoadSave(SettingsWrapper& conf);
+@@ -1390,6 +1472,19 @@ struct Pcsx2Config
  	SavestateOptions Savestate;
  	SPU2Options SPU2;
  	DEV9Options DEV9;
@@ -3813,7 +4058,7 @@ index 21adcf1..a4209fa 100644
  	USBOptions USB;
  	PadOptions Pad;
  
-@@ -1533,11 +1610,15 @@ namespace EmuFolders
+@@ -1533,11 +1628,15 @@ namespace EmuFolders
  #define CHECK_VU_SIGN_OVERFLOW(vunum) (((vunum) == 0) ? EmuConfig.Cpu.Recompiler.vu0SignOverflow : EmuConfig.Cpu.Recompiler.vu1SignOverflow)
  #define CHECK_VU_UNDERFLOW(vunum) (((vunum) == 0) ? EmuConfig.Cpu.Recompiler.vu0Underflow : EmuConfig.Cpu.Recompiler.vu1Underflow)
  
@@ -12320,7 +12565,7 @@ index 70f171d..85b0312 100644
  #endif
  };
 diff --git a/pcsx2/GS/Renderers/Common/GSDevice.cpp b/pcsx2/GS/Renderers/Common/GSDevice.cpp
-index b3c8d65..e9a20e9 100644
+index b3c8d65..da1ce58 100644
 --- a/pcsx2/GS/Renderers/Common/GSDevice.cpp
 +++ b/pcsx2/GS/Renderers/Common/GSDevice.cpp
 @@ -22,6 +22,18 @@
@@ -12475,7 +12720,31 @@ index b3c8d65..e9a20e9 100644
  	return FetchSurface(tex->GetUsage(), w, h, 1, tex->GetFormat(), clear, prefer_reuse);
  }
  
-@@ -1012,6 +1046,11 @@ void GSDevice::ClearCurrent()
+@@ -993,11 +1027,19 @@ void GSDevice::DrawMultiStretchRects(
+ 	}
+ }
+ 
+-void GSDevice::SortMultiStretchRects(MultiStretchRect* rects, u32 num_rects)
++void GSDevice::SortMultiStretchRects(MultiStretchRect* rects, u32 num_rects, GSTexture* preload)
+ {
+-	// Depending on num_rects, insertion sort may be better here.
+-	std::sort(rects, rects + num_rects, [](const MultiStretchRect& lhs, const MultiStretchRect& rhs) {
+-		return lhs.src < rhs.src || lhs.filter < rhs.filter;
++	if (num_rects < 2)
++		return;
++
++	// The local memory preload first, so the targets' copies land over it; then by source and filter
++	// (a strict weak ordering: "src < src || filter < filter" was not one, which std::sort may crash on).
++	MultiStretchRect* const end = rects + num_rects;
++	if (preload)
++		rects = std::partition(rects, end, [preload](const MultiStretchRect& rect) { return rect.src == preload; });
++
++	std::sort(rects, end, [](const MultiStretchRect& lhs, const MultiStretchRect& rhs) {
++		return (lhs.src == rhs.src) ? (lhs.filter < rhs.filter) : std::less<GSTexture*>{}(lhs.src, rhs.src);
+ 	});
+ }
+ 
+@@ -1012,6 +1054,11 @@ void GSDevice::ClearCurrent()
  	delete m_target_tmp;
  	delete m_cas;
  	delete m_blur;
@@ -12487,7 +12756,7 @@ index b3c8d65..e9a20e9 100644
  
  	m_merge = nullptr;
  	m_weavebob = nullptr;
-@@ -1022,6 +1061,15 @@ void GSDevice::ClearCurrent()
+@@ -1022,6 +1069,15 @@ void GSDevice::ClearCurrent()
  	m_blur = nullptr;
  }
  
@@ -12503,7 +12772,7 @@ index b3c8d65..e9a20e9 100644
  void GSDevice::Merge(GSTexture* sTex[3], GSVector4* sRect, GSVector4* dRect, const GSVector2i& fs, const GSRegPMODE& PMODE, const GSRegEXTBUF& EXTBUF, u32 c)
  {
  	if (ResizeRenderTarget(&m_merge, fs.x, fs.y, false, false))
-@@ -1431,6 +1479,540 @@ bool GSDevice::GaussianBlur(GSTexture*& tex, GSVector4& src_uv, const GSVector4&
+@@ -1431,6 +1487,540 @@ bool GSDevice::GaussianBlur(GSTexture*& tex, GSVector4& src_uv, const GSVector4&
  	return true;
  }
  
@@ -13045,7 +13314,7 @@ index b3c8d65..e9a20e9 100644
  {
  	return enable && (((colormask.key & 7u) && (src_factor != GSDevice::CONST_ONE || dst_factor != GSDevice::CONST_ZERO)) ||
 diff --git a/pcsx2/GS/Renderers/Common/GSDevice.h b/pcsx2/GS/Renderers/Common/GSDevice.h
-index 31d8cc2..d49c313 100644
+index 31d8cc2..fb3e311 100644
 --- a/pcsx2/GS/Renderers/Common/GSDevice.h
 +++ b/pcsx2/GS/Renderers/Common/GSDevice.h
 @@ -1476,6 +1476,14 @@ protected:
@@ -13156,6 +13425,15 @@ index 31d8cc2..d49c313 100644
  	/// Perform texture operations for ImGui
  	void UpdateImGuiTextures();
  
+@@ -1713,7 +1793,7 @@ public:
+ 	virtual void DrawMultiStretchRects(const MultiStretchRect* rects, u32 num_rects, GSTexture* dTex, ShaderConvertSelector shader = ShaderConvert::COPY);
+ 
+ 	/// Sorts a MultiStretchRect list for optimal batching.
+-	static void SortMultiStretchRects(MultiStretchRect* rects, u32 num_rects);
++	static void SortMultiStretchRects(MultiStretchRect* rects, u32 num_rects, GSTexture* preload = nullptr);
+ 
+ 	/// Updates a GPU CLUT texture from a source texture.
+ 	virtual void UpdateCLUTTexture(GSTexture* sTex, float sScale, u32 offsetX, u32 offsetY, GSTexture* dTex, u32 dOffset, u32 dSize) = 0;
 @@ -1738,6 +1818,87 @@ public:
  	void CAS(GSTexture*& tex, GSVector4i& src_rect, GSVector4& src_uv, const GSVector4& draw_rect, bool sharpen_only);
  	bool GaussianBlur(GSTexture*& tex, GSVector4& src_uv, const GSVector4& draw_rect, float scale, bool refresh);
@@ -14318,7 +14596,7 @@ index bdbc1f6..6f779e0 100644
  	std::vector<GSVertexSW> m_sw_vertex_buffer;
  	std::unique_ptr<GSTextureCacheSW::Texture> m_sw_texture[7 + 1];
 diff --git a/pcsx2/GS/Renderers/HW/GSTextureCache.cpp b/pcsx2/GS/Renderers/HW/GSTextureCache.cpp
-index 0834d9e..2899138 100644
+index 0834d9e..6d52e4c 100644
 --- a/pcsx2/GS/Renderers/HW/GSTextureCache.cpp
 +++ b/pcsx2/GS/Renderers/HW/GSTextureCache.cpp
 @@ -17,6 +17,8 @@
@@ -14355,6 +14633,15 @@ index 0834d9e..2899138 100644
  
  		m_hash_cache.clear();
  		m_hash_cache_memory_usage = 0;
+@@ -1102,7 +1112,7 @@ __ri static GSTextureCache::Source* FindSourceInMap(const GIFRegTEX0& TEX0, cons
+ 				if (is_clamped && s->m_region.GetMinX() == 0 && s->m_region.GetMinY() == 0)
+ 				{
+ 					const GSVector4i read_region = GSVector4i(0, 0, read_area.z, read_area.w);
+-					const GSVector4i region_area = GSVector4i(s->m_region.GetMinX(), s->m_region.GetMinY(), s->m_region.HasX() ? s->m_region.GetMaxX() : (1 << s->m_TEX0.TW), s->m_region.HasY() ? s->m_region.GetMaxY() : (1 << s->m_TEX0.TW));
++					const GSVector4i region_area = GSVector4i(s->m_region.GetMinX(), s->m_region.GetMinY(), s->m_region.HasX() ? s->m_region.GetMaxX() : (1 << s->m_TEX0.TW), s->m_region.HasY() ? s->m_region.GetMaxY() : (1 << s->m_TEX0.TH));
+ 
+ 					if (!region_area.rintersect(read_region).eq(read_region))
+ 						continue;
 @@ -4856,6 +4866,55 @@ void GSTextureCache::InvalidateVideoMemType(int type, u32 bp, u32 write_psm, u32
  
  // Goal: invalidate data sent to the GPU when the source (GS memory) is modified
@@ -14570,6 +14857,15 @@ index 0834d9e..2899138 100644
  	const GSLocalMemory::psm_t& psm = GSLocalMemory::m_psm[TEX0.PSM];
  	Source* src = new Source(TEX0, TEXA);
  
+@@ -7146,7 +7333,7 @@ GSTextureCache::Source* GSTextureCache::CreateMergedSource(GIFRegTEX0 TEX0, GIFR
+ 	m_source_memory_usage += dtex->GetMemUsage();
+ 
+ 	// Sort rect list by the texture, we want to batch as many as possible together.
+-	g_gs_device->SortMultiStretchRects(copy_queue, copy_count);
++	g_gs_device->SortMultiStretchRects(copy_queue, copy_count, lmtex);
+ 	g_gs_device->DrawMultiStretchRects(copy_queue, copy_count, dtex);
+ 
+ 	if (lmtex)
 @@ -7321,12 +7508,22 @@ GSTextureCache::HashCacheEntry* GSTextureCache::LookupHashCache(const GIFRegTEX0
  	// insert into the cache cache, and we're done
  	const HashCacheEntry entry{tex, 1u, 0u, alpha_minmax, compute_alpha_minmax, false};
@@ -19383,7 +19679,7 @@ index 0000000..a9dc6f8
 +	return true;
 +}
 diff --git a/pcsx2/GS/Renderers/Vulkan/GSTextureVK.cpp b/pcsx2/GS/Renderers/Vulkan/GSTextureVK.cpp
-index bdf5356..991a48f 100644
+index bdf5356..976746a 100644
 --- a/pcsx2/GS/Renderers/Vulkan/GSTextureVK.cpp
 +++ b/pcsx2/GS/Renderers/Vulkan/GSTextureVK.cpp
 @@ -226,8 +226,26 @@ std::unique_ptr<GSTextureVK> GSTextureVK::Create(Usage usage, Format format, int
@@ -19537,8 +19833,47 @@ index bdf5356..991a48f 100644
  
  	// Count as a UAV barrier if we transition to/from UAV.
  	if (IsRenderTargetOrDepthStencil() &&
+@@ -930,6 +1020,7 @@ void GSDownloadTextureVK::CopyFromTexture(
+ 	buffer_info.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+ 	buffer_info.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+ 	buffer_info.buffer = m_buffer;
++	buffer_info.offset = copy_offset; // (the copy's own bytes: from 0, a copy lower in the buffer was left out)
+ 	buffer_info.size = copy_size;
+ 
+ 	VkDependencyInfo barrier_info = {VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+@@ -942,19 +1033,24 @@ void GSDownloadTextureVK::CopyFromTexture(
+ 		vkTex->TransitionSubresourcesToLayout(cmdbuf, src_level, 1, GSTextureVK::Layout::CopySrc, old_layout);
+ 
+ 	m_copy_fence_counter = GSDeviceVK::GetInstance()->GetCurrentFenceCounter();
+-	m_needs_cache_invalidate = true;
++	// Every copy since the last read, so Map() refreshes all of them (it refreshed only what it was asked to
++	// read, and a copy elsewhere in the buffer could be read stale). After LWTS-Dev's pcsx2-performance.
++	m_invalidate_begin = std::min<VkDeviceSize>(m_invalidate_begin, copy_offset);
++	m_invalidate_end = std::max<VkDeviceSize>(m_invalidate_end, static_cast<VkDeviceSize>(copy_offset) + copy_size);
+ 	m_needs_flush = true;
+ }
+ 
+ bool GSDownloadTextureVK::Map(const GSVector4i& read_rc)
+ {
+ 	// Always mapped, but we might need to invalidate the cache.
+-	if (m_needs_cache_invalidate)
++	if (m_invalidate_begin < m_invalidate_end)
+ 	{
+-		u32 copy_offset, copy_size, copy_rows;
+-		GetTransferSize(read_rc, &copy_offset, &copy_size, &copy_rows);
+-		vmaInvalidateAllocation(GSDeviceVK::GetInstance()->GetAllocator(), m_allocation, copy_offset, copy_size);
+-		m_needs_cache_invalidate = false;
++		const VkResult res = vmaInvalidateAllocation(GSDeviceVK::GetInstance()->GetAllocator(), m_allocation,
++			m_invalidate_begin, m_invalidate_end - m_invalidate_begin);
++		if (res != VK_SUCCESS)
++			LOG_VULKAN_ERROR(res, "vmaInvalidateAllocation() failed: ");
++		m_invalidate_begin = VK_WHOLE_SIZE;
++		m_invalidate_end = 0;
+ 	}
+ 
+ 	return true;
 diff --git a/pcsx2/GS/Renderers/Vulkan/GSTextureVK.h b/pcsx2/GS/Renderers/Vulkan/GSTextureVK.h
-index 9bc3dfb..9062378 100644
+index 9bc3dfb..2e2359b 100644
 --- a/pcsx2/GS/Renderers/Vulkan/GSTextureVK.h
 +++ b/pcsx2/GS/Renderers/Vulkan/GSTextureVK.h
 @@ -205,6 +205,31 @@ public:
@@ -19583,6 +19918,15 @@ index 9bc3dfb..9062378 100644
  
  	// Contains the fence counter when the texture was last used.
  	// When this matches the current fence counter, the texture was used this command buffer.
+@@ -263,5 +291,7 @@ private:
+ 	u64 m_copy_fence_counter = 0;
+ 	u32 m_buffer_size = 0;
+ 
+-	bool m_needs_cache_invalidate = false;
++	// The bytes copied into the buffer since Map() last refreshed the CPU's view of them (empty: begin >= end).
++	VkDeviceSize m_invalidate_begin = VK_WHOLE_SIZE;
++	VkDeviceSize m_invalidate_end = 0;
+ };
 diff --git a/pcsx2/GS/Renderers/Vulkan/VKBuilders.cpp b/pcsx2/GS/Renderers/Vulkan/VKBuilders.cpp
 index e412126..2485411 100644
 --- a/pcsx2/GS/Renderers/Vulkan/VKBuilders.cpp
@@ -20742,6 +21086,95 @@ index 2cb3ddf..c0cb6fe 100644
  		Count
  	};
  
+diff --git a/pcsx2/Gif.cpp b/pcsx2/Gif.cpp
+index 72c2870..acdbcee 100644
+--- a/pcsx2/Gif.cpp
++++ b/pcsx2/Gif.cpp
+@@ -300,7 +300,16 @@ __fi void gifInterrupt()
+ 	GIF_LOG("GIF DMA End QWC in fifo %x (%x) APATH = %x OPH = %x state = %x", gifRegs.stat.FQC, gif_fifo.fifoSize, gifRegs.stat.APATH, gifRegs.stat.OPH, gifUnit.gifPath[GIF_PATH_3].state);
+ }
+ 
+-static u32 WRITERING_DMA(u32* pMem, u32 qwc)
++// What a GIF DMA write took: the quadwords the GIF accepted, and the time to charge for it in
++// quadwords (4 when the FIFO was full and nothing was taken, the retry delay). Returning that 4 as
++// the amount taken made an MFIFO wrap's first part look complete when it was not.
++struct GifDmaWrite
++{
++	u32 accepted;
++	u32 charged;
++};
++
++static GifDmaWrite WRITERING_DMA(u32* pMem, u32 qwc)
+ {
+ 	const u32 originalQwc = qwc;
+ 
+@@ -328,14 +337,14 @@ static u32 WRITERING_DMA(u32* pMem, u32 qwc)
+ 		{
+ 			size = gif_fifo.write_fifo((u32*)pMem, originalQwc); // Use original QWC here, the intermediate mode is for the GIF unit, not DMA
+ 			incGifChAddr(size);
+-			return size;
++			return {size, size};
+ 		}
+-		return 4; // Arbitrary value, probably won't schedule a DMA anwyay since the FIFO is full and GIF is paused
++		return {0, 4}; // Arbitrary value, probably won't schedule a DMA anwyay since the FIFO is full and GIF is paused
+ 	}
+ 
+ 	size = gifUnit.TransferGSPacketData(GIF_TRANS_DMA, (u8*)pMem, qwc * 16) / 16;
+ 	incGifChAddr(size);
+-	return size;
++	return {size, size};
+ }
+ 
+ static __fi void GIFchain()
+@@ -352,7 +361,7 @@ static __fi void GIFchain()
+ 		return;
+ 	}
+ 
+-	const int transferred = WRITERING_DMA((u32*)pMem, gifch.qwc);
++	const int transferred = WRITERING_DMA((u32*)pMem, gifch.qwc).charged;
+ 	gif.gscycles += transferred * BIAS;
+ 
+ 	if (!gifUnit.Path3Masked() || (gif_fifo.fifoSize < 16))
+@@ -524,12 +533,12 @@ static __fi bool mfifoGIFrbTransfer()
+ 	const u32 MFIFOUntilEnd = ((dmacRegs.rbor.ADDR + dmacRegs.rbsr.RMSK + 16) - gifch.madr) >> 4;
+ 	const bool needWrap = MFIFOUntilEnd < qwc;
+ 	const u32 firstTransQWC = needWrap ? MFIFOUntilEnd : qwc;
+-	const u32 transferred = WRITERING_DMA((u32*)src, firstTransQWC); // First part
++	const GifDmaWrite first = WRITERING_DMA((u32*)src, firstTransQWC); // First part
+ 
+ 	gifch.madr = dmacRegs.rbor.ADDR + (gifch.madr & dmacRegs.rbsr.RMSK);
+ 	gifch.tadr = dmacRegs.rbor.ADDR + (gifch.tadr & dmacRegs.rbsr.RMSK);
+ 
+-	if (needWrap && transferred == MFIFOUntilEnd)
++	if (needWrap && first.accepted == MFIFOUntilEnd)
+ 	{
+ 		src = (u8*)PSM(dmacRegs.rbor.ADDR);
+ 		if (src == NULL)
+@@ -537,12 +546,12 @@ static __fi bool mfifoGIFrbTransfer()
+ 
+ 		// Need to do second transfer to wrap around
+ 		const uint secondTransQWC = qwc - MFIFOUntilEnd;
+-		const u32 transferred2 = WRITERING_DMA((u32*)src, secondTransQWC); // Second part
++		const u32 transferred2 = WRITERING_DMA((u32*)src, secondTransQWC).charged; // Second part
+ 
+-		gif.mfifocycles += (transferred2 + transferred) * 2;
++		gif.mfifocycles += (transferred2 + first.charged) * 2;
+ 	}
+ 	else
+-		gif.mfifocycles += transferred * 2;
++		gif.mfifocycles += first.charged * 2;
+ 
+ 	return true;
+ }
+@@ -591,7 +600,7 @@ static __fi void mfifoGIFchain()
+ 			return;
+ 		}
+ 
+-		gif.mfifocycles += WRITERING_DMA((u32*)pMem, gifch.qwc) * 2;
++		gif.mfifocycles += WRITERING_DMA((u32*)pMem, gifch.qwc).charged * 2;
+ 	}
+ 
+ 	return;
 diff --git a/pcsx2/Gif.h b/pcsx2/Gif.h
 index 7044d7d..a6adcc0 100644
 --- a/pcsx2/Gif.h
@@ -21642,7 +22075,7 @@ index 53abe0f..28dd7c3 100644
  	if (negative_key != GenericInputBinding::Unknown)
  	{
 diff --git a/pcsx2/ImGui/ImGuiOverlays.cpp b/pcsx2/ImGui/ImGuiOverlays.cpp
-index a984613..7938416 100644
+index 45c3f5d..6430b44 100644
 --- a/pcsx2/ImGui/ImGuiOverlays.cpp
 +++ b/pcsx2/ImGui/ImGuiOverlays.cpp
 @@ -1,6 +1,10 @@
@@ -24255,10 +24688,40 @@ index 255b6ea..be7ca63 100644
 +#endif
  } // namespace Patch
 diff --git a/pcsx2/Pcsx2Config.cpp b/pcsx2/Pcsx2Config.cpp
-index 51c34b9..526db8d 100644
+index 51c34b9..67246e9 100644
 --- a/pcsx2/Pcsx2Config.cpp
 +++ b/pcsx2/Pcsx2Config.cpp
-@@ -532,11 +532,13 @@ void Pcsx2Config::RecompilerOptions::LoadSave(SettingsWrapper& wrap)
+@@ -367,7 +367,7 @@ void Pcsx2Config::SpeedhackOptions::Set(SpeedHack id, int value)
+ 
+ bool Pcsx2Config::SpeedhackOptions::operator==(const SpeedhackOptions& right) const
+ {
+-	return OpEqu(bitset) && OpEqu(EECycleRate) && OpEqu(EECycleSkip);
++	return OpEqu(bitset) && OpEqu(EECycleRate) && OpEqu(EECycleSkip) && OpEqu(DiscReadRate) && OpEqu(DiscSeekRate);
+ }
+ 
+ bool Pcsx2Config::SpeedhackOptions::operator!=(const SpeedhackOptions& right) const
+@@ -391,6 +391,8 @@ Pcsx2Config::SpeedhackOptions& Pcsx2Config::SpeedhackOptions::DisableAll()
+ 	bitset = 0;
+ 	EECycleRate = 0;
+ 	EECycleSkip = 0;
++	DiscReadRate = 0;
++	DiscSeekRate = 0;
+ 
+ 	return *this;
+ }
+@@ -407,7 +409,11 @@ void Pcsx2Config::SpeedhackOptions::LoadSave(SettingsWrapper& wrap)
+ 	SettingsWrapBitBool(vuFlagHack);
+ 	SettingsWrapBitBool(vuThread);
+ 	SettingsWrapBitBool(vu1Instant);
++	SettingsWrapBitfield(DiscReadRate);
++	SettingsWrapBitfield(DiscSeekRate);
+ 
++	DiscReadRate = std::min(DiscReadRate, DISC_RATE_UNCAPPED);
++	DiscSeekRate = std::min(DiscSeekRate, DISC_RATE_UNCAPPED);
+ 	EECycleRate = std::clamp(EECycleRate, MIN_EE_CYCLE_RATE, MAX_EE_CYCLE_RATE);
+ 	EECycleSkip = std::min(EECycleSkip, MAX_EE_CYCLE_SKIP);
+ }
+@@ -532,11 +538,13 @@ void Pcsx2Config::RecompilerOptions::LoadSave(SettingsWrapper& wrap)
  	SettingsWrapBitBool(EnableVU1);
  	SettingsWrapBitBool(EnableFastmem);
  	SettingsWrapBitBool(PauseOnTLBMiss);
@@ -24272,7 +24735,7 @@ index 51c34b9..526db8d 100644
  	SettingsWrapBitBool(vu1Overflow);
  	SettingsWrapBitBool(vu1ExtraOverflow);
  	SettingsWrapBitBool(vu1SignOverflow);
-@@ -589,11 +591,17 @@ bool Pcsx2Config::CpuOptions::operator!=(const CpuOptions& right) const
+@@ -589,11 +597,17 @@ bool Pcsx2Config::CpuOptions::operator!=(const CpuOptions& right) const
  
  bool Pcsx2Config::CpuOptions::operator==(const CpuOptions& right) const
  {
@@ -24291,7 +24754,7 @@ index 51c34b9..526db8d 100644
  	FPUFPCR = DEFAULT_FPU_FP_CONTROL_REGISTER;
  
  	// Rounding defaults to nearest to match old behavior.
-@@ -602,7 +610,6 @@ Pcsx2Config::CpuOptions::CpuOptions()
+@@ -602,7 +616,6 @@ Pcsx2Config::CpuOptions::CpuOptions()
  
  	VU0FPCR = DEFAULT_VU_FP_CONTROL_REGISTER;
  	VU1FPCR = DEFAULT_VU_FP_CONTROL_REGISTER;
@@ -24299,7 +24762,7 @@ index 51c34b9..526db8d 100644
  }
  
  void Pcsx2Config::CpuOptions::ApplySanityCheck()
-@@ -632,6 +639,9 @@ void Pcsx2Config::CpuOptions::LoadSave(SettingsWrapper& wrap)
+@@ -632,6 +645,9 @@ void Pcsx2Config::CpuOptions::LoadSave(SettingsWrapper& wrap)
  	read_fpcr(VU1FPCR, "VU1");
  
  	SettingsWrapBitBool(ExtraMemory);
@@ -24309,7 +24772,7 @@ index 51c34b9..526db8d 100644
  
  	Recompiler.LoadSave(wrap);
  }
-@@ -837,6 +847,12 @@ bool Pcsx2Config::GSOptions::OptionsAreEqual(const GSOptions& right) const
+@@ -837,6 +853,12 @@ bool Pcsx2Config::GSOptions::OptionsAreEqual(const GSOptions& right) const
  		OpEqu(GSDumpCompression) &&
  		OpEqu(HWDownloadMode) &&
  		OpEqu(CASMode) &&
@@ -24322,7 +24785,7 @@ index 51c34b9..526db8d 100644
  		OpEqu(Dithering) &&
  		OpEqu(MaxAnisotropy) &&
  		OpEqu(SWExtraThreads) &&
-@@ -904,6 +920,11 @@ bool Pcsx2Config::GSOptions::OptionsAreEqual(const GSOptions& right) const
+@@ -904,6 +926,11 @@ bool Pcsx2Config::GSOptions::OptionsAreEqual(const GSOptions& right) const
  		OpEqu(Adapter) &&
  
  		OpEqu(HWDumpDirectory) &&
@@ -24334,7 +24797,7 @@ index 51c34b9..526db8d 100644
  		OpEqu(SWDumpDirectory));
  }
  
-@@ -1071,7 +1092,29 @@ void Pcsx2Config::GSOptions::LoadSave(SettingsWrapper& wrap)
+@@ -1071,7 +1098,29 @@ void Pcsx2Config::GSOptions::LoadSave(SettingsWrapper& wrap)
  	SettingsWrapIntEnumEx(GSDumpCompression, "GSDumpCompression");
  	SettingsWrapIntEnumEx(HWDownloadMode, "HWDownloadMode");
  	SettingsWrapIntEnumEx(CASMode, "CASMode");
@@ -24364,7 +24827,7 @@ index 51c34b9..526db8d 100644
  	SettingsWrapBitfieldEx(Dithering, "dithering_ps2");
  	SettingsWrapBitfieldEx(MaxAnisotropy, "MaxAnisotropy");
  	SettingsWrapBitfieldEx(SWExtraThreads, "extrathreads");
-@@ -1124,6 +1167,15 @@ void Pcsx2Config::GSOptions::LoadSave(SettingsWrapper& wrap)
+@@ -1124,6 +1173,15 @@ void Pcsx2Config::GSOptions::LoadSave(SettingsWrapper& wrap)
  
  	SettingsWrapEntry(Adapter);
  	SettingsWrapEntry(HWDumpDirectory);
@@ -24380,7 +24843,7 @@ index 51c34b9..526db8d 100644
  	if (!HWDumpDirectory.empty() && !Path::IsAbsolute(HWDumpDirectory))
  		HWDumpDirectory = Path::Combine(EmuFolders::DataRoot, HWDumpDirectory);
  	SettingsWrapEntry(SWDumpDirectory);
-@@ -1369,7 +1421,13 @@ void Pcsx2Config::DEV9Options::LoadSave(SettingsWrapper& wrap)
+@@ -1369,7 +1427,13 @@ void Pcsx2Config::DEV9Options::LoadSave(SettingsWrapper& wrap)
  			LoadIPHelper(Mask, maskStr);
  			LoadIPHelper(Gateway, gatewayStr);
  			LoadIPHelper(DNS1, dns1Str);
@@ -24394,7 +24857,7 @@ index 51c34b9..526db8d 100644
  		}
  
  		SettingsWrapEntry(AutoMask);
-@@ -2031,6 +2089,7 @@ void Pcsx2Config::LoadSaveCore(SettingsWrapper& wrap)
+@@ -2031,6 +2095,7 @@ void Pcsx2Config::LoadSaveCore(SettingsWrapper& wrap)
  	GS.LoadSave(wrap);
  	SPU2.LoadSave(wrap);
  	DEV9.LoadSave(wrap);
@@ -24402,7 +24865,7 @@ index 51c34b9..526db8d 100644
  	Gamefixes.LoadSave(wrap);
  	Profiler.LoadSave(wrap);
  	Savestate.LoadSave(wrap);
-@@ -2410,3 +2469,12 @@ std::string EmuFolders::GetOverridableResourcePath(std::string_view name)
+@@ -2410,3 +2475,12 @@ std::string EmuFolders::GetOverridableResourcePath(std::string_view name)
  
  	return upath;
  }
@@ -25090,7 +25553,7 @@ index 7ce6fff..e278392 100644
 +	static constexpr u32 AUTHENTICATED = 0x5a;
  } // namespace Terminator
 diff --git a/pcsx2/SPU2/Dma.cpp b/pcsx2/SPU2/Dma.cpp
-index 0027a59..4c95030 100644
+index 0027a59..4172e5b 100644
 --- a/pcsx2/SPU2/Dma.cpp
 +++ b/pcsx2/SPU2/Dma.cpp
 @@ -8,6 +8,7 @@
@@ -25112,7 +25575,17 @@ index 0027a59..4c95030 100644
  	u32 buff2end = 0;
  	if (buff1end > 0x100000)
  	{
-@@ -347,6 +350,10 @@ void V_Core::FinishDMAwrite()
+@@ -268,6 +271,9 @@ void V_Core::FinishDMAwrite()
+ 		cacheLine->Validated = false;
+ 		cacheLine++;
+ 	} while (cacheLine != &cacheEnd);
++	// The part that wrapped to the start of sound memory: its cached samples are stale too.
++	for (u32 cacheIdx = 0; cacheIdx < (buff2end + pcm_WordsPerBlock - 1) / pcm_WordsPerBlock; cacheIdx++)
++		pcm_cache_data[cacheIdx].Validated = false;
+ 
+ 	//ConLog( "* SPU2: Cache Clear Range!  TSA=0x%x, TDA=0x%x (low8=0x%x, high8=0x%x, len=0x%x)\n",
+ 	//	ActiveTSA, buff1end, flagTSA, flagTDA, clearLen );
+@@ -347,6 +353,10 @@ void V_Core::FinishDMAwrite()
  
  	DMAICounter = (DMAICounter - ReadSize) * CYCLES_PER_WORD;
  
@@ -25264,6 +25737,19 @@ index 239737c..7211d4e 100644
  	std::unique_ptr<BaseSavestateEntry>(new SavestateEntry_HwRegs),
  	std::unique_ptr<BaseSavestateEntry>(new SavestateEntry_IopHwRegs),
  	std::unique_ptr<BaseSavestateEntry>(new SavestateEntry_Scratchpad),
+diff --git a/pcsx2/Sif1.cpp b/pcsx2/Sif1.cpp
+index 7f7309a..16b88c4 100644
+--- a/pcsx2/Sif1.cpp
++++ b/pcsx2/Sif1.cpp
+@@ -343,7 +343,7 @@ __fi void dmaSIF1()
+ 
+ 	if (sif1ch.chcr.MOD == CHAIN_MODE && sif1ch.qwc > 0)
+ 	{
+-		if ((sif1ch.chcr.tag().ID == TAG_REFE) || (sif1ch.chcr.tag().ID == TAG_END) || (sif1ch.chcr.tag().IRQ && vif1ch.chcr.TIE))
++		if ((sif1ch.chcr.tag().ID == TAG_REFE) || (sif1ch.chcr.tag().ID == TAG_END) || (sif1ch.chcr.tag().IRQ && sif1ch.chcr.TIE))
+ 		{
+ 			sif1.ee.end = true;
+ 		}
 diff --git a/pcsx2/USB/usb-lightgun/guncon2.cpp b/pcsx2/USB/usb-lightgun/guncon2.cpp
 index ad40a8d..847d1dd 100644
 --- a/pcsx2/USB/usb-lightgun/guncon2.cpp
@@ -25458,7 +25944,7 @@ index 3356134..1324012 100644
  
  	static void pad_handle_data(USBDevice* dev, USBPacket* p)
 diff --git a/pcsx2/VMManager.cpp b/pcsx2/VMManager.cpp
-index f6fda22..78c2ee2 100644
+index 0f0ab05..27f439f 100644
 --- a/pcsx2/VMManager.cpp
 +++ b/pcsx2/VMManager.cpp
 @@ -40,9 +40,24 @@
@@ -26310,7 +26796,7 @@ index f6fda22..78c2ee2 100644
  	if (!USBopen())
  	{
  		Error::SetString(error, TRANSLATE_STR("VMManager", "Failed to initialize USB."));
-@@ -1772,11 +2391,26 @@ void VMManager::Shutdown(bool save_resume_state)
+@@ -1773,11 +2392,26 @@ void VMManager::Shutdown(bool save_resume_state)
  	if (GSDumpReplayer::IsReplayingDump())
  		GSDumpReplayer::Shutdown();
  	else
@@ -26337,7 +26823,7 @@ index f6fda22..78c2ee2 100644
  	FullscreenUI::OnVMDestroyed();
  	SaveStateSelectorUI::Clear();
  	UpdateInhibitScreensaver(false);
-@@ -1935,6 +2569,21 @@ std::string VMManager::GetCurrentSaveStateFileName(s32 slot, bool backup)
+@@ -1936,6 +2570,21 @@ std::string VMManager::GetCurrentSaveStateFileName(s32 slot, bool backup)
  	return GetSaveStateFileName(s_disc_serial.c_str(), s_disc_crc, slot, backup);
  }
  
@@ -26359,7 +26845,7 @@ index f6fda22..78c2ee2 100644
  bool VMManager::DoLoadState(const char* filename, Error* error)
  {
  	if (GSDumpReplayer::IsReplayingDump())
-@@ -1942,6 +2591,25 @@ bool VMManager::DoLoadState(const char* filename, Error* error)
+@@ -1943,6 +2592,25 @@ bool VMManager::DoLoadState(const char* filename, Error* error)
  		Error::SetString(error, TRANSLATE_STR("VMManager", "Cannot load state while replaying a GS dump."));
  		return false;
  	}
@@ -26385,7 +26871,7 @@ index f6fda22..78c2ee2 100644
  	GSCapture::FlushAudioOnly();
  	Host::OnSaveStateLoading(filename);
  
-@@ -2251,6 +2919,9 @@ void VMManager::UpdateTargetSpeed()
+@@ -2252,6 +2920,9 @@ void VMManager::UpdateTargetSpeed()
  	s_target_speed_can_sync_to_host = false;
  	s_target_speed_synced_to_host = false;
  	s_use_vsync_for_timing = false;
@@ -26395,7 +26881,7 @@ index f6fda22..78c2ee2 100644
  
  	if (EmuConfig.EmulationSpeed.SyncToHostRefreshRate)
  	{
-@@ -2258,13 +2929,55 @@ void VMManager::UpdateTargetSpeed()
+@@ -2259,13 +2930,55 @@ void VMManager::UpdateTargetSpeed()
  		// We can at least avoid the query in the first place if we're not using sync to host.
  		if (const std::optional<float> host_refresh_rate = GSGetHostRefreshRate(); host_refresh_rate.has_value())
  		{
@@ -26452,7 +26938,7 @@ index f6fda22..78c2ee2 100644
  
  			Console.WriteLn("Refresh rate: Host=%fhz Guest=%fhz Ratio=%f - %s %s",
  				host_refresh_rate.value(), frame_rate, host_to_guest_ratio,
-@@ -2308,10 +3021,64 @@ float VMManager::GetFrameRate()
+@@ -2309,10 +3022,64 @@ float VMManager::GetFrameRate()
  void VMManager::ResetFrameLimiter()
  {
  	s_limiter_frame_start = GetCPUTicks();
@@ -26517,7 +27003,7 @@ index f6fda22..78c2ee2 100644
  	if (s_target_speed == 0.0f || s_use_vsync_for_timing)
  		return;
  
-@@ -2329,6 +3096,13 @@ void VMManager::Internal::Throttle(bool vsync_start)
+@@ -2330,6 +3097,13 @@ void VMManager::Internal::Throttle(bool vsync_start)
  		return;
  	}
  
@@ -26531,7 +27017,7 @@ index f6fda22..78c2ee2 100644
  	// Conversion of delta from CPU ticks (microseconds) to milliseconds
  	const s32 msec = static_cast<s32>((sDeltaTime * -1000) / static_cast<s64>(GetTickFrequency()));
  
-@@ -2345,6 +3119,7 @@ void VMManager::Internal::Throttle(bool vsync_start)
+@@ -2346,6 +3120,7 @@ void VMManager::Internal::Throttle(bool vsync_start)
  	while (GetCPUTicks() < uExpectedEnd)
  	{
  	}
@@ -26539,7 +27025,7 @@ index f6fda22..78c2ee2 100644
  
  	if (!vsync_start)
  	{
-@@ -2464,6 +3239,11 @@ bool VMManager::ChangeGSDump(const std::string& path)
+@@ -2465,6 +3240,11 @@ bool VMManager::ChangeGSDump(const std::string& path)
  	return true;
  }
  
@@ -26551,7 +27037,7 @@ index f6fda22..78c2ee2 100644
  bool VMManager::IsElfFileName(const std::string_view path)
  {
  	return StringUtil::EndsWithNoCase(path, ".elf");
-@@ -2500,7 +3280,8 @@ bool VMManager::IsDiscFileName(const std::string_view path)
+@@ -2501,7 +3281,8 @@ bool VMManager::IsDiscFileName(const std::string_view path)
  
  bool VMManager::IsLoadableFileName(const std::string_view path)
  {
@@ -26561,7 +27047,7 @@ index f6fda22..78c2ee2 100644
  }
  
  #ifdef _WIN32
-@@ -2760,7 +3541,7 @@ void VMManager::UpdateCPUImplementations()
+@@ -2761,7 +3542,7 @@ void VMManager::UpdateCPUImplementations()
  	psxCpu = CHECK_IOPREC ? &psxRec : &psxInt;
  
  	CpuVU0 = EmuConfig.Cpu.Recompiler.EnableVU0 ? static_cast<BaseVUmicroCPU*>(&CpuMicroVU0) : static_cast<BaseVUmicroCPU*>(&CpuIntVU0);
@@ -26570,7 +27056,7 @@ index f6fda22..78c2ee2 100644
  #else
  	Cpu = &intCpu;
  	psxCpu = &psxInt;
-@@ -3005,6 +3786,10 @@ void VMManager::CheckForCPUConfigChanges(const Pcsx2Config& old_config)
+@@ -3006,6 +3787,10 @@ void VMManager::CheckForCPUConfigChanges(const Pcsx2Config& old_config)
  
  	Console.WriteLn("Updating CPU configuration...");
  	FPControlRegister::SetCurrent(EmuConfig.Cpu.FPUFPCR);
@@ -26581,7 +27067,7 @@ index f6fda22..78c2ee2 100644
  	Internal::ClearCPUExecutionCaches();
  	memBindConditionalHandlers();
  
-@@ -3043,6 +3828,13 @@ void VMManager::CheckForGSConfigChanges(const Pcsx2Config& old_config)
+@@ -3044,6 +3829,13 @@ void VMManager::CheckForGSConfigChanges(const Pcsx2Config& old_config)
  		UpdateTargetSpeed();
  		MTGS::UpdateVSyncMode();
  	}
@@ -26595,7 +27081,7 @@ index f6fda22..78c2ee2 100644
  
  	MTGS::ApplySettings();
  }
-@@ -3188,7 +3980,7 @@ void VMManager::ReloadPatches(bool reload_files, bool reload_enabled_list, bool
+@@ -3189,7 +3981,7 @@ void VMManager::ReloadPatches(bool reload_files, bool reload_enabled_list, bool
  	if (!HasValidVM())
  		return;
  
@@ -26604,7 +27090,7 @@ index f6fda22..78c2ee2 100644
  
  	// Might change widescreen mode.
  	if (Patch::ReloadPatchAffectingOptions())
-@@ -3707,7 +4499,21 @@ void VMManager::SetHardwareDependentDefaultSettings(SettingsInterface& si)
+@@ -3708,7 +4500,21 @@ void VMManager::SetHardwareDependentDefaultSettings(SettingsInterface& si)
  
  static void InitializeProcessorList()
  {
@@ -26626,7 +27112,7 @@ index f6fda22..78c2ee2 100644
  }
  
  void VMManager::SetHardwareDependentDefaultSettings(SettingsInterface& si)
-@@ -3722,8 +4528,66 @@ void VMManager::EnsureCPUInfoInitialized()
+@@ -3723,8 +4529,66 @@ void VMManager::EnsureCPUInfoInitialized()
  	std::call_once(s_processor_list_initialized, InitializeProcessorList);
  }
  
@@ -27024,7 +27510,7 @@ index 800f0ad..7b2db80 100644
  	Freeze(VU1.nextBlockCycles);
  	Freeze(VU1.xgkickaddr);
 diff --git a/pcsx2/VUops.cpp b/pcsx2/VUops.cpp
-index 617532c..bc71e9c 100644
+index da08e9f..bc71e9c 100644
 --- a/pcsx2/VUops.cpp
 +++ b/pcsx2/VUops.cpp
 @@ -3,6 +3,7 @@
@@ -27111,7 +27597,7 @@ index 617532c..bc71e9c 100644
 -		// Sticky flags (Affected by FSSET)
 -		if (VU->fmac[i].flagreg & (1 << REG_STATUS_FLAG))
 -			VU->VI[REG_STATUS_FLAG].UL = (VU->VI[REG_STATUS_FLAG].UL & 0x30) | (VU->fmac[i].statusflag & 0xFC0) | (VU->fmac[i].statusflag & 0xF);
--		else
+-		else if (VU->fmac[i].flagreg & (1 << REG_MAC_FLAG))
 -			VU->VI[REG_STATUS_FLAG].UL = (VU->VI[REG_STATUS_FLAG].UL & 0xFF0) | (VU->fmac[i].statusflag & 0xF) | ((VU->fmac[i].statusflag & 0xF) << 6);
 -		VU->VI[REG_MAC_FLAG].UL = VU->fmac[i].macflag;
 +		vuApplyFMACFlags(VU, VU->fmac[i]);
@@ -27233,7 +27719,8 @@ index 617532c..bc71e9c 100644
 -static __fi void _vuADD(VURegs* VU)
 +template <PS2Float (*Fn)(u32, u32), MACOpDst Dst>
 +static __fi void applyAccurateBinaryMACOpBroadcast(VURegs* VU, u32 bc)
-+{
+ {
+-	applyBinaryMACOp<_vuOpADD, MACOpDst::Fd>(VU);
 +	VECTOR* dst = _getDst<Dst>(VU);
 +	if (_XYZW == 0xf)
 +	{
@@ -27258,26 +27745,25 @@ index 617532c..bc71e9c 100644
 +	if (_Z) { const PS2Float z = Fn(VU->VF[_Fs_].i.z, bc); if (Dst == MACOpDst::Acc) vuSetAccOverflow(VU, 2, z); dst->i.z = VU_MACz_UPDATE(VU, z); } else VU_MACz_CLEAR(VU);
 +	if (_W) { const PS2Float w = Fn(VU->VF[_Fs_].i.w, bc); if (Dst == MACOpDst::Acc) vuSetAccOverflow(VU, 3, w); dst->i.w = VU_MACw_UPDATE(VU, w); } else VU_MACw_CLEAR(VU);
 +	VU_STAT_UPDATE(VU);
-+}
-+
-+static __fi float _vuOpADD(u32 fs, u32 ft)
- {
--	applyBinaryMACOp<_vuOpADD, MACOpDst::Fd>(VU);
-+	return vuDouble(fs) + vuDouble(ft);
  }
  
 -static __fi void vuADDbc(VURegs* VU, u32 bc)
-+static __fi PS2Float _vuAccurateOpADD(u32 fs, u32 ft)
++static __fi float _vuOpADD(u32 fs, u32 ft)
  {
 -	applyBinaryMACOpBroadcast<_vuOpADD, MACOpDst::Fd>(VU, bc);
-+	return PS2Float(fs).Add(PS2Float(ft));
++	return vuDouble(fs) + vuDouble(ft);
  }
  
 -static __fi void vuADDbc_addsubhack(VURegs* VU, u32 bc)
-+static __fi void _vuADD(VURegs* VU)
++static __fi PS2Float _vuAccurateOpADD(u32 fs, u32 ft)
  {
 -	if (CHECK_VUADDSUBHACK)
 -		applyBinaryMACOpBroadcast<vuADD_TriAceHack, MACOpDst::Fd>(VU, bc);
++	return PS2Float(fs).Add(PS2Float(ft));
++}
++
++static __fi void _vuADD(VURegs* VU)
++{
 +	if (vuUsesSoftFloat(VU))
 +		applyAccurateBinaryMACOp<_vuAccurateOpADD, MACOpDst::Fd>(VU);
  	else
@@ -27829,16 +28315,6 @@ index 617532c..bc71e9c 100644
 +	if (vuUsesSoftFloat(VU))
 +	{
 +		PS2Float ft = PS2Float(VU->VF[_Ft_].UL[_Ftf_]);
-+
-+		VU->statusflag &= ~0x30;
-+
-+		if (ft.Sign())
-+			VU->statusflag |= 0x410;
-+		VU->q.UL = PS2Float(ft).Sqrt().raw;
-+	}
-+	else
-+	{
-+		float ft = vuDouble(VU->VF[_Ft_].UL[_Ftf_]);
  
 -	VU->statusflag &= ~0x30;
 +		VU->statusflag &= ~0x30;
@@ -27847,6 +28323,16 @@ index 617532c..bc71e9c 100644
 -		VU->statusflag |= 0x10;
 -	VU->q.F = sqrt(fabs(ft));
 -	VU->q.F = vuDouble(VU->q.UL);
++		if (ft.Sign())
++			VU->statusflag |= 0x410;
++		VU->q.UL = PS2Float(ft).Sqrt().raw;
++	}
++	else
++	{
++		float ft = vuDouble(VU->VF[_Ft_].UL[_Ftf_]);
++
++		VU->statusflag &= ~0x30;
++
 +		if (VU->VF[_Ft_].UL[_Ftf_] & 0x80000000)
 +			VU->statusflag |= 0x10;
 +		VU->q.F = sqrt(fabs(ft));
@@ -28082,30 +28568,35 @@ index 617532c..bc71e9c 100644
  
  #define GET_VF0_FLAG(reg) (((reg) == 0) ? (1 << REG_VF0_FLAG) : 0)
  
--#define VUREGS_FDFSI(OP, ACC) \
+-#define VUREGS_FDFSI(OP, ACC, MAC) \
 +#define VUREGS_FDFSI(OP, ACC, FLAGS) \
  static __ri void _vuRegs##OP(const VURegs* VU, _VURegsNum *VUregsn) { \
  	VUregsn->pipe = VUPIPE_FMAC; \
  	VUregsn->VFwrite = _Fd_; \
-@@ -1932,7 +2376,7 @@ static __ri void _vuRegs##OP(const VURegs* VU, _VURegsNum *VUregsn) { \
+@@ -1932,11 +2376,11 @@ static __ri void _vuRegs##OP(const VURegs* VU, _VURegsNum *VUregsn) { \
  	VUregsn->VFread0 = _Fs_; \
  	VUregsn->VFr0xyzw= _XYZW; \
  	VUregsn->VFread1 = 0; \
--	VUregsn->VIwrite = 0; \
+-	VUregsn->VIwrite = ((MAC)?(1<<REG_MAC_FLAG):0); \
 +	VUregsn->VIwrite = (FLAGS) ? (1 << REG_MAC_FLAG) : 0; \
  	VUregsn->VIread  = (1 << REG_I)|((ACC)?(1<<REG_ACC_FLAG):0)|GET_VF0_FLAG(_Fs_); \
  }
  
+-#define VUREGS_FDFSQ(OP, ACC, MAC) \
++#define VUREGS_FDFSQ(OP, ACC) \
+ static __ri void _vuRegs##OP(const VURegs* VU, _VURegsNum *VUregsn) { \
+ 	VUregsn->pipe = VUPIPE_FMAC; \
+ 	VUregsn->VFwrite = _Fd_; \
 @@ -1944,11 +2388,11 @@ static __ri void _vuRegs##OP(const VURegs* VU, _VURegsNum *VUregsn) { \
  	VUregsn->VFread0 = _Fs_; \
  	VUregsn->VFr0xyzw= _XYZW; \
  	VUregsn->VFread1 = 0; \
--	VUregsn->VIwrite = 0; \
+-	VUregsn->VIwrite = ((MAC)?(1<<REG_MAC_FLAG):0); \
 +	VUregsn->VIwrite = 1 << REG_MAC_FLAG; \
  	VUregsn->VIread  = (1 << REG_Q)|((ACC)?(1<<REG_ACC_FLAG):0)|GET_VF0_FLAG(_Fs_); \
  }
  
--#define VUREGS_FDFSFT(OP, ACC) \
+-#define VUREGS_FDFSFT(OP, ACC, MAC) \
 +#define VUREGS_FDFSFT(OP, ACC, FLAGS) \
  static __ri void _vuRegs##OP(const VURegs* VU, _VURegsNum *VUregsn) { \
  	VUregsn->pipe = VUPIPE_FMAC; \
@@ -28114,12 +28605,12 @@ index 617532c..bc71e9c 100644
  	VUregsn->VFr0xyzw= _XYZW; \
  	VUregsn->VFread1 = _Ft_; \
  	VUregsn->VFr1xyzw= _XYZW; \
--	VUregsn->VIwrite = 0; \
+-	VUregsn->VIwrite = ((MAC)?(1<<REG_MAC_FLAG):0); \
 +	VUregsn->VIwrite = (FLAGS) ? (1 << REG_MAC_FLAG) : 0; \
  	VUregsn->VIread  = ((ACC)?(1<<REG_ACC_FLAG):0)|GET_VF0_FLAG(_Fs_)|GET_VF0_FLAG(_Ft_); \
  }
  
--#define VUREGS_FDFSFTxyzw(OP, xyzw, ACC) \
+-#define VUREGS_FDFSFTxyzw(OP, xyzw, ACC, MAC) \
 +#define VUREGS_FDFSFTxyzw(OP, xyzw, ACC, FLAGS) \
  static __ri void _vuRegs##OP(const VURegs* VU, _VURegsNum *VUregsn) { \
  	VUregsn->pipe = VUPIPE_FMAC; \
@@ -28128,15 +28619,15 @@ index 617532c..bc71e9c 100644
  	VUregsn->VFr0xyzw= _XYZW; \
  	VUregsn->VFread1 = _Ft_; \
  	VUregsn->VFr1xyzw= xyzw; \
--	VUregsn->VIwrite = 0; \
+-	VUregsn->VIwrite = ((MAC)?(1<<REG_MAC_FLAG):0); \
 +	VUregsn->VIwrite = (FLAGS) ? (1 << REG_MAC_FLAG) : 0; \
  	VUregsn->VIread  = ((ACC)?(1<<REG_ACC_FLAG):0)|GET_VF0_FLAG(_Fs_)|GET_VF0_FLAG(_Ft_); \
  }
  
--#define VUREGS_FDFSFTx(OP, ACC) VUREGS_FDFSFTxyzw(OP, 8, ACC)
--#define VUREGS_FDFSFTy(OP, ACC) VUREGS_FDFSFTxyzw(OP, 4, ACC)
--#define VUREGS_FDFSFTz(OP, ACC) VUREGS_FDFSFTxyzw(OP, 2, ACC)
--#define VUREGS_FDFSFTw(OP, ACC) VUREGS_FDFSFTxyzw(OP, 1, ACC)
+-#define VUREGS_FDFSFTx(OP, ACC, MAC) VUREGS_FDFSFTxyzw(OP, 8, ACC, MAC)
+-#define VUREGS_FDFSFTy(OP, ACC, MAC) VUREGS_FDFSFTxyzw(OP, 4, ACC, MAC)
+-#define VUREGS_FDFSFTz(OP, ACC, MAC) VUREGS_FDFSFTxyzw(OP, 2, ACC, MAC)
+-#define VUREGS_FDFSFTw(OP, ACC, MAC) VUREGS_FDFSFTxyzw(OP, 1, ACC, MAC)
 +#define VUREGS_FDFSFTx(OP, ACC, FLAGS) VUREGS_FDFSFTxyzw(OP, 8, ACC, FLAGS)
 +#define VUREGS_FDFSFTy(OP, ACC, FLAGS) VUREGS_FDFSFTxyzw(OP, 4, ACC, FLAGS)
 +#define VUREGS_FDFSFTz(OP, ACC, FLAGS) VUREGS_FDFSFTxyzw(OP, 2, ACC, FLAGS)
@@ -28148,7 +28639,7 @@ index 617532c..bc71e9c 100644
  	VUregsn->VFread0 = _Fs_; \
  	VUregsn->VFr0xyzw= _XYZW; \
  	VUregsn->VFread1 = 0; \
--	VUregsn->VIwrite = (1<<REG_ACC_FLAG); \
+-	VUregsn->VIwrite = (1<<REG_ACC_FLAG)|(1<<REG_MAC_FLAG); \
 +	VUregsn->VIwrite = (1<<REG_ACC_FLAG) | (1 << REG_MAC_FLAG); \
  	VUregsn->VIread  = (1 << REG_I)|GET_VF0_FLAG(_Fs_)|(((readacc)||_XYZW!=15)?(1<<REG_ACC_FLAG):0); \
  }
@@ -28157,7 +28648,7 @@ index 617532c..bc71e9c 100644
  	VUregsn->VFread0 = _Fs_; \
  	VUregsn->VFr0xyzw= _XYZW; \
  	VUregsn->VFread1 = 0; \
--	VUregsn->VIwrite = (1<<REG_ACC_FLAG); \
+-	VUregsn->VIwrite = (1<<REG_ACC_FLAG)|(1<<REG_MAC_FLAG); \
 +	VUregsn->VIwrite = (1<<REG_ACC_FLAG) | (1 << REG_MAC_FLAG); \
  	VUregsn->VIread  = (1 << REG_Q)|GET_VF0_FLAG(_Fs_)|(((readacc)||_XYZW!=15)?(1<<REG_ACC_FLAG):0); \
  }
@@ -28166,7 +28657,7 @@ index 617532c..bc71e9c 100644
  	VUregsn->VFr0xyzw= _XYZW; \
  	VUregsn->VFread1 = _Ft_; \
  	VUregsn->VFr1xyzw= _XYZW; \
--	VUregsn->VIwrite = (1<<REG_ACC_FLAG); \
+-	VUregsn->VIwrite = (1<<REG_ACC_FLAG)|(1<<REG_MAC_FLAG); \
 +	VUregsn->VIwrite = (1<<REG_ACC_FLAG) | (1 << REG_MAC_FLAG); \
  	VUregsn->VIread  = GET_VF0_FLAG(_Fs_)|GET_VF0_FLAG(_Ft_)|(((readacc)||_XYZW!=15)?(1<<REG_ACC_FLAG):0); \
  }
@@ -28175,7 +28666,7 @@ index 617532c..bc71e9c 100644
  	VUregsn->VFr0xyzw= _XYZW; \
  	VUregsn->VFread1 = _Ft_; \
  	VUregsn->VFr1xyzw= xyzw; \
--	VUregsn->VIwrite = (1<<REG_ACC_FLAG); \
+-	VUregsn->VIwrite = (1<<REG_ACC_FLAG)|(1<<REG_MAC_FLAG); \
 +	VUregsn->VIwrite = (1<<REG_ACC_FLAG) | (1 << REG_MAC_FLAG); \
  	VUregsn->VIread  = GET_VF0_FLAG(_Fs_)|GET_VF0_FLAG(_Ft_)|(((readacc)||_XYZW!=15)?(1<<REG_ACC_FLAG):0); \
  }
@@ -28184,15 +28675,16 @@ index 617532c..bc71e9c 100644
  
  VUREGS_FTFS(ABS);
  
--VUREGS_FDFSFT(ADD, 0);
--VUREGS_FDFSI(ADDi, 0);
+-VUREGS_FDFSFT(ADD, 0, 1);
+-VUREGS_FDFSI(ADDi, 0, 1);
+-VUREGS_FDFSQ(ADDq, 0, 1);
+-VUREGS_FDFSFTx(ADDx, 0, 1);
+-VUREGS_FDFSFTy(ADDy, 0, 1);
+-VUREGS_FDFSFTz(ADDz, 0, 1);
+-VUREGS_FDFSFTw(ADDw, 0, 1);
 +VUREGS_FDFSFT(ADD, 0, true);
 +VUREGS_FDFSI(ADDi, 0, true);
- VUREGS_FDFSQ(ADDq, 0);
--VUREGS_FDFSFTx(ADDx, 0);
--VUREGS_FDFSFTy(ADDy, 0);
--VUREGS_FDFSFTz(ADDz, 0);
--VUREGS_FDFSFTw(ADDw, 0);
++VUREGS_FDFSQ(ADDq, 0);
 +VUREGS_FDFSFTx(ADDx, 0, true);
 +VUREGS_FDFSFTy(ADDy, 0, true);
 +VUREGS_FDFSFTz(ADDz, 0, true);
@@ -28204,15 +28696,16 @@ index 617532c..bc71e9c 100644
  VUREGS_ACCFSFTz(ADDAz, 0);
  VUREGS_ACCFSFTw(ADDAw, 0);
  
--VUREGS_FDFSFT(SUB, 0);
--VUREGS_FDFSI(SUBi, 0);
+-VUREGS_FDFSFT(SUB, 0, 1);
+-VUREGS_FDFSI(SUBi, 0, 1);
+-VUREGS_FDFSQ(SUBq, 0, 1);
+-VUREGS_FDFSFTx(SUBx, 0, 1);
+-VUREGS_FDFSFTy(SUBy, 0, 1);
+-VUREGS_FDFSFTz(SUBz, 0, 1);
+-VUREGS_FDFSFTw(SUBw, 0, 1);
 +VUREGS_FDFSFT(SUB, 0, true);
 +VUREGS_FDFSI(SUBi, 0, true);
- VUREGS_FDFSQ(SUBq, 0);
--VUREGS_FDFSFTx(SUBx, 0);
--VUREGS_FDFSFTy(SUBy, 0);
--VUREGS_FDFSFTz(SUBz, 0);
--VUREGS_FDFSFTw(SUBw, 0);
++VUREGS_FDFSQ(SUBq, 0);
 +VUREGS_FDFSFTx(SUBx, 0, true);
 +VUREGS_FDFSFTy(SUBy, 0, true);
 +VUREGS_FDFSFTz(SUBz, 0, true);
@@ -28220,38 +28713,42 @@ index 617532c..bc71e9c 100644
  
  VUREGS_ACCFSFT(SUBA, 0);
  VUREGS_ACCFSI(SUBAi, 0);
-@@ -2137,12 +2581,12 @@ static __ri void _vuRegs##OP(const VURegs* VU, _VURegsNum *VUregsn) { \
+@@ -2137,13 +2581,13 @@ static __ri void _vuRegs##OP(const VURegs* VU, _VURegsNum *VUregsn) { \
  		VUregsn->VFr0xyzw= _XYZW; \
  		VUregsn->VFread1 = _Ft_; \
  		VUregsn->VFr1xyzw= xyzw; \
--		VUregsn->VIwrite = ((ACC)?(1<<REG_ACC_FLAG):0); \
+-		VUregsn->VIwrite = ((ACC)?(1<<REG_ACC_FLAG):0)|(1<<REG_MAC_FLAG); \
 +		VUregsn->VIwrite = ((ACC)?(1<<REG_ACC_FLAG):0) | (1 << REG_MAC_FLAG); \
  		VUregsn->VIread  = GET_VF0_FLAG(_Fs_)|(((ACC)&&(_XYZW!=15))?(1<<REG_ACC_FLAG):0); \
  }
  
--VUREGS_FDFSFT(MUL, 0);
--VUREGS_FDFSI(MULi, 0);
+-VUREGS_FDFSFT(MUL, 0, 1);
+-VUREGS_FDFSI(MULi, 0, 1);
+-VUREGS_FDFSQ(MULq, 0, 1);
 +VUREGS_FDFSFT(MUL, 0, true);
 +VUREGS_FDFSI(MULi, 0, true);
- VUREGS_FDFSQ(MULq, 0);
++VUREGS_FDFSQ(MULq, 0);
  VUREGS_FDFSFTxyzw_MUL(MULx, 0, 8);
  VUREGS_FDFSFTxyzw_MUL(MULy, 0, 4);
-@@ -2157,8 +2601,8 @@ VUREGS_FDFSFTxyzw_MUL(MULAy, 1, 4);
+ VUREGS_FDFSFTxyzw_MUL(MULz, 0, 2);
+@@ -2157,9 +2601,9 @@ VUREGS_FDFSFTxyzw_MUL(MULAy, 1, 4);
  VUREGS_FDFSFTxyzw_MUL(MULAz, 1, 2);
  VUREGS_FDFSFTxyzw_MUL(MULAw, 1, 1);
  
--VUREGS_FDFSFT(MADD, 1);
--VUREGS_FDFSI(MADDi, 1);
+-VUREGS_FDFSFT(MADD, 1, 1);
+-VUREGS_FDFSI(MADDi, 1, 1);
+-VUREGS_FDFSQ(MADDq, 1, 1);
 +VUREGS_FDFSFT(MADD, 1, true);
 +VUREGS_FDFSI(MADDi, 1, true);
- VUREGS_FDFSQ(MADDq, 1);
++VUREGS_FDFSQ(MADDq, 1);
  
  #define VUREGS_FDFSFT_0_xyzw(OP, xyzw) \
+ static __ri void _vuRegs##OP(const VURegs* VU, _VURegsNum *VUregsn) { \
 @@ -2170,7 +2614,7 @@ static __ri void _vuRegs##OP(const VURegs* VU, _VURegsNum *VUregsn) { \
  	VUregsn->VFr0xyzw= _XYZW; \
  	VUregsn->VFread1 = _Ft_; \
  	VUregsn->VFr1xyzw= xyzw; \
--	VUregsn->VIwrite = 0; \
+-	VUregsn->VIwrite = (1<<REG_MAC_FLAG); \
 +	VUregsn->VIwrite = 1 << REG_MAC_FLAG; \
  	VUregsn->VIread  = (1<<REG_ACC_FLAG)|(_Ft_ ? GET_VF0_FLAG(_Fs_) : 0); \
  }
@@ -28260,7 +28757,7 @@ index 617532c..bc71e9c 100644
  	VUregsn->VFr0xyzw= _XYZW;
  	VUregsn->VFread1 = _Ft_;
  	VUregsn->VFr1xyzw= 1;
--	VUregsn->VIwrite = 0;
+-	VUregsn->VIwrite = (1<<REG_MAC_FLAG);
 +	VUregsn->VIwrite = 1 << REG_MAC_FLAG;
  	VUregsn->VIread  = (1<<REG_ACC_FLAG)|GET_VF0_FLAG(_Fs_);
  }
@@ -28269,15 +28766,16 @@ index 617532c..bc71e9c 100644
  VUREGS_ACCFSFTz(MADDAz, 1);
  VUREGS_ACCFSFTw(MADDAw, 1);
  
--VUREGS_FDFSFT(MSUB, 1);
--VUREGS_FDFSI(MSUBi, 1);
+-VUREGS_FDFSFT(MSUB, 1, 1);
+-VUREGS_FDFSI(MSUBi, 1, 1);
+-VUREGS_FDFSQ(MSUBq, 1, 1);
+-VUREGS_FDFSFTx(MSUBx, 1, 1);
+-VUREGS_FDFSFTy(MSUBy, 1, 1);
+-VUREGS_FDFSFTz(MSUBz, 1, 1);
+-VUREGS_FDFSFTw(MSUBw, 1, 1);
 +VUREGS_FDFSFT(MSUB, 1, true);
 +VUREGS_FDFSI(MSUBi, 1, true);
- VUREGS_FDFSQ(MSUBq, 1);
--VUREGS_FDFSFTx(MSUBx, 1);
--VUREGS_FDFSFTy(MSUBy, 1);
--VUREGS_FDFSFTz(MSUBz, 1);
--VUREGS_FDFSFTw(MSUBw, 1);
++VUREGS_FDFSQ(MSUBq, 1);
 +VUREGS_FDFSFTx(MSUBx, 1, true);
 +VUREGS_FDFSFTy(MSUBy, 1, true);
 +VUREGS_FDFSFTz(MSUBz, 1, true);
@@ -28289,12 +28787,12 @@ index 617532c..bc71e9c 100644
  VUREGS_ACCFSFTz(MSUBAz, 1);
  VUREGS_ACCFSFTw(MSUBAw, 1);
  
--VUREGS_FDFSFT(MAX, 0);
--VUREGS_FDFSI(MAXi, 0);
--VUREGS_FDFSFTx(MAXx_, 0);
--VUREGS_FDFSFTy(MAXy_, 0);
--VUREGS_FDFSFTz(MAXz_, 0);
--VUREGS_FDFSFTw(MAXw_, 0);
+-VUREGS_FDFSFT(MAX, 0, 0);
+-VUREGS_FDFSI(MAXi, 0, 0);
+-VUREGS_FDFSFTx(MAXx_, 0, 0);
+-VUREGS_FDFSFTy(MAXy_, 0, 0);
+-VUREGS_FDFSFTz(MAXz_, 0, 0);
+-VUREGS_FDFSFTw(MAXw_, 0, 0);
 +VUREGS_FDFSFT(MAX, 0, false);
 +VUREGS_FDFSI(MAXi, 0, false);
 +VUREGS_FDFSFTx(MAXx_, 0, false);
@@ -28308,12 +28806,12 @@ index 617532c..bc71e9c 100644
  	_vuRegsMAXw_(VU, VUregsn);
  }
  
--VUREGS_FDFSFT(MINI, 0);
--VUREGS_FDFSI(MINIi, 0);
--VUREGS_FDFSFTx(MINIx, 0);
--VUREGS_FDFSFTy(MINIy, 0);
--VUREGS_FDFSFTz(MINIz, 0);
--VUREGS_FDFSFTw(MINIw, 0);
+-VUREGS_FDFSFT(MINI, 0, 0);
+-VUREGS_FDFSI(MINIi, 0, 0);
+-VUREGS_FDFSFTx(MINIx, 0, 0);
+-VUREGS_FDFSFTy(MINIy, 0, 0);
+-VUREGS_FDFSFTz(MINIz, 0, 0);
+-VUREGS_FDFSFTw(MINIw, 0, 0);
 +VUREGS_FDFSFT(MINI, 0, false);
 +VUREGS_FDFSI(MINIi, 0, false);
 +VUREGS_FDFSFTx(MINIx, 0, false);
@@ -28327,7 +28825,7 @@ index 617532c..bc71e9c 100644
  	VUregsn->VFr0xyzw= 0xE;
  	VUregsn->VFread1 = _Ft_;
  	VUregsn->VFr1xyzw= 0xE;
--	VUregsn->VIwrite = 1<<REG_ACC_FLAG;
+-	VUregsn->VIwrite = (1<<REG_ACC_FLAG)|(1<<REG_MAC_FLAG);
 +	VUregsn->VIwrite = (1<<REG_ACC_FLAG) | (1 << REG_MAC_FLAG);
  	VUregsn->VIread  = GET_VF0_FLAG(_Fs_)|GET_VF0_FLAG(_Ft_)|(1<<REG_ACC_FLAG);
  }
@@ -28336,7 +28834,7 @@ index 617532c..bc71e9c 100644
  	VUregsn->VFr0xyzw= 0xE;
  	VUregsn->VFread1 = _Ft_;
  	VUregsn->VFr1xyzw= 0xE;
--	VUregsn->VIwrite = 0;
+-	VUregsn->VIwrite = 1<<REG_MAC_FLAG;
 +	VUregsn->VIwrite = 1 << REG_MAC_FLAG;
  	VUregsn->VIread  = GET_VF0_FLAG(_Fs_)|GET_VF0_FLAG(_Ft_)|(1<<REG_ACC_FLAG);
  }
@@ -30464,7 +30962,7 @@ index ea33fa9..ff4007d 100644
  			if (m_cfc2_pc != apc)
  				DevCon.WriteLn("CTC2 at %08X paired with CFC2 %08X", apc, m_cfc2_pc);
 diff --git a/pcsx2/x86/ix86-32/iR5900.cpp b/pcsx2/x86/ix86-32/iR5900.cpp
-index 026197c..2067eb2 100644
+index 026197c..fe0ec7d 100644
 --- a/pcsx2/x86/ix86-32/iR5900.cpp
 +++ b/pcsx2/x86/ix86-32/iR5900.cpp
 @@ -18,6 +18,9 @@
@@ -30634,7 +31132,21 @@ index 026197c..2067eb2 100644
  	{
  		xMOV(rax, ptr64[&cpuRegs.nextEventCycle]);
  		xADD(ptr64[&cpuRegs.cycle], scaleblockcycles());
-@@ -1987,7 +2047,7 @@ static void PreBlockCheck(u32 blockpc)
+@@ -1401,7 +1461,12 @@ static void iBranchTest(u32 newpc)
+ 	else
+ 	{
+ 		xMOV(rax, ptr64[&cpuRegs.cycle]);
+-		xADD(rax, scaleblockcycles());
++		// (INC for one cycle, a byte shorter; the SUB below sets the flags. After LWTS-Dev's pcsx2-performance.)
++		const u32 block_cycles = scaleblockcycles();
++		if (block_cycles == 1)
++			xINC(rax);
++		else
++			xADD(rax, block_cycles);
+ 		xMOV(ptr64[&cpuRegs.cycle], rax); // update cycles
+ 		xSUB(rax, ptr64[&cpuRegs.nextEventCycle]);
+ 
+@@ -1987,7 +2052,7 @@ static void PreBlockCheck(u32 blockpc)
  			std::fprintf(fp, " %s: %08X%08X%08X%08X", R3000A::disRNameGPR[i], cpuRegs.GPR.r[i].UL[3], cpuRegs.GPR.r[i].UL[2], cpuRegs.GPR.r[i].UL[1], cpuRegs.GPR.r[i].UL[0]);
  		}
  #if 1
@@ -30643,7 +31155,7 @@ index 026197c..2067eb2 100644
  		for (int i = 0; i < 32; i++)
  			std::fprintf(fp, " %08X", fpuRegs.fpr[i].UL);
  #endif
-@@ -2023,6 +2083,9 @@ static void PreBlockCheck(u32 blockpc)
+@@ -2023,6 +2088,9 @@ static void PreBlockCheck(u32 blockpc)
  void dyna_block_discard(u32 start, u32 sz)
  {
  	eeRecPerfLog.Write(Color_StrongGray, "Clearing Manual Block @ 0x%08X  [size=%d]", start, sz * 4);
@@ -30653,7 +31165,7 @@ index 026197c..2067eb2 100644
  	recClear(start, sz);
  }
  
-@@ -2031,6 +2094,9 @@ void dyna_block_discard(u32 start, u32 sz)
+@@ -2031,6 +2099,9 @@ void dyna_block_discard(u32 start, u32 sz)
  // and the block is re-assigned for write protection.
  void dyna_page_reset(u32 start, u32 sz)
  {
@@ -30663,7 +31175,7 @@ index 026197c..2067eb2 100644
  	recClear(start & ~0xfffUL, 0x400);
  	manual_counter[start >> 12]++;
  	mmap_MarkCountedRamPage(start);
-@@ -2189,8 +2255,129 @@ static bool recSkipTimeoutLoop(s32 reg, bool is_timeout_loop)
+@@ -2189,8 +2260,129 @@ static bool recSkipTimeoutLoop(s32 reg, bool is_timeout_loop)
  	return true;
  }
  
@@ -30793,7 +31305,7 @@ index 026197c..2067eb2 100644
  	u32 i = 0;
  	u32 willbranch3 = 0;
  
-@@ -2316,6 +2503,13 @@ static void recRecompile(const u32 startpc)
+@@ -2316,6 +2508,13 @@ static void recRecompile(const u32 startpc)
  	const int n1 = isBreakpointNeeded(i);
  	const int n2 = isMemcheckNeeded(i);
  	const int n = std::max<int>(n1, n2);
@@ -30807,7 +31319,7 @@ index 026197c..2067eb2 100644
  	if (n != 0)
  	{
  		s_nEndBlock = i + n * 4;
-@@ -2551,6 +2745,19 @@ StartRecomp:
+@@ -2551,6 +2750,19 @@ StartRecomp:
  		is_timeout_loop = false;
  	}
  
@@ -30827,6 +31339,238 @@ index 026197c..2067eb2 100644
  	// rec info //
  	bool has_cop2_instructions = false;
  	{
+diff --git a/pcsx2/x86/ix86-32/iR5900AritImm.cpp b/pcsx2/x86/ix86-32/iR5900AritImm.cpp
+index ab15ea4..3aa4617 100644
+--- a/pcsx2/x86/ix86-32/iR5900AritImm.cpp
++++ b/pcsx2/x86/ix86-32/iR5900AritImm.cpp
+@@ -190,9 +190,37 @@ static void recLogicalOpI(int info, LogicalOp op)
+ 	}
+ }
+ 
++// ANDI's immediate is zero-extended and below 2^16, and a 32-bit write clears the upper half: 0xff and 0xffff are a
++// single zero-extending move, any other mask a 32-bit move and AND (no REX.W). After LWTS-Dev's pcsx2-performance.
+ static void recANDI_(int info)
+ {
+-	recLogicalOpI(info, LogicalOp::AND);
++	const xRegister32 dest(EEREC_T);
++	if (_ImmU_ == 0)
++	{
++		xXOR(dest, dest);
++		return;
++	}
++
++	if (_ImmU_ == 0xff)
++	{
++		if (info & PROCESS_EE_S)
++			xMOVZX(dest, xRegister8(xRegister32(EEREC_S)));
++		else
++			xMOVZX(dest, ptr8[&cpuRegs.GPR.r[_Rs_].UC[0]]);
++		return;
++	}
++
++	if (_ImmU_ == 0xffff)
++	{
++		if (info & PROCESS_EE_S)
++			xMOVZX(dest, xRegister16(EEREC_S));
++		else
++			xMOVZX(dest, ptr16[&cpuRegs.GPR.r[_Rs_].US[0]]);
++		return;
++	}
++
++	recMoveStoT(info);
++	xAND(dest, _ImmU_);
+ }
+ 
+ EERECOMPILE_CODEX(eeRecompileCodeRC1, ANDI, XMMINFO_WRITET | XMMINFO_READS | XMMINFO_64BITOP);
+diff --git a/pcsx2/x86/ix86-32/iR5900LoadStore.cpp b/pcsx2/x86/ix86-32/iR5900LoadStore.cpp
+index 9540eb3..09f9cf9 100644
+--- a/pcsx2/x86/ix86-32/iR5900LoadStore.cpp
++++ b/pcsx2/x86/ix86-32/iR5900LoadStore.cpp
+@@ -60,6 +60,23 @@ using namespace Interpreter::OpcodeImpl;
+ 
+ //////////////////////////////////////////////////////////////////////////////////////////
+ //
++// arg1 = Rs + Imm (Rs not a constant). Rs already in a host register: one LEA instead of a move and an add (the
++// 32-bit LEA truncates as the 32-bit add did; flags are not live here). After LWTS-Dev's pcsx2-performance.
++static void recAddressToArg1()
++{
++	const int base = _Imm_ ? _checkX86reg(X86TYPE_GPR, _Rs_, MODE_READ) : -1;
++	if (base >= 0)
++	{
++		xLEA(arg1regd, ptr[xAddressReg(base) + _Imm_], true);
++	}
++	else
++	{
++		_eeMoveGPRtoR(arg1regd, _Rs_);
++		if (_Imm_ != 0)
++			xADD(arg1regd, _Imm_);
++	}
++}
++
+ static void recLoadQuad(u32 bits, bool sign)
+ {
+ 	pxAssume(bits == 128);
+@@ -123,9 +140,7 @@ static void recLoad(u32 bits, bool sign)
+ 	{
+ 		// Load arg1 with the source memory address that we're reading from.
+ 		_freeX86reg(arg1regd);
+-		_eeMoveGPRtoR(arg1regd, _Rs_);
+-		if (_Imm_ != 0)
+-			xADD(arg1regd, _Imm_);
++		recAddressToArg1();
+ 
+ 		x86reg = vtlb_DynGenReadNonQuad(bits, sign, false, arg1regd.GetId(), alloc_cb);
+ 	}
+@@ -179,10 +194,8 @@ static void recStore(u32 bits)
+ 	{
+ 		if (_Rs_ != 0)
+ 		{
+-			// TODO(Stenzek): Preload Rs when it's live. Turn into LEA.
+-			_eeMoveGPRtoR(arg1regd, _Rs_);
+-			if (_Imm_ != 0)
+-				xADD(arg1regd, _Imm_);
++			// TODO(Stenzek): Preload Rs when it's live.
++			recAddressToArg1();
+ 		}
+ 		else
+ 		{
+diff --git a/pcsx2/x86/ix86-32/iR5900Move.cpp b/pcsx2/x86/ix86-32/iR5900Move.cpp
+index 38eff41..48f6987 100644
+--- a/pcsx2/x86/ix86-32/iR5900Move.cpp
++++ b/pcsx2/x86/ix86-32/iR5900Move.cpp
+@@ -45,6 +45,15 @@ void recLUI()
+ 	if (!_Rt_)
+ 		return;
+ 
++	// Rt already holds this constant (an assembler's "lui at" again around hardware register writes): nothing changes,
++	// and its write-back is not repeated. After LWTS-Dev's pcsx2-performance.
++	const s64 value = static_cast<s32>(cpuRegs.code << 16);
++	if (GPR_IS_CONST1(_Rt_) && g_cpuConstRegs[_Rt_].SD[0] == value)
++	{
++		EE::Profiler.EmitOp(eeOpcode::LUI);
++		return;
++	}
++
+ 	// need to flush the upper 64 bits for xmm
+ 	GPR_DEL_CONST(_Rt_);
+ 	_deleteGPRtoX86reg(_Rt_, DELETE_REG_FREE_NO_WRITEBACK);
+diff --git a/pcsx2/x86/ix86-32/iR5900MultDiv.cpp b/pcsx2/x86/ix86-32/iR5900MultDiv.cpp
+index 0d1c67a..46bd883 100644
+--- a/pcsx2/x86/ix86-32/iR5900MultDiv.cpp
++++ b/pcsx2/x86/ix86-32/iR5900MultDiv.cpp
+@@ -4,6 +4,7 @@
+ #include "Common.h"
+ #include "R5900OpcodeTables.h"
+ #include "x86/iR5900.h"
++#include <bit>
+ 
+ using namespace x86Emitter;
+ 
+@@ -339,7 +340,8 @@ static void recDIVconst(int upper)
+ 		quot = (g_cpuConstRegs[_Rs_].SL[0] < 0) ? 1 : -1;
+ 		rem = g_cpuConstRegs[_Rs_].SL[0];
+ 	}
+-	recWritebackConstHILO((u64)quot | ((u64)rem << 32), 0, upper);
++	// (Through u32: a negative quotient sign-extended into the upper half set every bit of HI.)
++	recWritebackConstHILO(static_cast<u64>(static_cast<u32>(quot)) | (static_cast<u64>(static_cast<u32>(rem)) << 32), 0, upper);
+ }
+ 
+ static void recDIV_const()
+@@ -415,6 +417,58 @@ static void recDIVsuper(int info, bool sign, bool upper, int process)
+ 	recWritebackHILO(info, false, upper);
+ }
+ 
++// Rt is a constant and Rs is not: the divisor's special cases are settled while compiling (after LWTS-Dev's
++// pcsx2-performance). 0 as recDIVsuper's divide by zero; 1 and (signed) -1 with no division (-0x80000000 is
++// 0x80000000 remainder 0, recDIVsuper's overflow case); an unsigned power of two by a shift and a mask; any other
++// with the host's division and none of the checks (|divisor| >= 2 cannot overflow or fault). Needs testing.
++static void recDivideByConstant(int info, bool sign, bool upper)
++{
++	const u32 divisor = g_cpuConstRegs[_Rt_].UL[0];
++	_eeMoveGPRtoR(rax, _Rs_);
++	if (divisor == 0)
++	{
++		xMOV(edx, eax);
++		if (sign) //set EAX to (EAX < 0)?1:-1
++		{
++			xSAR(eax, 31); //(EAX < 0)?-1:0
++			xSHL(eax, 1); //(EAX < 0)?-2:0
++			xNOT(eax); //(EAX < 0)?1:-1
++		}
++		else
++			xMOV(eax, 0xffffffff);
++	}
++	else if (divisor == 1 || (sign && divisor == 0xffffffffu))
++	{
++		if (divisor != 1)
++			xNEG(eax);
++		xXOR(edx, edx);
++	}
++	else if (!sign && std::has_single_bit(divisor))
++	{
++		xMOV(edx, eax);
++		xAND(edx, static_cast<s32>(divisor - 1));
++		xSHR(eax, static_cast<u8>(std::countr_zero(divisor)));
++	}
++	else
++	{
++		const xRegister32 divisor_reg((info & PROCESS_EE_T) ? EEREC_T : ecx.GetId());
++		pxAssert(divisor_reg.GetId() != edx.GetId());
++		if (!(info & PROCESS_EE_T))
++			xMOV(divisor_reg, divisor);
++		if (sign)
++		{
++			xCDQ();
++			xDIV(divisor_reg);
++		}
++		else
++		{
++			xXOR(edx, edx);
++			xUDIV(divisor_reg);
++		}
++	}
++	recWritebackHILO(info, false, upper);
++}
++
+ static void recDIV_(int info)
+ {
+ 	recDIVsuper(info, 1, 0, 0);
+@@ -427,7 +481,7 @@ static void recDIV_consts(int info)
+ 
+ static void recDIV_constt(int info)
+ {
+-	recDIVsuper(info, 1, 0, PROCESS_CONSTT);
++	recDivideByConstant(info, true, false);
+ }
+ 
+ // We handle S reading in the routine itself, since it needs to go into eax.
+@@ -468,7 +522,7 @@ static void recDIVU_consts(int info)
+ 
+ static void recDIVU_constt(int info)
+ {
+-	recDIVsuper(info, false, false, PROCESS_CONSTT);
++	recDivideByConstant(info, false, false);
+ }
+ 
+ EERECOMPILE_CODERC0(DIVU, /*XMMINFO_READS |*/ XMMINFO_READT);
+@@ -490,7 +544,7 @@ static void recDIV1_consts(int info)
+ 
+ static void recDIV1_constt(int info)
+ {
+-	recDIVsuper(info, true, true, PROCESS_CONSTT);
++	recDivideByConstant(info, true, true);
+ }
+ 
+ EERECOMPILE_CODERC0(DIV1, /*XMMINFO_READS |*/ XMMINFO_READT);
+@@ -512,7 +566,7 @@ static void recDIVU1_consts(int info)
+ 
+ static void recDIVU1_constt(int info)
+ {
+-	recDIVsuper(info, false, true, PROCESS_CONSTT);
++	recDivideByConstant(info, false, true);
+ }
+ 
+ EERECOMPILE_CODERC0(DIVU1, /*XMMINFO_READS |*/ XMMINFO_READT);
 diff --git a/pcsx2/x86/microVU.cpp b/pcsx2/x86/microVU.cpp
 index 0f628f7..7d92fcd 100644
 --- a/pcsx2/x86/microVU.cpp

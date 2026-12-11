@@ -544,6 +544,14 @@ Page emulationPage(int layer, bool forGame)
 	}
 	rows.push_back(toggle("Fast disc access", "Fast disc access, shorter loading times. Check HDLoader compatibility lists for games that are known to have "
 		"issues with this.", SPEED, "fastCDVD", false));
+	rows.push_back(list("Disc read speed",
+		"How fast a disc image's sectors are read, against the PS2's drive (1x). Shorter loading; a game that times "
+		"itself by its loading can break: set it for a game at a time. Disc images only. Takes the place of fast disc access.",
+		SPEED, "DiscReadRate", 0, {"1x (the PS2's drive)", "2x", "4x", "8x", "16x", "32x", "128x", "Uncapped"}));
+	rows.push_back(list("Disc seek speed",
+		"How fast a disc image's seeks are, against the PS2's drive (1x): most of a loading screen's wait. Uncapped also "
+		"skips the drive's spin-up. A game that times itself by its loading can break: set it for a game at a time. Disc images only.",
+		SPEED, "DiscSeekRate", 0, {"1x (the PS2's drive)", "2x", "4x", "8x", "16x", "32x", "128x", "Uncapped"}));
 	rows.push_back(toggle("Load the whole disc into memory",
 		"Loads the disc image into RAM before starting the virtual machine.",
 		CORE, "CdvdPrecache", false, Option::NextStart));

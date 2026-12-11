@@ -474,6 +474,14 @@ copying the image does, with a progress bar, and the NAS is not needed again. A 
 connection that was idle is connected to again the next time anything is asked of the share.
 Memory cards, save states and settings are never on the share: they stay on the console.
 
+**Shorter loading** (new, untested on a console). Settings > Emulation > Emulation > **Disc seek
+speed** and **Disc read speed** make a disc image faster than the PS2's drive: 2x to 128x, or
+Uncapped. Seeks are most of a loading screen's wait, so Disc seek speed does the most; reads stay
+bound by the PS2's own transfer time (about 2x at most). Both are 1x by default and are best set
+for one game at a time: a game that times itself by its loading can break. A disc in the drive and
+CD audio keep the drive's timing. On a share, a faster disc means the game waits for the share
+instead; with **CDVD verbose reads** on, the log says how long that was at each read.
+
 *New:* the shares are woken when Crux2 starts. A game on a share that does not answer waits for
 it, with a count on the screen, and a read stuck for 2 seconds while a game runs is said on the
 screen (the picture keeps being shown meanwhile).

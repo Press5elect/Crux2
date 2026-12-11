@@ -74,14 +74,14 @@ Where each pin lives, and its value on this branch (the v1.0.18 tree plus b075fe
 
 | Source | Pinned in | Pin |
 | --- | --- | --- |
-| PCSX2 | `ps5/tools/fetch-pcsx2.sh` (`revision=`) | `8f1e37b59d2b` (master of 2026-12-07, after v2.9.219, the controller database; `8b37ff471f8f` in v1.0.26, `840774630f7a` in v1.0.22 to v1.0.25) |
+| PCSX2 | `ps5/tools/fetch-pcsx2.sh` (`revision=`) | `cf68d5193632` (master of 2026-12-10: SPU KON/KOFF, CDVD CLV/CAV timing; `8b37ff471f8f` in v1.0.26, `840774630f7a` in v1.0.22 to v1.0.25) |
 | Payload SDK fork | `ps5/tools/setup-sdk.sh` (`sdk_revision=`) | `88d6e41` (over upstream's v0.45 release; `3345cde` in v1.0.26, `b5efad5` over v0.42 before) |
 | PS5_Vulkan | `ps5/tools/bootstrap.sh` (`vulkan_revision=`); the checkout beside this repository is checked against it | `7f492b4` (v1.0.18 was built with `f410e67`) |
 | PS5 Mesa | PS5_Vulkan's `tools/build-radv.sh` (`mesa_revision=`) | `1ba9874` (at PS5_Vulkan `f410e67` and `ace98a9`) |
 | Mesa main (the 27.0-devel merge) | `ps5/patches/mesa-27/0012` | `0618bfe0ffb` (2026-10-31), **held** (`ps5/patches/mesa-27/HOLD`: the 2026-11-15 refresh hung the GPU) |
 | paraLLEl-GS, Granite, volk, Vulkan headers | `crux2recomp/ps5/tools/fetch-parallel-gs.sh` | `cc6184a`, `16e7395`, `47cddf7`, `11d6898` |
 | PS2Recomp | `crux2recomp/ps5/tools/fetch-ps2recomp.sh` (`revision=`) | `e563698` |
-| RTE (texture upscaling) | `ps5/tools/fetch-rte.sh` (`revision=`); not checked by `check-sources.sh` | `e3bcec4` (2026-12-07: 6x added; on RTE's main once pushed, until then `RTE_MIRROR=../RTE`) |
+| RTE (texture upscaling) | `ps5/tools/fetch-rte.sh` (`revision=`); not checked by `check-sources.sh` | `e3bcec4` (2026-12-07: 6x added; on RTE's main) |
 
 The reverted v1.0.19/v1.0.20 work had moved several of these (PCSX2 to v2.9.166, the SDK to
 `e105cf6`, PS5_Vulkan pinned at `ace98a9`, Mesa main to `6b41b56dea2`, PS2Recomp to `e563698`):

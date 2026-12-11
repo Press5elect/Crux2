@@ -16,14 +16,34 @@ not shown). The full notes of each published release are in
   texels a side are upscaled. Needs Texture Preloading at Full (the standard); texture pack replacements,
   mipmapped textures and palette textures converted on the GPU are left as they are. It ran on a console
   at 4x (two games, all three filters) and at 6x (five games, visibly sharper).
-- Changed: built on PCSX2 master of 2026-12-07 (`8f1e37b`, after v2.9.219; 17 commits after v1.0.26's):
-  the Vulkan renderer no longer signals its spin semaphore when the spin queue is the graphics queue, the
-  hardware renderer keeps up to the last two draw transfers and grows a target on preload when its valid
-  area ends up larger, and the game database and controller database are newer. The save state format is
-  unchanged.
+- Changed: built on PCSX2 master of 2026-12-10 (`cf68d51`; 33 commits after v1.0.26's): the Vulkan
+  renderer no longer signals its spin semaphore when the spin queue is the graphics queue, the hardware
+  renderer keeps up to the last two draw transfers and grows a target on preload when its valid area ends
+  up larger, SPU2's key-on and key-off registers behave as the console's, the disc drive's CLV and CAV
+  rotation speeds and speed changes are timed as the drive's, texture replacement no longer leaks a file
+  when reading or writing one fails, and the game database and controller database are newer. The save
+  state format is unchanged.
 - Changed: the payload SDK fork is at `88d6e41` (was `3345cde`): a committed unit of memory is filled before
   any thread can see it (a race that could hand a thread stale memory), and the heap's allocator under names
   of its own.
+- Added: **Disc seek speed** and **Disc read speed** (Settings > Emulation > Emulation; 1x by default,
+  after LWTS-Dev's pcsx2-performance): a disc image's seeks and reads up to 128x or uncapped, for shorter
+  loading. Disc images only. With CDVD verbose reads on, the log says how long the emulator waited for the
+  image at each read. Untested on a console.
+- Fixed: a division by a constant in the EE recompiler gave a wrong remainder when the result was
+  negative; SIF1 read VIF1's interrupt bit; sound written past the end of sound memory left stale samples
+  cached; a texture's height was taken from its width in one texture cache check; the texture copies'
+  sort was not a valid ordering (and the local memory preload now goes first); a full GIF FIFO made an
+  MFIFO wrap look complete; the x86 code emitter misencoded memory operands based on r12 and r13
+  (unused today). Found in LWTS-Dev's pcsx2-performance.
+- Fixed: a texture read back from the graphics card refreshed only the rows asked for, and its barrier
+  covered the wrong bytes, so another copy in the same buffer could be read stale; FXAA divided by zero
+  in a flat area and, under Vulkan, took its neighbours filtered (the picture's border took in what lies
+  outside it): they are exact pixels now. From LWTS-Dev's pcsx2-performance. Untested on a console.
+- Changed: the EE recompiler's code is a little shorter, with the same results: a division by a constant
+  1, -1 or (unsigned) a power of two needs no division and other constants none of the checks; ANDI 0xFF
+  and 0xFFFF are one instruction; a load or store address from a register is one LEA; a LUI that repeats a
+  register's constant is skipped. From LWTS-Dev's pcsx2-performance. Untested on a console.
 
 ## v1.0.26 (2026-12-01)
 

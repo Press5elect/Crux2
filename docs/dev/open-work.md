@@ -12,7 +12,8 @@ item is done or something new is learned; delete what no longer applies.
 - b075fe1 and the work after it are Unreleased ([`CHANGELOG.md`](../../CHANGELOG.md)). **Nothing of
   it has run on a console**; the host tests and the interface crawl pass.
 - After v1.0.26 (2026-12-07, Unreleased): PCSX2's pin moved to master `8f1e37b` (17 commits, `ps5.patch`
-  applied without a conflict) and the SDK's to `88d6e41`; texture upscaling by RTE (below). PS2Recomp is
+  applied without a conflict), then on 2026-12-11 to `cf68d51` (16 more; the one conflict, `VUops.cpp`, is
+  upstream's interpreter sticky-flag fix, which Crux2's accurate VU flags already do: Crux2's side kept) and the SDK's to `88d6e41`; texture upscaling by RTE (below). PS2Recomp is
   left at `e563698`: its upstream's next commit (`ccc1655`, one commit of 14,000 lines) conflicts with
   def-jam-vendetta-recomp's patch in 16 files, so `check-sources.sh` reports it behind until that patch is
   rebased (crux2recomp's own job). None of it has run on a console.
@@ -478,6 +479,30 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
   with a texture pack (the pack wins); a save state loaded (the hash cache is emptied: RTE's entries go with
   it); draws through PCSX2's shader-side sampling (palette, region clamp), where the larger texture can
   shift the mip level chosen.
+## From LWTS-Dev's pcsx2-performance (2026-12-10): fixes and disc speed built, untested on a console
+
+- Taken: the EE recompiler's constant DIV (HI was 0xFFFFFFFF for a negative quotient), SIF1's TIE bit,
+  SPU2's sample cache after a wrapped DMA write, `1 << TW` for a height in `GSTextureCache.cpp`, the
+  texture copies' sort (a strict weak ordering, the preload first), the GIF FIFO-full return (accepted
+  and charged apart), the emitter's r12/r13 bases, the Vulkan readback's barrier offset and invalidated range
+  (every copy since the last Map), FXAA's flat-area exit and exact neighbour texels under Vulkan. Disc seek and read speed (`DiscSeekRate`,
+  `DiscReadRate`, 1x by default) with the host wait logged under `CdvdVerboseReads`.
+- The EE recompiler's small changes (same results, shorter code): `recDivideByConstant` for DIV, DIVU, DIV1 and
+  DIVU1 with a constant divisor (checked against the division path for 4.4 million cases on the PC), ANDI 0xFF/0xFFFF
+  as MOVZX and 32-bit otherwise, `recAddressToArg1` (an LEA for loads and, Crux2's addition, stores), the repeated LUI
+  skipped, INC for a one-cycle block. Not taken: the text pointer at `fpuRegs.fpr[0]` (shorter cycle and FPU
+  accesses, longer GPR ones: measure the code size first) and the 400-600% cycle scaling.
+- To check on a console: FXAA on (edges, the picture's border); a game that reads the GS back (readbacks
+  in the boot log's perf lines); a game's loading at 32x seek against 1x; one game that streams while playing,
+  from a share, with the wait in the log; a PS2 game at 1x as before.
+- Left for later: the fork's `GetMemUsage` (format size and mipmaps counted; Crux2's memory budgets
+  would need measuring again), the texture fetch before the ROV interlock (behind a default-off setting,
+  measured at 6x), the "cached" disc speed on Crux2's disc cache with a budget (not the fork's whole-image
+  allocation), the IOP RAM shrink (about 120 MB if the shared mapping is committed: read the boot log's
+  memory lines first; every IOP DMA must wrap), VU1 clock and fast graphics DMA.
+- Not taken: the fork's ordered alpha test (Crux2's ROV already covers it), its NVIDIA-only barriers, the
+  adaptive texture cache, EE above 300%, the disc worker delay HLE, the CHD reader rewrite, its save state
+  record.
 
 ## Known problems
 
