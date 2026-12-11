@@ -127,7 +127,12 @@ the console:
 
 `PS5PX_PGO_SPLIT=1` (cold splitting, cache-directed sort, a second round's counts) is off by
 default: measured on the console on 2026-10-12, it played worse than the first round's profile
-alone. The committed profile is `8d4da7d30b0b` (2026-11-24): six games played with the GS thread split on two
+alone. The committed profile is `b6efc751da44` (2026-12-11): a profiling build of the PCSX2 `cf68d51` sources
+(e2c421704c443e88) played on the console for 43 minutes, five PS2 games and one arcade game with Texture
+Upscaling on, merged with `8d4da7d30b0b` below. Measured on the PC with `-Wbackend-plugin` in 13 hot files
+(the GS renderer, texture cache, Vulkan device, VU interpreter, microVU, VIF unpack, EE recompiler): 771
+functions' counts were discarded as out of date with `8d4da7d30b0b`, none with the new profile.
+Before it, `8d4da7d30b0b` (2026-11-24): six games played with the GS thread split on two
 threads (G6, `ps5/pgo/runs-2026-11-24-g6`) merged with `280c0407b57f` below, so that what this round did not
 run keeps its counts. Before it, `280c0407b57f` (v1.0.23; named in every release's build table): six
 games played with MTVU on (2026-11-22, the v1.0.23 sources) merged with the four training rounds of

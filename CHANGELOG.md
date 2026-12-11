@@ -23,6 +23,10 @@ not shown). The full notes of each published release are in
   rotation speeds and speed changes are timed as the drive's, texture replacement no longer leaks a file
   when reading or writing one fails, and the game database and controller database are newer. The save
   state format is unchanged.
+- Changed: the profile-guided optimisation profile was made again on the new sources: a 43-minute
+  profiling run on a console (five PS2 games and an arcade game) merged with the previous profile. With the
+  previous one, 771 of the most-run functions (graphics, the VU, VIF unpacking, the EE recompiler) were
+  built without their counts because their code had changed; with the new one, none are.
 - Changed: the payload SDK fork is at `88d6e41` (was `3345cde`): a committed unit of memory is filled before
   any thread can see it (a race that could hand a thread stale memory), and the heap's allocator under names
   of its own.
