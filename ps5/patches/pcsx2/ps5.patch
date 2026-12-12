@@ -22361,7 +22361,7 @@ index a927521..f85372f 100644
  
  		while (!s_svg_texture_load_queue.empty())
 diff --git a/pcsx2/ImGui/ImGuiManager.cpp b/pcsx2/ImGui/ImGuiManager.cpp
-index 53abe0f..28dd7c3 100644
+index 53abe0f..5bd369a 100644
 --- a/pcsx2/ImGui/ImGuiManager.cpp
 +++ b/pcsx2/ImGui/ImGuiManager.cpp
 @@ -113,6 +113,12 @@ struct ControllerNavState
@@ -22392,7 +22392,7 @@ index 53abe0f..28dd7c3 100644
  	s_imgui_wants_mouse.store(io.WantCaptureMouse, std::memory_order_release);
  
  	const bool want_text_input = io.WantTextInput;
-@@ -754,6 +767,88 @@ bool ImGuiManager::AddEmojiFont()
+@@ -754,6 +767,99 @@ bool ImGuiManager::AddEmojiFont()
  	return true;
  }
  
@@ -22433,13 +22433,24 @@ index 53abe0f..28dd7c3 100644
 +			ImFont* font = nullptr;
 +			if (bold != 0 && !s_ps5_bold_font_data.empty())
 +			{
-+				// The text font's own recipe, with the bold face as the only text face.
++				// The text font's own recipe, with the bold face in place of its first text face; the
++				// faces behind that one (the CJK letters) stay behind the bold face too.
 +				std::vector<FontInfo> faces;
-+				FontInfo& face = faces.emplace_back();
++				FontInfo face;
 +				face.data = s_ps5_bold_font_data;
 +				face.exclude_ranges = {};
 +				face.face_name = nullptr;
 +				face.is_emoji_font = false;
++				faces.push_back(face);
++				bool first = true;
++				for (const FontInfo& info : s_font_info)
++				{
++					if (info.is_emoji_font)
++						continue;
++					if (!first)
++						faces.push_back(info);
++					first = false;
++				}
 +				faces.swap(s_font_info);
 +				font = AddTextFont();
 +				faces.swap(s_font_info);
@@ -22481,7 +22492,7 @@ index 53abe0f..28dd7c3 100644
  bool ImGuiManager::AddImGuiFonts()
  {
  	ImGuiIO& io = ImGui::GetIO();
-@@ -771,6 +866,11 @@ bool ImGuiManager::AddImGuiFonts()
+@@ -771,6 +877,11 @@ bool ImGuiManager::AddImGuiFonts()
  	if (!s_osd_font || !AddIconFonts() || !AddEmojiFont())
  		return false;
  
@@ -22493,7 +22504,7 @@ index 53abe0f..28dd7c3 100644
  	ImGuiFullscreen::SetFont(s_standard_font);
  	return true;
  }
-@@ -901,14 +1001,47 @@ void ImGuiManager::AcquirePendingOSDMessages(Common::Timer::Value current_time)
+@@ -901,14 +1012,47 @@ void ImGuiManager::AcquirePendingOSDMessages(Common::Timer::Value current_time)
  	}
  }
  
@@ -22541,7 +22552,7 @@ index 53abe0f..28dd7c3 100644
  	const float margin = std::ceil(GSConfig.OsdMargin * scale);
  	const float padding = std::ceil(8.0f * scale);
  	const float rounding = std::ceil(5.0f * scale);
-@@ -1004,9 +1137,17 @@ void ImGuiManager::DrawOSDMessages(Common::Timer::Value current_time)
+@@ -1004,9 +1148,17 @@ void ImGuiManager::DrawOSDMessages(Common::Timer::Value current_time)
  		if (actual_y >= s_window_height)
  			break;
  
@@ -22559,7 +22570,7 @@ index 53abe0f..28dd7c3 100644
  
  		// For bottom positions, adjust actual_y to try to account for message height
  		float final_y = actual_y;
-@@ -1022,10 +1163,21 @@ void ImGuiManager::DrawOSDMessages(Common::Timer::Value current_time)
+@@ -1022,10 +1174,21 @@ void ImGuiManager::DrawOSDMessages(Common::Timer::Value current_time)
  		const ImVec4 text_rect(pos.x + padding, pos.y + padding, pos.x + size.x - padding, pos.y + size.y - padding);
  
  		ImDrawList* dl = ImGui::GetBackgroundDrawList();
@@ -22581,7 +22592,7 @@ index 53abe0f..28dd7c3 100644
  
  		// Stack direction depends on the position upward for bottom positions, downward for others
  		if (GSConfig.OsdMessagesPos == OsdOverlayPos::BottomLeft ||
-@@ -1228,16 +1380,25 @@ bool ImGuiManager::ProcessGenericInputEvent(GenericInputBinding key, InputLayout
+@@ -1228,16 +1391,25 @@ bool ImGuiManager::ProcessGenericInputEvent(GenericInputBinding key, InputLayout
  		ImGuiKey_GamepadL1, // L1
  		ImGuiKey_GamepadL2, // L2
  		ImGuiKey_GamepadR1, // R1
@@ -22607,7 +22618,7 @@ index 53abe0f..28dd7c3 100644
  	const bool is_dpad_h = (key == GenericInputBinding::DPadLeft || key == GenericInputBinding::DPadRight);
  	const bool is_dpad_v = (key == GenericInputBinding::DPadUp || key == GenericInputBinding::DPadDown);
  	if (is_dpad_h || is_dpad_v)
-@@ -1252,6 +1413,11 @@ bool ImGuiManager::ProcessGenericInputEvent(GenericInputBinding key, InputLayout
+@@ -1252,6 +1424,11 @@ bool ImGuiManager::ProcessGenericInputEvent(GenericInputBinding key, InputLayout
  			return false;
  	}
  
@@ -22619,7 +22630,7 @@ index 53abe0f..28dd7c3 100644
  	MTGS::RunOnGSThread(
  		[key = key_map[static_cast<u32>(key)], value, layout]() mutable {
  			if (s_gamepad_swap_noth_west)
-@@ -1317,6 +1483,12 @@ void ImGuiManager::ProcessGenericAxisEvent(GenericInputBinding negative_key, Gen
+@@ -1317,6 +1494,12 @@ void ImGuiManager::ProcessGenericAxisEvent(GenericInputBinding negative_key, Gen
  	// Treat as binary like the D-pad: either fully pressed or released, with a deadzone.
  	bool* neg_active_ptr = state ? (is_x_axis ? &state->x_neg_active : &state->y_neg_active) : nullptr;
  	bool* pos_active_ptr = state ? (is_x_axis ? &state->x_pos_active : &state->y_pos_active) : nullptr;

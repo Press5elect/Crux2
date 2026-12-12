@@ -1101,6 +1101,7 @@ Crux2, and changing it for your own use, need nothing: the licence does not let 
 | The libraries PCSX2 bundles and depends on (Dear ImGui, fmt, libchdr, LZMA SDK, libzip, rcheevos, SoundTouch, Zydis, FreeType, libpng, libjpeg-turbo, libwebp, zstd, LZ4, shaderc, glslang, SPIRV-Tools, PlutoSVG, rapidyaml and others) | their authors | their own; all compatible with GPL-3.0 (`licenses/`) |
 | Fonts (Roboto, Twemoji, Font Awesome Free, PromptFont) | Google; Twitter and Mozilla; Fonticons; Shinmera | Apache-2.0; CC-BY-4.0; SIL OFL 1.1 |
 | Roboto Bold (the interface's headings) | The Roboto Project Authors | SIL OFL 1.1 |
+| Noto Sans CJK JP, a subset (Japanese, Chinese and Korean letters) | Adobe | SIL OFL 1.1 |
 | Saira ExtraBold (the letters of the title's name) | The Saira Project Authors (Omnibus-Type) | SIL OFL 1.1 |
 | The start-up sound (`resources/sounds/silicon-boot.wav`) | supplied by me for this title; it is mine to pass on with it | the title's own |
 | The startup video (`resources/intro/`, made from `ps5/art/intro/src`) | Press5elect | GPL-3.0-or-later |

@@ -139,8 +139,8 @@ item is done or something new is learned; delete what no longer applies.
   `fd0a129` (from OGBox 0.0.2, which still ships the same code) applied again: the helper trades its own
   counted references on the console's root with the title's on the sandbox, so neither exit releases
   references it never took (protocol version 2, `ok_unbalanced` when the helper's root is not the
-  console's). The "asked again for a few seconds" retry was v1.0.19's and is not in the tree, so there was
-  nothing of it to keep. Built and checked on the PC only (the helper's ELF check, host tests, release
+  console's). The released v1.0.19's retry (`elevation.cpp`: up to 16 connection attempts) is kept as it
+  was. Built and checked on the PC only (the helper's ELF check, host tests, release
   check). On a console: the boot log's elevation line says `granted` (not `granted the old way`); USB
   drives and shares as before; many quits and restarts of Crux2 with a USB drive in, without the console
   going down.
@@ -319,7 +319,7 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
 - `profile` runs sample the split's DRAW thread ("GS draw") as `drawing`; before, only the thread that
   reads the packets was sampled with the split on.
 
-## Out of graphics memory at 8x (2026-11-28): under investigation
+## Out of graphics memory at 8x (2026-11-28): Mesa patch 0024 in, to check on a console
 
 - The owner's log of SLUS-21613 at 8x (B5.6): at scene changes the texture cache made 67-138 full-size
   5120x3584 targets in 10 s (5-10 GB; the allocations are an inlined `Target::ResizeTexture` in
@@ -626,14 +626,23 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
 
 ## Partial or not ported
 
-- From the reverted v1.0.20 work (LRPS2/ARMSX2 studies), never ported: target widening for a
-  constant Z, and LRPS2's native taps for an indexed read of a scaled target. The rest of that work
-  is in history (2bf2d08 and before) and would have to be brought back.
-- From the reverted v1.0.19 work: Settings > Debug > Logs, network shares in Settings > Folders,
-  the boot log writer thread, the safety save in memory, the USB headset, CJK names: all out of
-  the tree now (`settings-text.yaml` is back, made again from the code: the interface revamp's
-  phase 1, [`settings-inventory.md`](settings-inventory.md)). b075fe1's boot log in memory overlaps with the
-  v1.0.19 log settings; reconcile before restoring either.
+- The reverted v1.0.19/v1.0.20 work of 2026-11-06 to 11-09 (not the published v1.0.19 and v1.0.20 of
+  2026-11-15/16), checked against the code on 2026-12-12:
+  - Done again in the releases: network shares in Settings > Folders (v1.0.19); the boot log kept in
+    memory, Settings > Log, written when something goes wrong or on request (in place of Settings >
+    Debug > Logs and the log writer thread); SMAA in the Anti-Aliasing row; the USB headset (the
+    microphones row: the controller's microphone or a headset); the sandbox helper's retry
+    (`elevation.cpp`) and, on 2026-12-12, its reference-count fix (above).
+  - Not needed: the five-minute safety save in memory: auto-save is off by default ([PS5]
+    AutoSaveMinutes) and saves only when set.
+  - Left out: the profiler's sync-wait statistics (the owner, 2026-11-16, above); the study work's
+    Expert switches, all off (measured EE cycles, aged-target write-back, constant-Z fills, auto-flush
+    all, the shadow-volume counter, GPU palette from target, the +4 event test): gone with the revert,
+    none shown to help on a console; target widening for a constant Z and LRPS2's native taps were
+    never finished there. All in history (2bf2d08 and before).
+  - CJK names: added again on 2026-12-12 (Noto Sans CJK JP 2.004, a subset made by
+    `ps5/tools/make-cjk-font.py`, behind Roboto in the text and bold faces). To check on a console:
+    a game with a Japanese name or description shows its letters, and the start takes no longer.
 - The interface revamp: phases 1 to 4 are in (1: the inventory, the no-loss test,
   `settings-text.yaml`; 2: every setting's words, PCSX2's word for word where it has the setting and
   in its voice elsewhere; 3: the settings' home, the eight areas, the search and the performance

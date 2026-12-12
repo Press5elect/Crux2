@@ -8,6 +8,8 @@ not shown). The full notes of each published release are in
 
 ## Unreleased
 
+- Fixed: Japanese, Chinese and Korean letters in game names, descriptions and messages were drawn as boxes:
+  a subset of Noto Sans CJK (9 MB) sits behind the interface's fonts, in its text and bold faces.
 - Added: **Depth Feedback Mode** (Settings > Picture > Graphics, More; Auto by default, as in PCSX2): how the
   renderer reads depth back for accurate alpha test and antialiasing (None, Auto, Depth, Depth as RT).
 - Fixed: the sandbox helper (USB drives) no longer leaves the console's root two references short at each

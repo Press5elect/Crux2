@@ -2630,9 +2630,9 @@ void remakeContext()
 
 bool loadFonts(const std::string& folder)
 {
-	static std::vector<unsigned char> files[4];
-	const char* names[4] = {"Roboto-Regular.ttf", "Roboto-Bold.ttf", "fa-solid-900.ttf", "Saira-ExtraBold.ttf"};
-	for (int i = 0; i < 4; i++)
+	static std::vector<unsigned char> files[5];
+	const char* names[5] = {"Roboto-Regular.ttf", "Roboto-Bold.ttf", "fa-solid-900.ttf", "Saira-ExtraBold.ttf", "NotoSansCJK-Subset.otf"};
+	for (int i = 0; i < 5; i++)
 	{
 		const std::string path = folder + "/" + names[i];
 		FILE* f = std::fopen(path.c_str(), "rb");
@@ -2659,6 +2659,11 @@ bool loadFonts(const std::string& folder)
 		ImFontConfig cfg;
 		cfg.FontDataOwnedByAtlas = false;
 		fonts[i] = io.Fonts->AddFontFromMemoryTTF(files[i].data(), static_cast<int>(files[i].size()), 15.f, &cfg, nullptr);
+		// Behind it, the letters of Japanese, Chinese and Korean names (ps5_host.cpp; both faces).
+		ImFontConfig cjk;
+		cjk.MergeMode = true;
+		cjk.FontDataOwnedByAtlas = false;
+		io.Fonts->AddFontFromMemoryTTF(files[4].data(), static_cast<int>(files[4].size()), 15.f, &cjk, nullptr);
 		static const ImWchar exclude[] = {0x1, 0xdfff, 0xf900, 0x10ffff, 0, 0};
 		ImFontConfig icons;
 		icons.MergeMode = true;

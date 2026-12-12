@@ -243,6 +243,7 @@ namespace PS5Host
 			// The font files, which ImGui reads from for as long as it has the fonts.
 			std::vector<u8> font_latin;
 			std::vector<u8> font_emoji;
+			std::vector<u8> font_cjk;
 		};
 
 		/// A test run (ps5/tools/run.sh): the launch found test-run.txt in the title folder. Read by
@@ -564,6 +565,19 @@ bool PS5Host::LoadFonts()
 	latin.exclude_ranges = {};
 	latin.face_name = nullptr;
 	latin.is_emoji_font = false;
+
+	// The letters of Japanese, Chinese and Korean names and texts (a subset of Noto Sans CJK, SIL OFL;
+	// made by ps5/tools/make-cjk-font.py), behind Roboto so the Latin letters stay Roboto's: without
+	// them those letters are boxes. ImGui draws a glyph only when it is first shown, so the font costs
+	// its file's memory and nothing more until then. The interface does without it if the file is gone.
+	if (read("NotoSansCJK-Subset.otf", &s_state.font_cjk))
+	{
+		ImGuiManager::FontInfo& cjk = fonts.emplace_back();
+		cjk.data = s_state.font_cjk;
+		cjk.exclude_ranges = {};
+		cjk.face_name = nullptr;
+		cjk.is_emoji_font = false;
+	}
 
 	// The emoji of game titles and messages; the interface does without them if the file is gone.
 	if (read("Twemoji.Mozilla.ttf", &s_state.font_emoji))
