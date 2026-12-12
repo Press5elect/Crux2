@@ -15122,10 +15122,10 @@ index d28b642..013fac4 100644
  extern std::unique_ptr<GSTextureCache> g_texture_cache;
 diff --git a/pcsx2/GS/Renderers/HW/GSTextureCache_RTE.cpp b/pcsx2/GS/Renderers/HW/GSTextureCache_RTE.cpp
 new file mode 100644
-index 0000000..768315d
+index 0000000..8ad5351
 --- /dev/null
 +++ b/pcsx2/GS/Renderers/HW/GSTextureCache_RTE.cpp
-@@ -0,0 +1,552 @@
+@@ -0,0 +1,555 @@
 +// SPDX-FileCopyrightText: 2026 Press5elect (Crux2)
 +// SPDX-License-Identifier: GPL-3.0+
 +
@@ -15611,6 +15611,9 @@ index 0000000..768315d
 +			"%llu MiB, GPU %.2f ms in %u measured frames (the longest %.2f)",
 +			st.made, st.reused, st.evicted, st.failed, s_rte.sized_out, s_rte.shown,
 +			static_cast<unsigned long long>(s_rte.backend->bytesHeld() >> 20), gs.msSum, gs.frames, gs.msMax);
++		if (s_rte.cfg.spread)
++			ps5px_log("rte: %u large images begun in row bands (%u let go); the edge filter %.1f ns a texel",
++				st.partBegun, st.partCancelled, gs.nsPerPx[static_cast<unsigned>(rte::Algo::EdgeLanczos2)]);
 +		if (s_rte.cfg.spread && s_rte.filter == 4)
 +			ps5px_log("rte: %u redone by Real-ESRGAN (%u could not be); networks %u begun, %u let go, %llu k layer texels; "
 +				"%.1f ns a layer and source texel",

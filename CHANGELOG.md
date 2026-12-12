@@ -38,6 +38,9 @@ not shown). The full notes of each published release are in
   within the same 2 ms a frame. The first console run: 75 to 185 textures redrawn every 10 s, none
   dropped. A network's first layer is now done a few rows at a time too (it took a 54 ms frame when the
   first 1024 x 1024 textures began at the loading screen); that part not run on a console yet.
+- Changed: with Real-ESRGAN or FSRCNN, a large texture's first Edge-Keeping image is drawn a few rows a frame
+  within the same 2 ms instead of all in one frame; the game's own texture shows until it is done. Not
+  run on a console yet.
 - Fixed: a game's pinned picture preset in the quick menu wrote to the game's settings after they were
   closed (found by the interface test).
 - Changed: the paraLLEl-GS renderer is at its newest commit (`e687f14`, with Granite `3b24327`), its

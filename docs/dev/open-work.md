@@ -470,7 +470,14 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
   had the same, 40 to 43 ms): the first layer was recorded whole in netBegin, and the edge filter's
   4096 x 4096 image is made in one go too. RTE `a28ca56`: `netOpen`, the first layer in netWork's bands
   (the scheduler counts 34 layers). Checked on the PC (lavapipe, validation: 0 messages, the same bytes as
-  one recording). Not run on a console; the edge filter's one-go image stays (if the stall remains, that).
+  one recording). Not run on a console. RTE `c719d1f`: the edge filter's first image in row bands too
+  when its cost is over `spreadMs` (`partOpen`, `partWork`, then `make` with the part for the other
+  levels; one at a time; the game's texture shown till then; let go after 600 frames without an object
+  of its texels); the 10 s log has `rte: N large images begun in row bands (N let go); the edge filter N
+  ns a texel`. Checked on the PC: every level the same bytes as one recording for EdgeLanczos2, Lanczos3,
+  Easu and Xbrz, validation 0 messages, the scheduler test. Not run on a console: how long a large
+  texture shows the game's own image (4096 x 4096 at 4 ns a texel: about 34 frames, half a second) is
+  to be seen.
 - Keep Improved Textures (2026-12-12, `TextureKeepImproved`, off by default, OGBox's build IP): each
   Real-ESRGAN image's level 0 is copied to a host buffer in the frame that made it, handed to
   `GSTextureReplacements::SaveImproved` once the frame's fence passed (`PS5DeferCleanup`), and written as a
