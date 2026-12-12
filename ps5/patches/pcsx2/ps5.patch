@@ -1576,10 +1576,10 @@ index aa96c64..00e993d 100644
  }
 diff --git a/common/PS5Counters.h b/common/PS5Counters.h
 new file mode 100644
-index 0000000..75c4092
+index 0000000..2326996
 --- /dev/null
 +++ b/common/PS5Counters.h
-@@ -0,0 +1,102 @@
+@@ -0,0 +1,117 @@
 +// SPDX-FileCopyrightText: 2026 Press5elect
 +// SPDX-License-Identifier: GPL-3.0+
 +// Additional term (GPL-3.0 section 7(b)): keep the attribution "Crux2 by Press5elect"; see NOTICE.
@@ -1671,8 +1671,23 @@ index 0000000..75c4092
 +		Counter iop_clears;         ///< IOP stores that cleared compiled code (recClearIOP)
 +	};
 +
++	/// Written by the EE thread (R5900.cpp's event test): how often the event test runs and what it does,
++	/// for the boot log's "events:" line in a test or profiled run.
++	struct alignas(64) EEEvents
++	{
++		Counter tests;           ///< event tests run (_cpuEventTest_Shared)
++		Counter nothing_fired;   ///< ... that ran no interrupt handler (the wait, the IOP's or a counter's time)
++		Counter iop_runs;        ///< ... that ran IOP code (psxCpu->ExecuteBlock)
++		Counter counter_updates; ///< ... that updated the EE's counters (rcntUpdate)
++		Counter scan_loops;      ///< interrupt scans run again at once (CPU_INT under 4 cycles)
++		Counter fired_all;       ///< interrupt handlers run, all kinds
++		Counter iop_rapid;       ///< event tests that asked for the next one 48 cycles on (the EE ahead of the IOP)
++		Counter fired[32];       ///< interrupt handlers run, by EE_EventType
++	};
++
 +	extern VUThread vu;
 +	extern EEMemory mem;
++	extern EEEvents events;
 +	extern GSThread gs;
 +	extern EEThread ee;
 +
@@ -25010,18 +25025,38 @@ index 331259a..c42bcdb 100644
  }
  
 diff --git a/pcsx2/R5900.cpp b/pcsx2/R5900.cpp
-index b068101..801739a 100644
+index b068101..949f9d4 100644
 --- a/pcsx2/R5900.cpp
 +++ b/pcsx2/R5900.cpp
-@@ -6,6 +6,7 @@
+@@ -6,6 +6,8 @@
  #include "common/Path.h"
  #include "common/StringUtil.h"
  #include "ps2/BiosTools.h"
 +#include "common/ARCADE.h"
++#include "common/PS5Counters.h"
  #include "R5900.h"
  #include "R3000A.h"
  #include "ps2/pgif.h" // pgif init
-@@ -283,9 +284,10 @@ static __fi bool _cpuTestInterrupts()
+@@ -249,6 +251,10 @@ static __fi void TESTINT( u8 n, void (*callback)() )
+ 	if(CHECK_INSTANTDMAHACK || cpuTestCycle( cpuRegs.sCycle[n], cpuRegs.eCycle[n] ) )
+ 	{
+ 		cpuClearInt( n );
++#ifdef __PROSPERO__
++		PS5Counters::Add(PS5Counters::events.fired[n]);
++		PS5Counters::Add(PS5Counters::events.fired_all);
++#endif
+ 		callback();
+ 	}
+ 	else
+@@ -267,6 +273,7 @@ static __fi bool _cpuTestInterrupts()
+ 	}
+ 
+ 	eeRunInterruptScan = INT_RUNNING;
++	PS5Vif1BatchReset(); // a debt belongs to one scan: a batch the scan ended (the DMA's end, a stall) is dropped
+ 
+ 	while (eeRunInterruptScan == INT_RUNNING)
+ 	{
+@@ -283,9 +290,10 @@ static __fi bool _cpuTestInterrupts()
  
  		if (cpuRegs.interrupt & ((1 << DMAC_VIF0) | (1 << DMAC_FROM_IPU) | (1 << DMAC_TO_IPU)
  			| (1 << DMAC_FROM_SPR) | (1 << DMAC_TO_SPR) | (1 << DMAC_MFIFO_VIF) | (1 << DMAC_MFIFO_GIF)
@@ -25033,7 +25068,32 @@ index b068101..801739a 100644
  
  			TESTINT(DMAC_FROM_IPU, ipu0Interrupt);
  			TESTINT(DMAC_TO_IPU, ipu1Interrupt);
-@@ -369,7 +371,9 @@ __fi void _cpuEventTest_Shared()
+@@ -302,7 +310,12 @@ static __fi bool _cpuTestInterrupts()
+ 		}
+ 
+ 		if (eeRunInterruptScan == INT_REQ_LOOP)
++		{
++#ifdef __PROSPERO__
++			PS5Counters::Add(PS5Counters::events.scan_loops);
++#endif
+ 			eeRunInterruptScan = INT_RUNNING;
++		}
+ 		else
+ 			break;
+ 	}
+@@ -361,6 +374,11 @@ static bool cpuIntsEnabled(int Interrupt)
+ __fi void _cpuEventTest_Shared()
+ {
+ 	eeEventTestIsActive = true;
++#ifdef __PROSPERO__
++	// Crux2: how often this runs and what it does (common/PS5Counters.h; a plain add each, no clock read).
++	PS5Counters::Add(PS5Counters::events.tests);
++	const u64 fired_before = PS5Counters::events.fired_all.load(std::memory_order_relaxed);
++#endif
+ 	cpuRegs.nextEventCycle = cpuRegs.cycle + eeWaitCycles;
+ 	cpuRegs.lastEventCycle = cpuRegs.cycle;
+ 	// ---- INTC / DMAC (CPU-level Exceptions) -----------------
+@@ -369,7 +387,9 @@ __fi void _cpuEventTest_Shared()
  	// be able to read the value before the exception handler clears it).
  
  	uint mask = intcInterrupt() | dmacInterrupt();
@@ -25044,7 +25104,27 @@ index b068101..801739a 100644
  		cpuException(mask, cpuRegs.branch);
  
  	// ---- IOP -------------
-@@ -434,7 +438,20 @@ __fi void _cpuEventTest_Shared()
+@@ -393,6 +413,9 @@ __fi void _cpuEventTest_Shared()
+ 		//if( EEsCycle < -450 )
+ 		//	Console.WriteLn( " IOP ahead by: %d cycles", -EEsCycle );
+ 
++#ifdef __PROSPERO__
++		PS5Counters::Add(PS5Counters::events.iop_runs);
++#endif
+ 		EEsCycle = psxCpu->ExecuteBlock(EEsCycle);
+ 
+ 		iopEventAction = false;
+@@ -402,6 +425,9 @@ __fi void _cpuEventTest_Shared()
+ 
+ 	if (cpuTestCycle(nextStartCounter, nextDeltaCounter))
+ 	{
++#ifdef __PROSPERO__
++		PS5Counters::Add(PS5Counters::events.counter_updates);
++#endif
+ 		rcntUpdate();
+ 		_cpuTestPERF();
+ 	}
+@@ -434,7 +460,20 @@ __fi void _cpuEventTest_Shared()
  	CpuVU1->ExecuteBlock();
  
  	// ---- Schedule Next Event Test --------------
@@ -25065,7 +25145,28 @@ index b068101..801739a 100644
  	const int nextIopEventDeta = ((psxRegs.iopNextEventCycle - psxRegs.cycle) * mutiplier);
  	// 8 or more cycles behind and there's an event scheduled
  	if (EEsCycle >= nextIopEventDeta)
-@@ -695,6 +712,20 @@ void eeloadHook()
+@@ -442,6 +481,9 @@ __fi void _cpuEventTest_Shared()
+ 		// EE's running way ahead of the IOP still, so we should branch quickly to give the
+ 		// IOP extra timeslices in short order.
+ 
++#ifdef __PROSPERO__
++		PS5Counters::Add(PS5Counters::events.iop_rapid);
++#endif
+ 		cpuSetNextEventDelta(48);
+ 		//Console.Warning( "EE ahead of the IOP -- Rapid Event!  %d", EEsCycle );
+ 	}
+@@ -454,6 +496,10 @@ __fi void _cpuEventTest_Shared()
+ 	// Apply vsync and other counter nextCycles
+ 	cpuSetNextEvent(nextStartCounter, nextDeltaCounter);
+ 
++#ifdef __PROSPERO__
++	if (PS5Counters::events.fired_all.load(std::memory_order_relaxed) == fired_before)
++		PS5Counters::Add(PS5Counters::events.nothing_fired);
++#endif
+ 	eeEventTestIsActive = false;
+ }
+ 
+@@ -695,6 +741,20 @@ void eeloadHook()
  		if (!elfname.empty())
  		{
  			// Find and save location of default/fallback call "rom0:OSDSYS"; to be used later by eeloadHook2()
@@ -25086,6 +25187,30 @@ index b068101..801739a 100644
  			for (g_osdsys_str = EELOAD_START; g_osdsys_str < EELOAD_START + EELOAD_SIZE; g_osdsys_str += 8) // strings are 64-bit aligned
  			{
  				if (!strcmp((char*)PSM(g_osdsys_str), "rom0:OSDSYS"))
+diff --git a/pcsx2/R5900.h b/pcsx2/R5900.h
+index b3aa90d..fe173c9 100644
+--- a/pcsx2/R5900.h
++++ b/pcsx2/R5900.h
+@@ -364,6 +364,7 @@ enum EE_intProcessStatus
+ 	INT_RUNNING,
+ 	INT_REQ_LOOP
+ };
++extern EE_intProcessStatus eeRunInterruptScan; // R5900.cpp
+ 
+ enum EE_EventType
+ {
+@@ -394,6 +395,11 @@ enum EE_EventType
+ };
+ 
+ extern void CPU_INT( EE_EventType n, s32 ecycle );
++// Crux2 ([EmuCore/Speedhacks] PS5Vif1Batch: 0 off, 1-3 for 256, 1024, 4096 (the default) EE cycles; this holds the cycles): VIF1 chain tags run back to back within one
++// interrupt scan while the cycles they would have taken add up to at most this; the sum is charged to the next
++// VIF1 event (Vif1_Dma.cpp). Read at each recompiler reset.
++extern int g_ps5_vif1_batch;
++extern void PS5Vif1BatchReset();
+ extern void CPU_SET_DMASTALL(EE_EventType n, bool set);
+ extern uint intcInterrupt();
+ extern uint dmacInterrupt();
 diff --git a/pcsx2/SIO/Memcard/MemoryCardFile.cpp b/pcsx2/SIO/Memcard/MemoryCardFile.cpp
 index 5cae557..9be7acd 100644
 --- a/pcsx2/SIO/Memcard/MemoryCardFile.cpp
@@ -28957,6 +29082,64 @@ index da08e9f..bc71e9c 100644
  void VFCGET()  { VU0.code = cpuRegs.code; _vuFCGET(&VU0); }
  void VXITOP()  { VU0.code = cpuRegs.code; _vuXITOP(&VU0); }
 -
+diff --git a/pcsx2/Vif1_Dma.cpp b/pcsx2/Vif1_Dma.cpp
+index c85af24..3f419e6 100644
+--- a/pcsx2/Vif1_Dma.cpp
++++ b/pcsx2/Vif1_Dma.cpp
+@@ -11,6 +11,35 @@
+ 
+ u32 g_vif1Cycles = 0;
+ 
++// Crux2: VIF1 chain batching (R5900.h, PS5Vif1Batch). A game that sends its geometry as many small chain tags
++// had the EE's whole event test run once a tag (3 million VIF1 interrupts a second in SLUS-21423's city at 180%,
++// a quarter of the EE thread): each tag's cycles now go into a debt while the debt stays under the limit and
++// the next tag runs at once, in the same interrupt scan (CPU_INT's own immediate path, as for transfers under 4
++// cycles); past the limit, the next VIF1 event is scheduled for the tag's cycles and the whole debt. The DMA
++// still takes its time in all; the tags inside a batch start earlier, up to the limit. Waits for the VU, the GIF
++// path and stalls are scheduled as before. Needs proper testing.
++int g_ps5_vif1_batch = 0;
++static u32 s_ps5_vif1_debt = 0;
++
++void PS5Vif1BatchReset()
++{
++	s_ps5_vif1_debt = 0;
++}
++
++static void PS5Vif1Schedule(u32 cycles)
++{
++	if (g_ps5_vif1_batch > 0 && eeRunInterruptScan != INT_NOT_RUNNING && !(cpuRegs.dmastall & (1 << DMAC_VIF1)) &&
++		s_ps5_vif1_debt + cycles <= static_cast<u32>(g_ps5_vif1_batch))
++	{
++		s_ps5_vif1_debt += cycles;
++		CPU_INT(DMAC_VIF1, 0); // under 4 cycles: run again in this scan
++		return;
++	}
++	const u32 total = cycles + s_ps5_vif1_debt;
++	s_ps5_vif1_debt = 0;
++	CPU_INT(DMAC_VIF1, static_cast<s32>(total));
++}
++
+ __fi void vif1FLUSH()
+ {
+ 	if (VU0.VI[REG_VPU_STAT].UL & 0x500) // T bit stop or Busy
+@@ -404,7 +433,7 @@ __fi void vif1Interrupt()
+ 				CPU_INT(DMAC_VIF1, std::max(static_cast<int>(g_vif1Cycles), cpuGetCycles(VU_MTVU_BUSY)));
+ 			}
+ 			else
+-				CPU_INT(DMAC_VIF1, g_vif1Cycles);
++				PS5Vif1Schedule(g_vif1Cycles);
+ 		}
+ 		return;
+ 	}
+@@ -432,7 +461,7 @@ __fi void vif1Interrupt()
+ 				CPU_INT(DMAC_VIF1, std::max(static_cast<int>(g_vif1Cycles), cpuGetCycles(VU_MTVU_BUSY)));
+ 			}
+ 			else
+-				CPU_INT(DMAC_VIF1, g_vif1Cycles);
++				PS5Vif1Schedule(g_vif1Cycles);
+ 		}
+ 		return;
+ 	}
 diff --git a/pcsx2/ps2/BiosTools.cpp b/pcsx2/ps2/BiosTools.cpp
 index 9043e14..dcc09f0 100644
 --- a/pcsx2/ps2/BiosTools.cpp
@@ -31020,10 +31203,19 @@ index cdc575c..7393523 100644
  
  //// SLL
 diff --git a/pcsx2/x86/iR5900.h b/pcsx2/x86/iR5900.h
-index 40841bb..99f08db 100644
+index 40841bb..fe36e2e 100644
 --- a/pcsx2/x86/iR5900.h
 +++ b/pcsx2/x86/iR5900.h
-@@ -25,6 +25,9 @@ extern bool s_nBlockInterlocked; // Current block has VU0 interlocking
+@@ -20,11 +20,18 @@ extern int g_branch;       // set for branch
+ extern u32 target;         // branch target
+ extern u32 s_nBlockCycles; // cycles of current block recompiling
+ extern bool s_nBlockInterlocked; // Current block has VU0 interlocking
++// Crux2 ([EmuCore/CPU/Recompiler] PS5LeanEECode, on by default): the shorter code for constant division, ANDI masks,
++// load/store addresses, a repeated LUI and a one-cycle block (after LWTS-Dev's pcsx2-performance). Off: the code as
++// PCSX2 compiles it, to compare. Read at each recompiler reset.
++extern bool g_ps5_ee_lean;
+ 
+ // FPU clamping constants
  alignas(16) extern const u32 g_minvals[4];
  alignas(16) extern const u32 g_maxvals[4];
  
@@ -31054,7 +31246,7 @@ index ea33fa9..ff4007d 100644
  			if (m_cfc2_pc != apc)
  				DevCon.WriteLn("CTC2 at %08X paired with CFC2 %08X", apc, m_cfc2_pc);
 diff --git a/pcsx2/x86/ix86-32/iR5900.cpp b/pcsx2/x86/ix86-32/iR5900.cpp
-index 026197c..fe0ec7d 100644
+index 026197c..a2fc4e5 100644
 --- a/pcsx2/x86/ix86-32/iR5900.cpp
 +++ b/pcsx2/x86/ix86-32/iR5900.cpp
 @@ -18,6 +18,9 @@
@@ -31085,7 +31277,7 @@ index 026197c..fe0ec7d 100644
  
  #define PC_GETBLOCK(x) PC_GETBLOCK_(x, recLUT)
  
-@@ -92,6 +97,15 @@ static BASEBLOCKEX* s_pCurBlockEx = nullptr;
+@@ -92,6 +97,18 @@ static BASEBLOCKEX* s_pCurBlockEx = nullptr;
  u32 s_nEndBlock = 0; // what pc the current block ends
  u32 s_branchTo;
  static bool s_nBlockFF;
@@ -31095,13 +31287,16 @@ index 026197c..fe0ec7d 100644
 +// skipped to the next event like a one-block wait loop. s_ps5_spin_next: the not-taken address of the block being
 +// compiled when it is such a loop's exit test (0: not one).
 +static bool s_ps5_wait_loop_span = false;
++#endif
++bool g_ps5_ee_lean = true;
++#ifdef __PROSPERO__
 +static u32 s_ps5_spin_next = 0;
 +static u32 s_ps5_spin_logged = 0;
 +#endif
  
  // save states for branches
  GPR_reg64 s_saveConstRegs[32];
-@@ -638,10 +652,38 @@ static void recReserve()
+@@ -638,10 +655,46 @@ static void recReserve()
  alignas(16) static u16 manual_page[Ps2MemSize::TotalRam >> 12];
  alignas(16) static u8 manual_counter[Ps2MemSize::TotalRam >> 12];
  
@@ -31133,6 +31328,14 @@ index 026197c..fe0ec7d 100644
  	Console.WriteLn(Color_StrongBlack, "EE/iR5900 Recompiler Reset");
 +#ifdef __PROSPERO__
 +	s_ps5_wait_loop_span = Host::GetBoolSettingValue("EmuCore/Speedhacks", "PS5WaitLoopSpan", true);
++	g_ps5_ee_lean = Host::GetBoolSettingValue("EmuCore/CPU/Recompiler", "PS5LeanEECode", true);
++	{
++		// The Big Picture list's choices: off, 256, 1024 or 4096 EE cycles.
++		static constexpr int limits[] = {0, 256, 1024, 4096};
++		g_ps5_vif1_batch = limits[std::clamp(Host::GetIntSettingValue("EmuCore/Speedhacks", "PS5Vif1Batch", 3), 0, 3)];
++	}
++	Console.WriteLn("EE: VIF1 chain batching %d cycles (PS5Vif1Batch)", g_ps5_vif1_batch);
++	Console.WriteLn("EE: lean code %s (PS5LeanEECode)", g_ps5_ee_lean ? "on" : "off");
 +	s_ps5_spin_logged = 0;
 +	// Memory may hold anything now (a state loaded, a reset) and no page is watched any more.
 +	PS5Native::Reset();
@@ -31140,7 +31343,7 @@ index 026197c..fe0ec7d 100644
  
  	if (CHECK_EXTRAMEM != extraRam)
  	{
-@@ -655,7 +697,28 @@ static void recResetRaw()
+@@ -655,7 +708,28 @@ static void recResetRaw()
  	xSetPtr(SysMemory::GetEERec());
  	_DynGen_Dispatchers();
  	vtlb_DynGenDispatchers();
@@ -31169,7 +31372,7 @@ index 026197c..fe0ec7d 100644
  
  	ClearRecLUT(recLutReserve_RAM.data(),
  		Ps2MemSize::ExposedRam + Ps2MemSize::Rom + Ps2MemSize::Rom1 + Ps2MemSize::Rom2);
-@@ -674,7 +737,6 @@ static void recResetRaw()
+@@ -674,7 +748,6 @@ static void recResetRaw()
  	vtlb_ClearLoadStoreInfo();
  
  	g_branch = 0;
@@ -31177,7 +31380,7 @@ index 026197c..fe0ec7d 100644
  
  	memset(manual_page, 0, sizeof(manual_page));
  	memset(manual_counter, 0, sizeof(manual_counter));
-@@ -807,6 +869,10 @@ void R5900::Dynarec::OpcodeImpl::recBREAK()
+@@ -807,6 +880,10 @@ void R5900::Dynarec::OpcodeImpl::recBREAK()
  // Size is in dwords (4 bytes)
  void recClear(u32 addr, u32 size)
  {
@@ -31188,7 +31391,7 @@ index 026197c..fe0ec7d 100644
  	if ((addr) >= maxrecmem || !(recLUT[(addr) >> 16] + (addr & ~0xFFFFUL)))
  		return;
  	addr = HWADDR(addr);
-@@ -1317,11 +1383,6 @@ static u32 scaleblockcycles()
+@@ -1317,11 +1394,6 @@ static u32 scaleblockcycles()
  
  #if 0 // Enable this to get some runtime statistics about the scaling result in practice
  	static u32 scaled_overall = 0, unscaled_overall = 0;
@@ -31200,7 +31403,7 @@ index 026197c..fe0ec7d 100644
  	u32 unscaled = DEFAULT_SCALED_BLOCKS();
  	if (!unscaled) unscaled = 1;
  
-@@ -1341,11 +1402,6 @@ u32 scaleblockcycles_clear()
+@@ -1341,11 +1413,6 @@ u32 scaleblockcycles_clear()
  
  #if 0 // Enable this to get some runtime statistics about the scaling result in practice
  	static u32 scaled_overall = 0, unscaled_overall = 0;
@@ -31212,7 +31415,7 @@ index 026197c..fe0ec7d 100644
  	u32 unscaled = DEFAULT_SCALED_BLOCKS();
  	if (!unscaled) unscaled = 1;
  
-@@ -1388,7 +1444,11 @@ static void iBranchTest(u32 newpc)
+@@ -1388,7 +1455,11 @@ static void iBranchTest(u32 newpc)
  	//    cpuRegs.cycle += blockcycles;
  	//    if ( cpuRegs.cycle > g_nextEventCycle ) { DoEvents(); }
  
@@ -31224,21 +31427,21 @@ index 026197c..fe0ec7d 100644
  	{
  		xMOV(rax, ptr64[&cpuRegs.nextEventCycle]);
  		xADD(ptr64[&cpuRegs.cycle], scaleblockcycles());
-@@ -1401,7 +1461,12 @@ static void iBranchTest(u32 newpc)
+@@ -1401,7 +1472,12 @@ static void iBranchTest(u32 newpc)
  	else
  	{
  		xMOV(rax, ptr64[&cpuRegs.cycle]);
 -		xADD(rax, scaleblockcycles());
 +		// (INC for one cycle, a byte shorter; the SUB below sets the flags. After LWTS-Dev's pcsx2-performance.)
 +		const u32 block_cycles = scaleblockcycles();
-+		if (block_cycles == 1)
++		if (block_cycles == 1 && g_ps5_ee_lean)
 +			xINC(rax);
 +		else
 +			xADD(rax, block_cycles);
  		xMOV(ptr64[&cpuRegs.cycle], rax); // update cycles
  		xSUB(rax, ptr64[&cpuRegs.nextEventCycle]);
  
-@@ -1987,7 +2052,7 @@ static void PreBlockCheck(u32 blockpc)
+@@ -1987,7 +2063,7 @@ static void PreBlockCheck(u32 blockpc)
  			std::fprintf(fp, " %s: %08X%08X%08X%08X", R3000A::disRNameGPR[i], cpuRegs.GPR.r[i].UL[3], cpuRegs.GPR.r[i].UL[2], cpuRegs.GPR.r[i].UL[1], cpuRegs.GPR.r[i].UL[0]);
  		}
  #if 1
@@ -31247,7 +31450,7 @@ index 026197c..fe0ec7d 100644
  		for (int i = 0; i < 32; i++)
  			std::fprintf(fp, " %08X", fpuRegs.fpr[i].UL);
  #endif
-@@ -2023,6 +2088,9 @@ static void PreBlockCheck(u32 blockpc)
+@@ -2023,6 +2099,9 @@ static void PreBlockCheck(u32 blockpc)
  void dyna_block_discard(u32 start, u32 sz)
  {
  	eeRecPerfLog.Write(Color_StrongGray, "Clearing Manual Block @ 0x%08X  [size=%d]", start, sz * 4);
@@ -31257,7 +31460,7 @@ index 026197c..fe0ec7d 100644
  	recClear(start, sz);
  }
  
-@@ -2031,6 +2099,9 @@ void dyna_block_discard(u32 start, u32 sz)
+@@ -2031,6 +2110,9 @@ void dyna_block_discard(u32 start, u32 sz)
  // and the block is re-assigned for write protection.
  void dyna_page_reset(u32 start, u32 sz)
  {
@@ -31267,7 +31470,7 @@ index 026197c..fe0ec7d 100644
  	recClear(start & ~0xfffUL, 0x400);
  	manual_counter[start >> 12]++;
  	mmap_MarkCountedRamPage(start);
-@@ -2189,8 +2260,129 @@ static bool recSkipTimeoutLoop(s32 reg, bool is_timeout_loop)
+@@ -2189,8 +2271,129 @@ static bool recSkipTimeoutLoop(s32 reg, bool is_timeout_loop)
  	return true;
  }
  
@@ -31397,7 +31600,7 @@ index 026197c..fe0ec7d 100644
  	u32 i = 0;
  	u32 willbranch3 = 0;
  
-@@ -2316,6 +2508,13 @@ static void recRecompile(const u32 startpc)
+@@ -2316,6 +2519,13 @@ static void recRecompile(const u32 startpc)
  	const int n1 = isBreakpointNeeded(i);
  	const int n2 = isMemcheckNeeded(i);
  	const int n = std::max<int>(n1, n2);
@@ -31411,7 +31614,7 @@ index 026197c..fe0ec7d 100644
  	if (n != 0)
  	{
  		s_nEndBlock = i + n * 4;
-@@ -2551,6 +2750,19 @@ StartRecomp:
+@@ -2551,6 +2761,19 @@ StartRecomp:
  		is_timeout_loop = false;
  	}
  
@@ -31432,10 +31635,10 @@ index 026197c..fe0ec7d 100644
  	bool has_cop2_instructions = false;
  	{
 diff --git a/pcsx2/x86/ix86-32/iR5900AritImm.cpp b/pcsx2/x86/ix86-32/iR5900AritImm.cpp
-index ab15ea4..3aa4617 100644
+index ab15ea4..dd78c7b 100644
 --- a/pcsx2/x86/ix86-32/iR5900AritImm.cpp
 +++ b/pcsx2/x86/ix86-32/iR5900AritImm.cpp
-@@ -190,9 +190,37 @@ static void recLogicalOpI(int info, LogicalOp op)
+@@ -190,9 +190,43 @@ static void recLogicalOpI(int info, LogicalOp op)
  	}
  }
  
@@ -31444,6 +31647,12 @@ index ab15ea4..3aa4617 100644
  static void recANDI_(int info)
  {
 -	recLogicalOpI(info, LogicalOp::AND);
++	if (!g_ps5_ee_lean)
++	{
++		recLogicalOpI(info, LogicalOp::AND);
++		return;
++	}
++
 +	const xRegister32 dest(EEREC_T);
 +	if (_ImmU_ == 0)
 +	{
@@ -31475,7 +31684,7 @@ index ab15ea4..3aa4617 100644
  
  EERECOMPILE_CODEX(eeRecompileCodeRC1, ANDI, XMMINFO_WRITET | XMMINFO_READS | XMMINFO_64BITOP);
 diff --git a/pcsx2/x86/ix86-32/iR5900LoadStore.cpp b/pcsx2/x86/ix86-32/iR5900LoadStore.cpp
-index 9540eb3..09f9cf9 100644
+index 9540eb3..7247db2 100644
 --- a/pcsx2/x86/ix86-32/iR5900LoadStore.cpp
 +++ b/pcsx2/x86/ix86-32/iR5900LoadStore.cpp
 @@ -60,6 +60,23 @@ using namespace Interpreter::OpcodeImpl;
@@ -31486,7 +31695,7 @@ index 9540eb3..09f9cf9 100644
 +// 32-bit LEA truncates as the 32-bit add did; flags are not live here). After LWTS-Dev's pcsx2-performance.
 +static void recAddressToArg1()
 +{
-+	const int base = _Imm_ ? _checkX86reg(X86TYPE_GPR, _Rs_, MODE_READ) : -1;
++	const int base = (g_ps5_ee_lean && _Imm_) ? _checkX86reg(X86TYPE_GPR, _Rs_, MODE_READ) : -1;
 +	if (base >= 0)
 +	{
 +		xLEA(arg1regd, ptr[xAddressReg(base) + _Imm_], true);
@@ -31527,7 +31736,7 @@ index 9540eb3..09f9cf9 100644
  		else
  		{
 diff --git a/pcsx2/x86/ix86-32/iR5900Move.cpp b/pcsx2/x86/ix86-32/iR5900Move.cpp
-index 38eff41..48f6987 100644
+index 38eff41..ddf66e9 100644
 --- a/pcsx2/x86/ix86-32/iR5900Move.cpp
 +++ b/pcsx2/x86/ix86-32/iR5900Move.cpp
 @@ -45,6 +45,15 @@ void recLUI()
@@ -31537,7 +31746,7 @@ index 38eff41..48f6987 100644
 +	// Rt already holds this constant (an assembler's "lui at" again around hardware register writes): nothing changes,
 +	// and its write-back is not repeated. After LWTS-Dev's pcsx2-performance.
 +	const s64 value = static_cast<s32>(cpuRegs.code << 16);
-+	if (GPR_IS_CONST1(_Rt_) && g_cpuConstRegs[_Rt_].SD[0] == value)
++	if (g_ps5_ee_lean && GPR_IS_CONST1(_Rt_) && g_cpuConstRegs[_Rt_].SD[0] == value)
 +	{
 +		EE::Profiler.EmitOp(eeOpcode::LUI);
 +		return;
@@ -31547,7 +31756,7 @@ index 38eff41..48f6987 100644
  	GPR_DEL_CONST(_Rt_);
  	_deleteGPRtoX86reg(_Rt_, DELETE_REG_FREE_NO_WRITEBACK);
 diff --git a/pcsx2/x86/ix86-32/iR5900MultDiv.cpp b/pcsx2/x86/ix86-32/iR5900MultDiv.cpp
-index 0d1c67a..46bd883 100644
+index 0d1c67a..200c9de 100644
 --- a/pcsx2/x86/ix86-32/iR5900MultDiv.cpp
 +++ b/pcsx2/x86/ix86-32/iR5900MultDiv.cpp
 @@ -4,6 +4,7 @@
@@ -31627,39 +31836,51 @@ index 0d1c67a..46bd883 100644
  static void recDIV_(int info)
  {
  	recDIVsuper(info, 1, 0, 0);
-@@ -427,7 +481,7 @@ static void recDIV_consts(int info)
+@@ -427,7 +481,10 @@ static void recDIV_consts(int info)
  
  static void recDIV_constt(int info)
  {
 -	recDIVsuper(info, 1, 0, PROCESS_CONSTT);
-+	recDivideByConstant(info, true, false);
++	if (g_ps5_ee_lean)
++		recDivideByConstant(info, true, false);
++	else
++		recDIVsuper(info, 1, 0, PROCESS_CONSTT);
  }
  
  // We handle S reading in the routine itself, since it needs to go into eax.
-@@ -468,7 +522,7 @@ static void recDIVU_consts(int info)
+@@ -468,7 +525,10 @@ static void recDIVU_consts(int info)
  
  static void recDIVU_constt(int info)
  {
 -	recDIVsuper(info, false, false, PROCESS_CONSTT);
-+	recDivideByConstant(info, false, false);
++	if (g_ps5_ee_lean)
++		recDivideByConstant(info, false, false);
++	else
++		recDIVsuper(info, false, false, PROCESS_CONSTT);
  }
  
  EERECOMPILE_CODERC0(DIVU, /*XMMINFO_READS |*/ XMMINFO_READT);
-@@ -490,7 +544,7 @@ static void recDIV1_consts(int info)
+@@ -490,7 +550,10 @@ static void recDIV1_consts(int info)
  
  static void recDIV1_constt(int info)
  {
 -	recDIVsuper(info, true, true, PROCESS_CONSTT);
-+	recDivideByConstant(info, true, true);
++	if (g_ps5_ee_lean)
++		recDivideByConstant(info, true, true);
++	else
++		recDIVsuper(info, true, true, PROCESS_CONSTT);
  }
  
  EERECOMPILE_CODERC0(DIV1, /*XMMINFO_READS |*/ XMMINFO_READT);
-@@ -512,7 +566,7 @@ static void recDIVU1_consts(int info)
+@@ -512,7 +575,10 @@ static void recDIVU1_consts(int info)
  
  static void recDIVU1_constt(int info)
  {
 -	recDIVsuper(info, false, true, PROCESS_CONSTT);
-+	recDivideByConstant(info, false, true);
++	if (g_ps5_ee_lean)
++		recDivideByConstant(info, false, true);
++	else
++		recDIVsuper(info, false, true, PROCESS_CONSTT);
  }
  
  EERECOMPILE_CODERC0(DIVU1, /*XMMINFO_READS |*/ XMMINFO_READT);

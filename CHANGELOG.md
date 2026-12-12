@@ -8,6 +8,9 @@ not shown). The full notes of each published release are in
 
 ## Unreleased
 
+- Added: **Graphics DMA Batching** (Settings > Emulation, 4096 cycles by default): the game's graphics
+  data sent back to back instead of one small packet at a time, its time charged after; for games that send
+  many small packets, above all overclocked. The boot log names the EE settings in effect at each game's start.
 - Added: **Texture Upscaling** (Settings > Picture > Graphics; off by default until a console has
   shown it): the game's textures drawn again at 2x, 4x or 6x their size on the GPU by RTE (Runtime Texture
   Enhancement, RTE by Press5elect), once each has stayed the same for a second, and shown in their place as a
@@ -56,7 +59,8 @@ not shown). The full notes of each published release are in
 - Changed: the EE recompiler's code is a little shorter, with the same results: a division by a constant
   1, -1 or (unsigned) a power of two needs no division and other constants none of the checks; ANDI 0xFF
   and 0xFFFF are one instruction; a load or store address from a register is one LEA; a LUI that repeats a
-  register's constant is skipped. From LWTS-Dev's pcsx2-performance. Untested on a console.
+  register's constant is skipped. From LWTS-Dev's pcsx2-performance. Runs on a console; Settings > Emulation >
+  Advanced > Lean EE Code (on) turns it off, to compare a game's EE usage both ways.
 
 ## v1.0.26 (2026-12-01)
 

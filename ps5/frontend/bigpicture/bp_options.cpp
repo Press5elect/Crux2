@@ -500,6 +500,9 @@ Page emulationPage(int layer, bool forGame)
 	rows.push_back(list("EE cycle rate",
 		"Underclocks or overclocks the emulated Emotion Engine CPU.",
 		SPEED, "EECycleRate", 0, {"50%", "60%", "75%", "100% (the PS2's own)", "130%", "180%", "300%"}, -3));
+	// Crux2: Vif1_Dma.cpp PS5Vif1Schedule.
+	rows.push_back(list("Graphics DMA Batching", "Runs the game's graphics data (VIF1 chain packets) back to back instead of stopping for each small packet, then charges the time the packets would have taken. Less work for the EE thread in games that send many small packets, more so when overclocked. A larger size batches more. A game that flickers, hangs or misdraws with it on needs a smaller size or Off.", SPEED, "PS5Vif1Batch", 3, {"Off", "256 cycles", "1024 cycles", "4096 cycles"}, 0,
+		Option::NextStart));
 	rows.push_back(expert(list("EE cycle skipping", "Makes the emulated Emotion Engine skip cycles. Helps a small subset of games like SOTC. Most of the time it's "
 		"harmful to performance.", SPEED, "EECycleSkip", 0,
 		{"Off", "Mild", "Moderate", "Maximum"})));
@@ -1337,6 +1340,7 @@ Page advancedPage(int layer)
 		SPEED, "PS5WaitLoopSpan", true, f | Option::NextStart), SPEED, "WaitLoop", true));
 	rows.push_back(toggle("Enable fast memory access", "Uses backpatching to avoid register flushing on every memory access.", REC, "EnableFastmem", true, f));
 	rows.push_back(toggle("Pause on TLB miss", "Pauses the virtual machine when a TLB miss occurs, instead of ignoring it and continuing.", REC, "PauseOnTLBMiss", false, f));
+	rows.push_back(toggle("Lean EE Code", "The EE recompiler writes shorter code for a division by a constant, ANDI masks, load and store addresses and a repeated LUI, with the same results. Off: the code as PCSX2 writes it, to compare a game's EE usage both ways.", REC, "PS5LeanEECode", true, f | Option::NextStart));
 	rows.push_back(toggle("IOP Stores Inline", "The IOP recompiler writes stores to IOP memory itself instead of calling the memory handlers. "
 		"Not yet tested on a console: a game that hangs or loses sound with it on needs it off.", REC, "IopInlineRamStores", false, f | Option::NextStart));
 	rows.push_back(toggle("Enable 128MB RAM (dev console)", "Exposes additional memory to the virtual machine, expanding the EE and IOP memory to 128MB and 8MB "

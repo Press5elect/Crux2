@@ -522,6 +522,42 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
   as MOVZX and 32-bit otherwise, `recAddressToArg1` (an LEA for loads and, Crux2's addition, stores), the repeated LUI
   skipped, INC for a one-cycle block. Not taken: the text pointer at `fpuRegs.fpr[0]` (shorter cycle and FPU
   accesses, longer GPR ones: measure the code size first) and the 400-600% cycle scaling.
+  All behind `[EmuCore/CPU/Recompiler] PS5LeanEECode` (on; read at each recompiler reset, logged as
+  `EE: lean code on/off`).
+- The owner's `profile all` run of SLUS-21423 (2026-12-11, build 46a41f91, the city): the emulation thread on a
+  processor 96-98% of the time at 77-100% speed. Of it: EE blocks 30-33%, `recEventTest` itself 25% (the event
+  test with the hardware it inlines: offsets +0xf72, +0xd56, +0x3e7, +0xb38 to disassemble on that build),
+  `vifCode_DirectHL` 17% (PATH2 GS data copied to the GS thread, 6% of it in a system copy), the SPU2 mix 5%,
+  microVU0 2-3%, IOP blocks 3%. The EE recompiler's share is the game's code: the shorter encodings cannot
+  account for the load. To find: what in `recEventTest` costs a quarter of the thread.
+- `recEventTest` read on a rebuild of that build (clang 23.1.8 07d1eed783f3, the same sources, PGO profile and RTE; only
+  RADV's archive differs, so offsets move by a few bytes): both `recEventTest`s (iR5900.cpp's and iR3000A.cpp's, 67 KB
+  each) are `_cpuEventTest_Shared` with the DMA handlers inlined. The hot offsets are VIF1's DMA: the chain tag's read
+  (`dmaGetAddr`, `vif1SetupTransfer`'s TTE copy), VIF1_STAT/FQC from D1_QWC, the GIF unit's path checks, and
+  `TESTINT`'s rescheduling of interrupts not yet due (stores to `cpuRegs.nextEventCycle`). Spread thin over the
+  function: the event test runs very often, each time a little VIF1 work. Not wasted bookkeeping; no exact change
+  removes it. What decides the fix is how often it runs and why: the `events:` line (2026-12-11), printed with each
+  test window (a `profile all` run): event tests a second, those that ran no handler, ran the IOP, updated the
+  counters, asked for the next one in 48 cycles for the IOP, scans run again at once, and the busiest handlers.
+- The owner's run with the `events:` line (build 1f1891c8, SLUS-21423 at 180%, the city): 1.4-1.8 million event
+  tests a second, 1.2-1.6 million of them running the IOP; VIF1's handler 2.8-3.5 million times a second (99.9% of
+  all handlers), with as many scans run again at once (each tag's setup, under 4 cycles); the IOP's 48-cycle
+  reschedules a few hundred, the counters 33 thousand. One event test for each VIF1 chain tag, about every 200 EE
+  cycles.
+- **Graphics DMA Batching** (`[EmuCore/Speedhacks] PS5Vif1Batch`: off, 256, 1024, 4096 EE cycles; 4096 by default
+  since the owner's run of build d977d2db: SLUS-21423 at each size from the smallest up, four other games at 4096,
+  nothing wrong seen): `PS5Vif1Schedule` (Vif1_Dma.cpp) takes the place of vif1Interrupt's two plain
+  `CPU_INT(DMAC_VIF1, g_vif1Cycles)`: while a scan's debt plus the tag's cycles stays under the limit, the cycles go
+  into the debt and the next tag runs in the same scan (CPU_INT's under-4-cycles path); past it, the next VIF1 event
+  is scheduled for the tag's cycles plus the debt. The debt is cleared at each scan's start: a batch that the scan
+  ended (the DMA's end, a stall, a GIF path wait scheduled by its own CPU_INT) is not charged, so such a DMA ends up
+  to the limit early. VU waits, GIF path waits and stalls keep their timing. To check: the `events:` line's event
+  tests and VIF1 handlers a second, the EE %, and the game's look, at each size.
+  In that run SLUS-21423's first two runs (the smallest sizes) fell behind for a few seconds (a `slow:` line at
+  85%, EE 100%); the last two (1024, 4096) held full speed (100% on average, 1% low 59.7 fps). The boot log did not
+  say which size each run had: the boot log's `emulation:` line at each game's start now names the EE cycle rate,
+  cycle skip, batching and Lean EE Code. Still unmeasured: how much EE time it saves (a `profile all` run's
+  `events:` lines, Off against 4096).
 - To check on a console: FXAA on (edges, the picture's border); a game that reads the GS back (readbacks
   in the boot log's perf lines); a game's loading at 32x seek against 1x; one game that streams while playing,
   from a share, with the wait in the log; a PS2 game at 1x as before.
