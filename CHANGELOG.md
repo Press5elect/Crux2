@@ -26,6 +26,18 @@ not shown). The full notes of each published release are in
   Edge-Keeping First (the default), and computes in 16-bit numbers with **FSRCNN Precision** at Half (the
   default; the graphics device now offers 16-bit floats for it). Both are new to Crux2 and have not run
   in it on a console; Edge-Keeping stays the default filter.
+- Added: **Keep Improved Textures** (Settings > Picture > Graphics, with Real-ESRGAN; off by default): the
+  textures Real-ESRGAN has redrawn are written to a USB drive (in `Crux2/saved-textures`, by game and size),
+  or to the title folder when no drive is in, and read back like a texture pack the next time the game
+  starts, so they are sharp from the start instead of being redrawn again, as OGBox's Save textures does.
+  A texture pack's textures come first. Not run on a console yet.
+- Fixed: Real-ESRGAN left many textures with Edge-Keeping's flatter image (a console log: after the first
+  minutes every redraw was dropped before it finished, because PCSX2 lets a texture go 30 frames after its
+  last use and makes it again when it is drawn). A redraw now goes on while the texture is away and is
+  shown when it comes back; textures up to 1024 x 1024 (was 512 x 512) are redrawn too, a few rows at a time
+  within the same 2 ms a frame. Not run on a console yet.
+- Fixed: a game's pinned picture preset in the quick menu wrote to the game's settings after they were
+  closed (found by the interface test).
 - Changed: the paraLLEl-GS renderer is at its newest commit (`e687f14`, with Granite `3b24327`), its
   changes for the PS5 unchanged.
 - Changed: built on PCSX2 master of 2026-12-10 (`cf68d51`; 33 commits after v1.0.26's): the Vulkan

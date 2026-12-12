@@ -787,9 +787,14 @@ Press5elect, `vendor/rte`), the engine OGBox's texture upscaling uses. **Texture
 **Edge-Keeping** (sharp edges without halos), **FSR 1** (AMD's edge-adaptive upscale) or **FSR 1 +
 Sharpening**, with **Texture Upscaling Sharpening** (Low, Medium, High); **FSRCNN**, a small trained
 network that redraws fine detail; or **Real-ESRGAN**, a larger trained network that redraws color and
-detail and undoes blur and blocky compression (textures over 512 x 512 keep Edge-Keeping's). Real-ESRGAN
+detail and undoes blur and blocky compression (textures over 1024 x 1024 keep Edge-Keeping's). Real-ESRGAN
 shows each texture with Edge-Keeping at once and redraws it in the background, one at a time within
-2 ms of graphics time a frame, a few textures a second. **FSRCNN Loading**: **Edge-Keeping First** (the
+2 ms of graphics time a frame (a large texture a few rows at a time), a few textures a second.
+**Keep Improved Textures** (off by default) writes what Real-ESRGAN redrew to a USB drive
+(`Crux2/saved-textures/<serial>/esr-<size>x`), or to the title folder's `saved-textures` when no drive
+is in, and reads it back like a texture pack at the game's next start, so those textures are sharp
+from the start; a texture pack's own textures come first, and the boot log's `saved textures:` lines
+say how many were written and read. **FSRCNN Loading**: **Edge-Keeping First** (the
 default) does the same for FSRCNN; **All at Once** draws each with FSRCNN straight away, which can hold
 the picture back while an area loads. **FSRCNN Precision**: **Half** (the default) computes in 16-bit
 numbers, faster, colors at most 3 in 255 from **Full**'s. FSRCNN and Real-ESRGAN are new to Crux2 and

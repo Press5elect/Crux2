@@ -452,8 +452,33 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
   ns, `let go`); no flicker when an image is replaced; frame times while an area loads against Edge-Keeping;
   `rte: ... FSRCNN yes, in half precision` in the caps line; a save state and a game change with a network
   in flight.
-- Not done: OGBox's Save textures (Real-ESRGAN's images kept as a texture pack for later starts) needs a
-  GPU read-back and PCSX2's replacement names; xBRZ is not offered (PCSX2 has no point-filtered-texture
+- Flat textures with Real-ESRGAN (2026-12-12, the owner's boot log of build 71cc5f763f037d44, SLUS-21423 at
+  6x and 4x): about half the textures redone in the first minutes, then every network let go (`networks N
+  begun, N let go`, 0 redone) while 200-600 textures a window came back `reused`: PCSX2's hash cache drops
+  an entry unused for 30 frames and makes it again (a new RTE object), and RTE let a network go when its
+  object went. Also 34 textures of 1024 x 1024 and 43 of 512 x 726 were over Real-ESRGAN's 512 x 512 and
+  kept the edge filter's image, and the learnt cost swung from 13 to 1946 ns (tiny steps measured with the
+  game's work before them). RTE `7a0f59e`: a network belongs to its edge-filter image (kept while that is;
+  the last layer and the image wait for an object of its texels, let go after 600 frames without one);
+  layers in row bands with `vkCmdDispatchBase` (sources up to 1024 x 1024, 256 MiB of activations, one
+  network at a time); the cost learnt only from steps of 256 Ki layer texels and more. Checked on the PC:
+  RTE's tests on lavapipe with validation (a banded network gives the same bytes as one recording; a
+  network outlives its object in the scheduler test). Not run on a console.
+- Keep Improved Textures (2026-12-12, `TextureKeepImproved`, off by default, OGBox's build IP): each
+  Real-ESRGAN image's level 0 is copied to a host buffer in the frame that made it, handed to
+  `GSTextureReplacements::SaveImproved` once the frame's fence passed (`PS5DeferCleanup`), and written as a
+  PNG under PCSX2's replacement name on the replacement worker thread (`.part`, then renamed), once a name;
+  `PS5Extras::SavedTexturesFolder` picks the folder (a USB drive holding it, else the first drive, else
+  the title folder; never a share). At the game's start the folder is read after the pack (a name in both
+  is the pack's) and, without a pack, precached; replacements are not RTE's, so they are shown as they
+  are. Replacement loading's gates go through `GSTextureReplacements::Loading` (Load textures, or this).
+  Checked on the PC: it builds; nothing of it runs here. To check on a console: Real-ESRGAN at 4x with it
+  on, a minute of play, then the game again: `saved textures: ... N there, N of them read`, the textures
+  sharp at once, fewer `networks begun`; the files on the USB drive.
+- The quick menu's pinned actions for a game (2026-12-12): the picture presets wrote the game's own values
+  after `closeOwn()` (the crawl, after the rows of 2026-12-11 and 12 moved its walk); a game's action now
+  runs with them open. Crawl and host tests pass.
+- Not done: xBRZ is not offered (PCSX2 has no point-filtered-texture
   signal at the hash cache, and OGBox's run found little for it).
 
 - Second console run (test build 661fe26f29e30179, five games at 6x, Edge-Keeping): visibly sharper than 4x

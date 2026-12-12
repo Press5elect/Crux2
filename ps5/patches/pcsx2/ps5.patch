@@ -3915,7 +3915,7 @@ index a3c11b8..ae100bd 100644
  
  #include "Memory.h"
 diff --git a/pcsx2/Config.h b/pcsx2/Config.h
-index 21adcf1..1088f85 100644
+index 21adcf1..d4f4414 100644
 --- a/pcsx2/Config.h
 +++ b/pcsx2/Config.h
 @@ -9,9 +9,12 @@
@@ -4014,7 +4014,7 @@ index 21adcf1..1088f85 100644
  		u8 Dithering = 2;
  		u8 MaxAnisotropy = 0;
  		u8 TVShader = 0;
-@@ -940,6 +996,17 @@ struct Pcsx2Config
+@@ -940,6 +996,21 @@ struct Pcsx2Config
  
  		std::string Adapter;
  		std::string HWDumpDirectory;
@@ -4029,10 +4029,14 @@ index 21adcf1..1088f85 100644
 +		int PS5TextureUpscaleSharpness = 1;
 +		int PS5TextureUpscaleFp16 = 1; // FSRCNN in half precision (where the device has shaderFloat16)
 +		int PS5TextureUpscaleSpread = 1; // FSRCNN: the edge filter's image first, FSRCNN's later in its place
++		// Real-ESRGAN's images written as replacement textures (a USB drive's Crux2/saved-textures/<serial>/esr-<f>x,
++		// else the title folder's saved-textures/...) and read like a texture pack at the game's next start
++		// (GSTextureReplacements::SavedTexturesOn)
++		int PS5TextureKeepImproved = 0;
  		std::string SWDumpDirectory;
  
  		GSOptions();
-@@ -1136,6 +1203,10 @@ struct Pcsx2Config
+@@ -1136,6 +1207,10 @@ struct Pcsx2Config
  		static constexpr s8 MIN_EE_CYCLE_RATE = -3;
  		static constexpr s8 MAX_EE_CYCLE_RATE = 3;
  		static constexpr u8 MAX_EE_CYCLE_SKIP = 3;
@@ -4043,7 +4047,7 @@ index 21adcf1..1088f85 100644
  
  		BITFIELD32()
  		bool
-@@ -1149,6 +1220,20 @@ struct Pcsx2Config
+@@ -1149,6 +1224,20 @@ struct Pcsx2Config
  
  		s8 EECycleRate; // EE cycle rate selector (1.0, 1.5, 2.0)
  		u8 EECycleSkip; // EE Cycle skip factor (0, 1, 2, or 3)
@@ -4064,7 +4068,7 @@ index 21adcf1..1088f85 100644
  
  		SpeedhackOptions();
  		void LoadSave(SettingsWrapper& conf);
-@@ -1390,6 +1475,19 @@ struct Pcsx2Config
+@@ -1390,6 +1479,19 @@ struct Pcsx2Config
  	SavestateOptions Savestate;
  	SPU2Options SPU2;
  	DEV9Options DEV9;
@@ -4084,7 +4088,7 @@ index 21adcf1..1088f85 100644
  	USBOptions USB;
  	PadOptions Pad;
  
-@@ -1533,11 +1631,15 @@ namespace EmuFolders
+@@ -1533,11 +1635,15 @@ namespace EmuFolders
  #define CHECK_VU_SIGN_OVERFLOW(vunum) (((vunum) == 0) ? EmuConfig.Cpu.Recompiler.vu0SignOverflow : EmuConfig.Cpu.Recompiler.vu1SignOverflow)
  #define CHECK_VU_UNDERFLOW(vunum) (((vunum) == 0) ? EmuConfig.Cpu.Recompiler.vu0Underflow : EmuConfig.Cpu.Recompiler.vu1Underflow)
  
@@ -9799,7 +9803,7 @@ index a16d1b9..4a1441b 100644
  	if(csr.HSINT)	CSRreg.HSINT	= false;
  	if(csr.VSINT)	CSRreg.VSINT	= false;
 diff --git a/pcsx2/GS/GS.cpp b/pcsx2/GS/GS.cpp
-index a0b988f..a65d6a7 100644
+index a0b988f..c43f0ee 100644
 --- a/pcsx2/GS/GS.cpp
 +++ b/pcsx2/GS/GS.cpp
 @@ -6,6 +6,9 @@
@@ -10273,7 +10277,20 @@ index a0b988f..a65d6a7 100644
  
  	// reload texture cache when trilinear filtering or TC options change
  	if (
-@@ -931,6 +1201,11 @@ void GSUpdateConfig(const Pcsx2Config::GSOptions& new_config)
+@@ -915,7 +1185,11 @@ void GSUpdateConfig(const Pcsx2Config::GSOptions& new_config)
+ 	// clear the hash texture cache since we might have replacements now
+ 	// also clear it when dumping changes, since we want to dump everything being used
+ 	if (GSConfig.LoadTextureReplacements != old_config.LoadTextureReplacements ||
+-		GSConfig.DumpReplaceableTextures != old_config.DumpReplaceableTextures)
++		GSConfig.DumpReplaceableTextures != old_config.DumpReplaceableTextures
++#ifdef __PROSPERO__
++		|| GSTextureReplacements::SavedTexturesOn(GSConfig) != GSTextureReplacements::SavedTexturesOn(old_config)
++#endif
++		)
+ 	{
+ 		g_gs_renderer->PurgeTextureCache(true, false, true);
+ 	}
+@@ -931,6 +1205,11 @@ void GSUpdateConfig(const Pcsx2Config::GSOptions& new_config)
  		if (!g_gs_device->SetGPUPipelineStatisticsEnabled(GSConfig.OsdShowGPUStats))
  			GSConfig.OsdShowGPUStats = false;
  	}
@@ -10285,7 +10302,7 @@ index a0b988f..a65d6a7 100644
  }
  
  void GSSetSoftwareRendering(bool software_renderer, GSInterlaceMode new_interlace)
-@@ -1027,6 +1302,62 @@ void GSFreeWrappedMemory(void* ptr, size_t size, size_t repeat)
+@@ -1027,6 +1306,62 @@ void GSFreeWrappedMemory(void* ptr, size_t size, size_t repeat)
  	s_fh = NULL;
  }
  
@@ -10348,7 +10365,7 @@ index a0b988f..a65d6a7 100644
  #else
  
  #include <sys/mman.h>
-@@ -1226,7 +1557,13 @@ BEGIN_HOTKEY_LIST(g_gs_hotkeys){"Screenshot", TRANSLATE_NOOP("Hotkeys", "Graphic
+@@ -1226,7 +1561,13 @@ BEGIN_HOTKEY_LIST(g_gs_hotkeys){"Screenshot", TRANSLATE_NOOP("Hotkeys", "Graphic
  	[](s32 pressed) {
  		if (!pressed)
  		{
@@ -14279,7 +14296,7 @@ index 1351587..e28aa80 100644
  {
  	GSRenderer::UpdateRenderFixes();
 diff --git a/pcsx2/GS/Renderers/HW/GSRendererHW.cpp b/pcsx2/GS/Renderers/HW/GSRendererHW.cpp
-index 8725908..828c732 100644
+index 8725908..455ebc3 100644
 --- a/pcsx2/GS/Renderers/HW/GSRendererHW.cpp
 +++ b/pcsx2/GS/Renderers/HW/GSRendererHW.cpp
 @@ -11,6 +11,9 @@
@@ -14371,12 +14388,13 @@ index 8725908..828c732 100644
  
  void GSRendererHW::VSync(u32 field, bool registers_written, bool idle_frame)
  {
+-	if (GSConfig.LoadTextureReplacements)
 +#ifdef __PROSPERO__
 +	// The hazard copy kept for reuse lasts a frame at most (what is drawn between frames, post-processing included,
 +	// is then never a question for it).
 +	PS5DropHazardCopy();
 +#endif
- 	if (GSConfig.LoadTextureReplacements)
++	if (GSTextureReplacements::Loading(GSConfig))
  		GSTextureReplacements::ProcessAsyncLoadedTextures();
 +#ifdef __PROSPERO__
 +	// Crux2: RTE makes the frame's enhanced images (in the frame's command buffer, after its draws).
@@ -14622,7 +14640,7 @@ index bdbc1f6..6f779e0 100644
  	std::vector<GSVertexSW> m_sw_vertex_buffer;
  	std::unique_ptr<GSTextureCacheSW::Texture> m_sw_texture[7 + 1];
 diff --git a/pcsx2/GS/Renderers/HW/GSTextureCache.cpp b/pcsx2/GS/Renderers/HW/GSTextureCache.cpp
-index 0834d9e..6d52e4c 100644
+index 0834d9e..ed13a03 100644
 --- a/pcsx2/GS/Renderers/HW/GSTextureCache.cpp
 +++ b/pcsx2/GS/Renderers/HW/GSTextureCache.cpp
 @@ -17,6 +17,8 @@
@@ -14892,6 +14910,15 @@ index 0834d9e..6d52e4c 100644
  	g_gs_device->DrawMultiStretchRects(copy_queue, copy_count, dtex);
  
  	if (lmtex)
+@@ -7175,7 +7362,7 @@ GSTextureCache::HashCacheEntry* GSTextureCache::LookupHashCache(const GIFRegTEX0
+ 	// don't bother hashing if we're not dumping or replacing.
+ 	const bool dump = GSConfig.DumpReplaceableTextures && (!FMVstarted || GSConfig.DumpTexturesWithFMVActive) &&
+ 	                  (clut ? GSConfig.DumpPaletteTextures : GSConfig.DumpDirectTextures);
+-	const bool replace = GSConfig.LoadTextureReplacements && GSTextureReplacements::HasAnyReplacementTextures();
++	const bool replace = GSTextureReplacements::Loading(GSConfig) && GSTextureReplacements::HasAnyReplacementTextures();
+ 	bool can_cache = (TEX0.PSM >= PSMT8H && TEX0.PSM <= PSMT4HH) ? CanPreloadTextureSize(TEX0.TW, TEX0.TH) : CanCacheTextureSize(TEX0.TW, TEX0.TH);
+ 	if (!dump && !replace && !can_cache)
+ 		return nullptr;
 @@ -7321,12 +7508,22 @@ GSTextureCache::HashCacheEntry* GSTextureCache::LookupHashCache(const GIFRegTEX0
  	// insert into the cache cache, and we're done
  	const HashCacheEntry entry{tex, 1u, 0u, alpha_minmax, compute_alpha_minmax, false};
@@ -14992,7 +15019,7 @@ index 0834d9e..6d52e4c 100644
  		// would be enough to store the CLUT data) because the coordinates that the shader uses for
  		// sampling such texture are always normalized by 255.
 diff --git a/pcsx2/GS/Renderers/HW/GSTextureCache.h b/pcsx2/GS/Renderers/HW/GSTextureCache.h
-index d28b642..959a533 100644
+index d28b642..013fac4 100644
 --- a/pcsx2/GS/Renderers/HW/GSTextureCache.h
 +++ b/pcsx2/GS/Renderers/HW/GSTextureCache.h
 @@ -7,6 +7,7 @@
@@ -15072,7 +15099,7 @@ index d28b642..959a533 100644
  	static const char* to_string(int type)
  	{
  		return (type == DepthStencil) ? "Depth" : "Color";
-@@ -617,6 +653,18 @@ public:
+@@ -617,6 +653,20 @@ public:
  
  	/// Injects a texture into the hash cache, by using GSTexture::Swap(), transitively applying to all sources. Ownership of tex is transferred.
  	void InjectHashCacheTexture(const HashCacheKey& key, GSTexture* tex, const std::pair<u8, u8>& alpha_minmax);
@@ -15087,16 +15114,18 @@ index d28b642..959a533 100644
 +	void RteShowOwn(HashCacheEntry& e);
 +	void RteShutdown();
 +	u64 RteMemoryUsage() const;
++	/// The key of a hash cache entry (null: not in the cache); for saving its improved image
++	const HashCacheKey* RteKeyOf(const HashCacheEntry& e) const;
 +#endif
  };
  
  extern std::unique_ptr<GSTextureCache> g_texture_cache;
 diff --git a/pcsx2/GS/Renderers/HW/GSTextureCache_RTE.cpp b/pcsx2/GS/Renderers/HW/GSTextureCache_RTE.cpp
 new file mode 100644
-index 0000000..e46d133
+index 0000000..768315d
 --- /dev/null
 +++ b/pcsx2/GS/Renderers/HW/GSTextureCache_RTE.cpp
-@@ -0,0 +1,435 @@
+@@ -0,0 +1,552 @@
 +// SPDX-FileCopyrightText: 2026 Press5elect (Crux2)
 +// SPDX-License-Identifier: GPL-3.0+
 +
@@ -15128,7 +15157,13 @@ index 0000000..e46d133
 +// filter's image, and RTE's scheduler redoes them with the network in frames that make no new image,
 +// within 2 ms of GPU time a frame (Real-ESRGAN's 34 layers over several frames, one texture at a time).
 +// An upgraded image replaces the edge filter's through the same eviction hook: the entry shows its own
-+// texture until its next draw, which takes the new image. Needs proper testing on a console.
++// texture until its next draw, which takes the new image. A network outlives its entry (the hash cache
++// lets a texture unused for 30 frames go and makes it again when it is drawn: RTE 7a0f59e), and a
++// texture up to 1024 x 1024 gets one, in row bands within the budget. "Keep Improved Textures"
++// (TextureKeepImproved, OGBox's build IP): each Real-ESRGAN image's level 0 is copied to host memory in
++// the frame that made it and written as a replacement texture (GSTextureReplacements::SaveImproved),
++// read below a pack's at the game's next start, so it is shown at once (a replacement is not RTE's).
++// Needs proper testing on a console.
 +//
 +// Everything here runs on the GS draw thread, as the texture cache and every Vulkan call do (VMA and
 +// the command buffers are not locked). RTE records into the frame's command buffer after its draws
@@ -15139,6 +15174,7 @@ index 0000000..e46d133
 +#ifdef __PROSPERO__
 +
 +#include "GS/Renderers/HW/GSTextureCache.h"
++#include "GS/Renderers/HW/GSTextureReplacements.h"
 +#include "GS/Renderers/Common/GSDevice.h"
 +#include "GS/GS.h"
 +#include "Config.h"
@@ -15235,7 +15271,108 @@ index 0000000..e46d133
 +	{
 +		return rte::key_fold(key.TEX0Hash, GSTextureCache::HashCacheKeyHash()(key));
 +	}
++
++	// "Keep Improved Textures": Real-ESRGAN's image's level 0 copied into host memory in the frame that
++	// made it (after RTE's commands), and handed to GSTextureReplacements::SaveImproved once the GPU
++	// has finished that frame (PS5DeferCleanup), which writes it on its worker thread. Images saved
++	// since the last log line, and copies that could not be made.
++	u32 s_saved_copied = 0, s_saved_copy_failed = 0;
++
++	void CopyToSave(const GSTextureCache::HashCacheKey& key, const rte::vk::EntryImage& img, u32 w, u32 h)
++	{
++		GSDeviceVK* const dev = GSDeviceVK::GetInstance();
++		VkBufferCreateInfo bci = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
++		bci.size = static_cast<VkDeviceSize>(w) * h * 4;
++		bci.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
++		bci.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
++		VmaAllocationCreateInfo aci = {};
++		aci.flags = VMA_ALLOCATION_CREATE_MAPPED_BIT;
++		aci.usage = VMA_MEMORY_USAGE_GPU_TO_CPU;
++		VkBuffer buffer = VK_NULL_HANDLE;
++		VmaAllocation alloc = VK_NULL_HANDLE;
++		VmaAllocationInfo ai = {};
++		if (vmaCreateBuffer(dev->GetAllocator(), &bci, &aci, &buffer, &alloc, &ai) != VK_SUCCESS || !ai.pMappedData)
++		{
++			if (buffer != VK_NULL_HANDLE)
++				vmaDestroyBuffer(dev->GetAllocator(), buffer, alloc);
++			s_saved_copy_failed++;
++			return;
++		}
++		const VkCommandBuffer cb = dev->GetCurrentCommandBuffer();
++		VkImageMemoryBarrier b = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
++		b.srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
++		b.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
++		b.oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL; // (as RTE leaves its images)
++		b.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
++		b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
++		b.image = img.image;
++		b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
++		const VkPipelineStageFlags readers =
++			VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
++		vkCmdPipelineBarrier(cb, readers, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &b);
++		VkBufferImageCopy r = {};
++		r.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
++		r.imageExtent = {w, h, 1};
++		vkCmdCopyImageToBuffer(cb, img.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, buffer, 1, &r);
++		std::swap(b.oldLayout, b.newLayout);
++		b.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
++		b.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
++		vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, readers, 0, 0, nullptr, 0, nullptr, 1, &b);
++		VkMemoryBarrier hb = {VK_STRUCTURE_TYPE_MEMORY_BARRIER};
++		hb.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
++		hb.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
++		vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &hb, 0, nullptr, 0, nullptr);
++		const VmaAllocator va = dev->GetAllocator();
++		void* const mapped = ai.pMappedData;
++		dev->PS5DeferCleanup([va, buffer, alloc, mapped, key, w, h]() {
++			vmaInvalidateAllocation(va, alloc, 0, VK_WHOLE_SIZE);
++			std::vector<u8> rgba(static_cast<size_t>(w) * h * 4);
++			std::memcpy(rgba.data(), mapped, rgba.size());
++			vmaDestroyBuffer(va, buffer, alloc);
++			GSTextureReplacements::SaveImproved(key, w, h, std::move(rgba));
++		});
++		s_saved_copied++;
++	}
++
++	// RTE's executor, which also copies Real-ESRGAN's images to be saved
++	class Executor final : public rte::vk::BackendExecutor
++	{
++	public:
++		Executor(rte::vk::Backend& b, VkCommandBuffer cb, const Hooks& h, GSTextureCache& tc, bool save)
++			: rte::vk::BackendExecutor(b, cb, h), m_b(b), m_tc(tc), m_save(save)
++		{
++		}
++		bool make(const rte::Job& job) override
++		{
++			if (!rte::vk::BackendExecutor::make(job))
++				return false;
++			if (m_save && job.plan.algo == rte::Algo::Esr && job.plan.fmt == rte::Format::RGBA8 && job.id < s_rte.ids.size())
++			{
++				const GSTextureCache::HashCacheEntry* const e = s_rte.ids[job.id];
++				const rte::vk::EntryImage* const img = m_b.entry(job.entry);
++				const GSTextureCache::HashCacheKey* const key = e ? m_tc.RteKeyOf(*e) : nullptr;
++				if (img && key)
++					CopyToSave(*key, *img, job.plan.w, job.plan.h);
++			}
++			return true;
++		}
++
++	private:
++		rte::vk::Backend& m_b;
++		GSTextureCache& m_tc;
++		bool m_save;
++	};
 +} // namespace
++
++const GSTextureCache::HashCacheKey* GSTextureCache::RteKeyOf(const HashCacheEntry& e) const
++{
++	for (const auto& it : m_hash_cache)
++	{
++		if (&it.second == &e)
++			return &it.first;
++	}
++	return nullptr;
++}
 +
 +void GSTextureCache::RteNewEntry(const HashCacheKey& key, HashCacheEntry& e)
 +{
@@ -15460,7 +15597,7 @@ index 0000000..e46d133
 +				tc->RteShowOwn(it.second);
 +		}
 +	};
-+	rte::vk::BackendExecutor x(*s_rte.backend, dev->GetCurrentCommandBuffer(), hooks);
++	Executor x(*s_rte.backend, dev->GetCurrentCommandBuffer(), hooks, *this, GSTextureReplacements::SavedTexturesOn(GSConfig));
 +	const bool attempted = s_rte.sched->frameEnd(x);
 +	s_rte.backend->finishFrame(dev->GetCurrentCommandBuffer());
 +	if (attempted && s_rte.pass_ended)
@@ -15482,6 +15619,15 @@ index 0000000..e46d133
 +		else if (s_rte.cfg.spread)
 +			ps5px_log("rte: %u redone by FSRCNN (%u could not be); %.1f ns a texel", st.upgraded, st.upFailed,
 +				gs.nsPerPx[static_cast<unsigned>(rte::Algo::Fsrcnn)]);
++		if (GSTextureReplacements::SavedTexturesOn(GSConfig))
++		{
++			u32 written = 0, found = 0, used = 0;
++			GSTextureReplacements::SavedImprovedCounts(&written, &found, &used);
++			ps5px_log("saved textures: %u Real-ESRGAN images copied to be saved (%u could not be); since the start %u written, "
++					  "%u read at the start, looked up %u times",
++				s_saved_copied, s_saved_copy_failed, written, found, used);
++			s_saved_copied = s_saved_copy_failed = 0;
++		}
 +		s_rte.sched->resetStats();
 +		s_rte.sized_out = 0;
 +	}
@@ -15533,7 +15679,7 @@ index 0000000..e46d133
 +#endif // CRUX2_RTE
 +#endif // __PROSPERO__
 diff --git a/pcsx2/GS/Renderers/HW/GSTextureReplacements.cpp b/pcsx2/GS/Renderers/HW/GSTextureReplacements.cpp
-index 77a28df..f216cfe 100644
+index 77a28df..cf8fa48 100644
 --- a/pcsx2/GS/Renderers/HW/GSTextureReplacements.cpp
 +++ b/pcsx2/GS/Renderers/HW/GSTextureReplacements.cpp
 @@ -1,6 +1,9 @@
@@ -15546,11 +15692,12 @@ index 77a28df..f216cfe 100644
  #include "common/AlignedMalloc.h"
  #include "common/Buffer.h"
  #include "common/Console.h"
-@@ -20,16 +23,21 @@
+@@ -20,16 +23,22 @@
  #include "GS/Renderers/HW/GSTextureReplacements.h"
  #include "VMManager.h"
  
 +#include <algorithm>
++#include <atomic>
  #include <cinttypes>
  #include <condition_variable>
  #include <cstring>
@@ -15568,7 +15715,23 @@ index 77a28df..f216cfe 100644
  
  // this is a #define instead of a variable to avoid warnings from non-literal format strings
  #define TEXTURE_FILENAME_FORMAT_STRING "%" PRIx64 "-%08x"
-@@ -157,8 +165,114 @@ namespace GSTextureReplacements
+@@ -133,6 +142,15 @@ namespace GSTextureReplacements
+ 	/// Textures that have been dumped, to save stat() calls.
+ 	static std::unordered_set<TextureName> s_dumped_textures;
+ 	static std::mutex s_dumped_textures_mutex;
++#ifdef __PROSPERO__
++	// Crux2: the saved improved textures' folder for this game (empty: not saving), the names written
++	// or found there (under s_dumped_textures_mutex), and counts for the log
++	static std::string s_saved_dir;
++	static std::unordered_set<TextureName> s_saved_names;
++	static std::unordered_set<TextureName> s_saved_found;
++	static std::atomic<u32> s_saved_written{0};
++	static std::atomic<u32> s_saved_used{0};
++#endif
+ 
+ 	/// Lookup map of texture names to replacements, if they exist.
+ 	static std::unordered_map<TextureName, ReplacementFile> s_replacement_texture_filenames;
+@@ -157,8 +175,114 @@ namespace GSTextureReplacements
  	static std::condition_variable s_worker_thread_cv;
  	static std::deque<std::pair<std::function<void()>, bool>> s_worker_thread_queue;
  	static bool s_worker_thread_running = false;
@@ -15683,7 +15846,78 @@ index 77a28df..f216cfe 100644
  TextureName GSTextureReplacements::CreateTextureName(const GSTextureCache::HashCacheKey& hash, u32 miplevel)
  {
  	TextureName name;
-@@ -394,6 +508,16 @@ static void AddReplacementTexture(TextureName key, const char* filename, std::st
+@@ -271,27 +395,9 @@ std::string GSTextureReplacements::GetGameTextureDirectory()
+ 	return Path::Combine(EmuFolders::Textures, s_current_serial);
+ }
+ 
+-std::string GSTextureReplacements::GetDumpFilename(const TextureName& name, u32 level)
++// A texture's file name, as a dump and a pack have it (Crux2: also the saved improved textures')
++static std::string DumpFileName(const TextureName& name, u32 level)
+ {
+-	std::string ret;
+-	if (s_current_serial.empty())
+-		return ret;
+-
+-	const std::string game_dir(GetGameTextureDirectory());
+-	const std::string game_subdir(Path::Combine(game_dir, TEXTURE_DUMP_SUBDIRECTORY_NAME));
+-
+-	if (!FileSystem::DirectoryExists(game_subdir.c_str()))
+-	{
+-		// create both dumps and replacements
+-		if (!FileSystem::CreateDirectoryPath(game_dir.c_str(), false) ||
+-			!FileSystem::EnsureDirectoryExists(game_subdir.c_str(), false) ||
+-			!FileSystem::EnsureDirectoryExists(Path::Combine(game_dir, TEXTURE_REPLACEMENT_SUBDIRECTORY_NAME).c_str(), false))
+-		{
+-			// if it fails to create, we're not going to be able to use it anyway
+-			return ret;
+-		}
+-	}
+-
+ 	std::string filename;
+ 	if (name.HasRegion())
+ 	{
+@@ -332,6 +438,31 @@ std::string GSTextureReplacements::GetDumpFilename(const TextureName& name, u32
+ 		}
+ 	}
+ 
++	return filename;
++}
++
++std::string GSTextureReplacements::GetDumpFilename(const TextureName& name, u32 level)
++{
++	std::string ret;
++	if (s_current_serial.empty())
++		return ret;
++
++	const std::string game_dir(GetGameTextureDirectory());
++	const std::string game_subdir(Path::Combine(game_dir, TEXTURE_DUMP_SUBDIRECTORY_NAME));
++
++	if (!FileSystem::DirectoryExists(game_subdir.c_str()))
++	{
++		// create both dumps and replacements
++		if (!FileSystem::CreateDirectoryPath(game_dir.c_str(), false) ||
++			!FileSystem::EnsureDirectoryExists(game_subdir.c_str(), false) ||
++			!FileSystem::EnsureDirectoryExists(Path::Combine(game_dir, TEXTURE_REPLACEMENT_SUBDIRECTORY_NAME).c_str(), false))
++		{
++			// if it fails to create, we're not going to be able to use it anyway
++			return ret;
++		}
++	}
++
++	const std::string filename(DumpFileName(name, level));
+ 	ret = Path::Combine(game_subdir, filename);
+ 
+ 	return ret;
+@@ -341,7 +472,7 @@ void GSTextureReplacements::Initialize()
+ {
+ 	s_current_serial = VMManager::GetDiscSerial();
+ 
+-	if (GSConfig.DumpReplaceableTextures || GSConfig.LoadTextureReplacements)
++	if (GSConfig.DumpReplaceableTextures || Loading(GSConfig))
+ 		StartWorkerThread();
+ 
+ 	ReloadReplacementMap();
+@@ -394,6 +525,16 @@ static void AddReplacementTexture(TextureName key, const char* filename, std::st
  
  void GSTextureReplacements::ReloadReplacementMap()
  {
@@ -15700,7 +15934,7 @@ index 77a28df..f216cfe 100644
  	SyncWorkerThread();
  
  	// clear out the caches
-@@ -402,7 +526,7 @@ void GSTextureReplacements::ReloadReplacementMap()
+@@ -402,19 +543,40 @@ void GSTextureReplacements::ReloadReplacementMap()
  		s_replacement_textures_without_clut_hash.clear();
  
  		std::unique_lock<std::mutex> lock(s_replacement_texture_cache_mutex);
@@ -15709,7 +15943,21 @@ index 77a28df..f216cfe 100644
  		s_pending_async_load_textures.clear();
  		s_async_loaded_textures.clear();
  	}
-@@ -412,9 +536,19 @@ void GSTextureReplacements::ReloadReplacementMap()
+ 
++#ifdef __PROSPERO__
++	{
++		std::unique_lock<std::mutex> lock(s_dumped_textures_mutex);
++		s_saved_dir.clear();
++		s_saved_names.clear();
++		s_saved_found.clear();
++		s_saved_written = 0;
++		s_saved_used = 0;
++	}
++#endif
++
+ 	// can't replace bios textures.
+-	if (s_current_serial.empty() || !GSConfig.LoadTextureReplacements)
++	if (s_current_serial.empty() || !Loading(GSConfig))
  		return;
  
  	const std::string texture_dir = GetGameTextureDirectory();
@@ -15729,18 +15977,198 @@ index 77a28df..f216cfe 100644
  
  	FileSystem::FindResultsArray files;
  
-@@ -481,6 +615,10 @@ void GSTextureReplacements::ReloadReplacementMap()
+@@ -437,15 +599,38 @@ void GSTextureReplacements::ReloadReplacementMap()
+ 	}
+ 
+ 	files.clear();
+-	FileSystem::FindFiles(replacement_dir.c_str(), "*", FILESYSTEM_FIND_FILES | FILESYSTEM_FIND_HIDDEN_FILES | FILESYSTEM_FIND_RECURSIVE, &files);
+-	if (FileSystem::FileExists(replacement_zip.c_str()))
++	if (GSConfig.LoadTextureReplacements)
++	{
++		FileSystem::FindFiles(replacement_dir.c_str(), "*", FILESYSTEM_FIND_FILES | FILESYSTEM_FIND_HIDDEN_FILES | FILESYSTEM_FIND_RECURSIVE, &files);
++		if (FileSystem::FileExists(replacement_zip.c_str()))
++		{
++			FILESYSTEM_FIND_DATA extra = {};
++			extra.FileName = replacement_zip;
++			files.push_back(std::move(extra));
++		}
++	}
++	const size_t pack_files = files.size();
++#ifdef __PROSPERO__
++	// Crux2: the saved improved textures, after the pack's (a texture in both is the pack's: the first
++	// name found is kept)
++	size_t saved_files = 0;
++	if (SavedTexturesOn(GSConfig))
+ 	{
+-		FILESYSTEM_FIND_DATA extra = {};
+-		extra.FileName = replacement_zip;
+-		files.push_back(std::move(extra));
++		const std::string dir = PS5Extras::SavedTexturesFolder(s_current_serial, GSConfig.PS5TextureUpscale);
++		FileSystem::FindFiles(dir.c_str(), "*.png", FILESYSTEM_FIND_FILES | FILESYSTEM_FIND_HIDDEN_FILES, &files);
++		saved_files = files.size() - pack_files;
++		std::unique_lock<std::mutex> lock(s_dumped_textures_mutex);
++		s_saved_dir = dir;
+ 	}
++#endif
+ 	if (files.empty())
++	{
++#ifdef __PROSPERO__
++		if (!s_saved_dir.empty())
++			ps5px_log("saved textures: %s: none there yet; Real-ESRGAN's images are written there", s_saved_dir.c_str());
++#endif
+ 		return;
++	}
+ 
+ 	for (FILESYSTEM_FIND_DATA& fd : files)
+ 	{
+@@ -476,12 +661,34 @@ void GSTextureReplacements::ReloadReplacementMap()
+ 
+ 		// parse the name if it's valid
+ 		if (std::optional<TextureName> name = ParseReplacementName(filename))
++		{
++#ifdef __PROSPERO__
++			if (static_cast<size_t>(&fd - files.data()) >= pack_files)
++			{
++				std::unique_lock<std::mutex> lock(s_dumped_textures_mutex);
++				s_saved_names.insert(*name);
++				if (s_replacement_texture_filenames.find(*name) == s_replacement_texture_filenames.end())
++					s_saved_found.insert(*name);
++			}
++#endif
+ 			AddReplacementTexture(*name, filename, std::move(fd.FileName));
++		}
+ 	}
++#ifdef __PROSPERO__
++	if (!s_saved_dir.empty())
++		ps5px_log("saved textures: %s: %zu there, %zu of them read (the rest a pack has)", s_saved_dir.c_str(), saved_files,
++			s_saved_found.size());
++#endif
  
  	if (!s_replacement_texture_filenames.empty())
  	{
+-		if (GSConfig.PrecacheTextureReplacements)
 +		{
 +			std::unique_lock<std::mutex> lock(s_replacement_texture_cache_mutex);
 +			ComputeReplacementBudget();
 +		}
- 		if (GSConfig.PrecacheTextureReplacements)
++		// (Crux2: the saved improved textures alone are always read at the start: they are there to be
++		// shown at once)
++		if (GSConfig.PrecacheTextureReplacements || (pack_files == 0 && !s_replacement_texture_filenames.empty()))
  			PrecacheReplacementTextures();
  
-@@ -562,6 +700,7 @@ GSTexture* GSTextureReplacements::LookupReplacementTexture(const GSTextureCache:
+ 		// log a warning when paltex is on and preloading is off, since we'll be disabling paltex
+@@ -496,20 +703,28 @@ void GSTextureReplacements::ReloadReplacementMap()
+ void GSTextureReplacements::UpdateConfig(Pcsx2Config::GSOptions& old_config)
+ {
+ 	// get rid of worker thread if it's no longer needed
+-	if (s_worker_thread_running && !GSConfig.DumpReplaceableTextures && !GSConfig.LoadTextureReplacements)
++	const bool loading = Loading(GSConfig), was_loading = Loading(old_config);
++	if (s_worker_thread_running && !GSConfig.DumpReplaceableTextures && !loading)
+ 		StopWorkerThread();
+-	if (!s_worker_thread_running && (GSConfig.DumpReplaceableTextures || GSConfig.LoadTextureReplacements))
++	if (!s_worker_thread_running && (GSConfig.DumpReplaceableTextures || loading))
+ 		StartWorkerThread();
+ 
+ 	if ((!GSConfig.DumpReplaceableTextures && old_config.DumpReplaceableTextures) ||
+-		(!GSConfig.LoadTextureReplacements && old_config.LoadTextureReplacements))
++		(!loading && was_loading))
+ 	{
+ 		CancelPendingLoadsAndDumps();
+ 	}
+ 
+-	if (GSConfig.LoadTextureReplacements && !old_config.LoadTextureReplacements)
++#ifdef __PROSPERO__
++	// (Crux2: the saved textures' folder follows the factor; the pack follows its own setting)
++	const bool saved_moved = SavedTexturesOn(GSConfig) != SavedTexturesOn(old_config) ||
++							 (SavedTexturesOn(GSConfig) && GSConfig.PS5TextureUpscale != old_config.PS5TextureUpscale);
++#else
++	const bool saved_moved = false;
++#endif
++	if (loading && (!was_loading || saved_moved || GSConfig.LoadTextureReplacements != old_config.LoadTextureReplacements))
+ 		ReloadReplacementMap();
+-	else if (!GSConfig.LoadTextureReplacements && old_config.LoadTextureReplacements)
++	else if (!loading && was_loading)
+ 		ClearReplacementTextures();
+ 
+ 	if (!GSConfig.DumpReplaceableTextures && old_config.DumpReplaceableTextures)
+@@ -519,6 +734,62 @@ void GSTextureReplacements::UpdateConfig(Pcsx2Config::GSOptions& old_config)
+ 		PrecacheReplacementTextures();
+ }
+ 
++bool GSTextureReplacements::Loading(const Pcsx2Config::GSOptions& config)
++{
++#ifdef __PROSPERO__
++	return config.LoadTextureReplacements || SavedTexturesOn(config);
++#else
++	return config.LoadTextureReplacements;
++#endif
++}
++
++#ifdef __PROSPERO__
++bool GSTextureReplacements::SavedTexturesOn(const Pcsx2Config::GSOptions& config)
++{
++	return config.PS5TextureKeepImproved && config.PS5TextureUpscale >= 2 && config.PS5TextureUpscaleFilter == 4;
++}
++
++void GSTextureReplacements::SaveImproved(const GSTextureCache::HashCacheKey& key, u32 w, u32 h, std::vector<u8> rgba)
++{
++	const TextureName name(CreateTextureName(key, 0));
++	std::string path;
++	{
++		std::unique_lock<std::mutex> lock(s_dumped_textures_mutex);
++		if (s_saved_dir.empty() || !s_saved_names.insert(name).second)
++			return;
++		path = Path::Combine(s_saved_dir, DumpFileName(name, 0));
++	}
++	if (s_replacement_texture_filenames.find(name) != s_replacement_texture_filenames.end())
++		return; // (a pack has it)
++	QueueWorkerThreadItem([path = std::move(path), dir = std::string(Path::GetDirectory(path)), w, h, rgba = std::move(rgba)]() {
++		if (!FileSystem::EnsureDirectoryExists(dir.c_str(), true))
++		{
++			ps5px_log("saved textures: the folder %s cannot be made: nothing is written", dir.c_str());
++			return;
++		}
++		if (FileSystem::FileExists(path.c_str()))
++			return;
++		// (written beside, then renamed: a file cut short by a pulled drive is never read as a texture)
++		const std::string part = path + ".part";
++		if (SavePNGImage(part, w, h, rgba.data(), w * 4) && FileSystem::RenamePath(part.c_str(), path.c_str()))
++			s_saved_written++;
++		else
++		{
++			FileSystem::DeleteFilePath(part.c_str());
++			ps5px_log("saved textures: %s could not be written", path.c_str());
++		}
++	}, false);
++}
++
++void GSTextureReplacements::SavedImprovedCounts(u32* written, u32* found, u32* used)
++{
++	std::unique_lock<std::mutex> lock(s_dumped_textures_mutex);
++	*written = s_saved_written;
++	*found = static_cast<u32>(s_saved_found.size());
++	*used = s_saved_used;
++}
++#endif
++
+ void GSTextureReplacements::Shutdown()
+ {
+ 	StopWorkerThread();
+@@ -554,6 +825,13 @@ GSTexture* GSTextureReplacements::LookupReplacementTexture(const GSTextureCache:
+ 	auto fnit = s_replacement_texture_filenames.find(name);
+ 	if (fnit == s_replacement_texture_filenames.end())
+ 		return nullptr;
++#ifdef __PROSPERO__
++	{
++		std::unique_lock<std::mutex> lock(s_dumped_textures_mutex);
++		if (s_saved_found.count(name))
++			s_saved_used++;
++	}
++#endif
+ 
+ 	// try the full cache first, to avoid reloading from disk
+ 	{
+@@ -562,6 +840,7 @@ GSTexture* GSTextureReplacements::LookupReplacementTexture(const GSTextureCache:
  		if (it != s_replacement_texture_cache.end())
  		{
  			// replacement is cached, can immediately upload to host GPU
@@ -15748,7 +16176,7 @@ index 77a28df..f216cfe 100644
  			*alpha_minmax = it->second.alpha_minmax;
  			return CreateReplacementTexture(it->second, mipmap);
  		}
-@@ -586,7 +725,7 @@ GSTexture* GSTextureReplacements::LookupReplacementTexture(const GSTextureCache:
+@@ -586,7 +865,7 @@ GSTexture* GSTextureReplacements::LookupReplacementTexture(const GSTextureCache:
  
  		// insert into cache
  		std::unique_lock<std::mutex> lock(s_replacement_texture_cache_mutex);
@@ -15757,7 +16185,7 @@ index 77a28df..f216cfe 100644
  
  		// and upload to gpu
  		*alpha_minmax = rtex.alpha_minmax;
-@@ -751,6 +890,17 @@ void GSTextureReplacements::QueueAsyncReplacementTextureLoad(const TextureName&
+@@ -751,6 +1030,17 @@ void GSTextureReplacements::QueueAsyncReplacementTextureLoad(const TextureName&
  
  	s_pending_async_load_textures.emplace(name, cache_only);
  	QueueWorkerThreadItem([name, filename, mipmap]() {
@@ -15775,7 +16203,7 @@ index 77a28df..f216cfe 100644
  		// actually load the file, this is what will take the time
  		std::optional<ReplacementTexture> replacement(LoadReplacementTexture(filename, !mipmap));
  
-@@ -770,7 +920,21 @@ void GSTextureReplacements::QueueAsyncReplacementTextureLoad(const TextureName&
+@@ -770,7 +1060,21 @@ void GSTextureReplacements::QueueAsyncReplacementTextureLoad(const TextureName&
  		// insert into the cache and queue for later injection
  		if (replacement.has_value())
  		{
@@ -15798,7 +16226,7 @@ index 77a28df..f216cfe 100644
  			s_async_loaded_textures.emplace_back(name, mipmap);
  		}
  		else
-@@ -784,6 +948,7 @@ void GSTextureReplacements::QueueAsyncReplacementTextureLoad(const TextureName&
+@@ -784,6 +1088,7 @@ void GSTextureReplacements::QueueAsyncReplacementTextureLoad(const TextureName&
  void GSTextureReplacements::PrecacheReplacementTextures()
  {
  	std::unique_lock<std::mutex> lock(s_replacement_texture_cache_mutex);
@@ -15806,7 +16234,7 @@ index 77a28df..f216cfe 100644
  
  	// predict whether the requests will come with mipmaps
  	// TODO: This will be wrong for hw mipmap games like Jak.
-@@ -806,7 +971,7 @@ void GSTextureReplacements::ClearReplacementTextures()
+@@ -806,7 +1111,7 @@ void GSTextureReplacements::ClearReplacementTextures()
  	s_replacement_textures_without_clut_hash.clear();
  
  	std::unique_lock<std::mutex> lock(s_replacement_texture_cache_mutex);
@@ -15815,7 +16243,7 @@ index 77a28df..f216cfe 100644
  	s_pending_async_load_textures.clear();
  	s_async_loaded_textures.clear();
  }
-@@ -878,8 +1043,12 @@ void GSTextureReplacements::ProcessAsyncLoadedTextures()
+@@ -878,8 +1183,12 @@ void GSTextureReplacements::ProcessAsyncLoadedTextures()
  		GSTexture* tex = CreateReplacementTexture(it->second, mipmap);
  		if (tex)
  			g_texture_cache->InjectHashCacheTexture(HashCacheKeyFromTextureName(name), tex, it->second.alpha_minmax);
@@ -15828,7 +16256,7 @@ index 77a28df..f216cfe 100644
  }
  
  void GSTextureReplacements::DumpTexture(const GSTextureCache::HashCacheKey& hash, const GIFRegTEX0& TEX0,
-@@ -1042,6 +1211,10 @@ void GSTextureReplacements::SyncWorkerThread()
+@@ -1042,6 +1351,10 @@ void GSTextureReplacements::SyncWorkerThread()
  		return;
  
  	// not the most efficient by far, but it only gets called on config changes, so whatever
@@ -15839,7 +16267,7 @@ index 77a28df..f216cfe 100644
  	for (;;)
  	{
  		if (s_worker_thread_queue.empty())
-@@ -1051,6 +1224,13 @@ void GSTextureReplacements::SyncWorkerThread()
+@@ -1051,6 +1364,13 @@ void GSTextureReplacements::SyncWorkerThread()
  		std::this_thread::sleep_for(std::chrono::milliseconds(1));
  		lock.lock();
  	}
@@ -15853,6 +16281,32 @@ index 77a28df..f216cfe 100644
  }
  
  void GSTextureReplacements::CancelPendingLoadsAndDumps()
+diff --git a/pcsx2/GS/Renderers/HW/GSTextureReplacements.h b/pcsx2/GS/Renderers/HW/GSTextureReplacements.h
+index 079cbcf..bbd3450 100644
+--- a/pcsx2/GS/Renderers/HW/GSTextureReplacements.h
++++ b/pcsx2/GS/Renderers/HW/GSTextureReplacements.h
+@@ -31,6 +31,21 @@ namespace GSTextureReplacements
+ 
+ 	void Initialize();
+ 	void GameChanged();
++
++	/// Whether replacement textures are read: "Load replacement textures", or (Crux2) the saved
++	/// improved textures (SavedTexturesOn)
++	bool Loading(const Pcsx2Config::GSOptions& config);
++#ifdef __PROSPERO__
++	/// Crux2: "Keep Improved Textures" with Real-ESRGAN texture upscaling: its images are written as
++	/// replacement textures (SaveImproved) and read below a pack's at the game's next start
++	bool SavedTexturesOn(const Pcsx2Config::GSOptions& config);
++	/// Real-ESRGAN's image of a hash cache texture (level 0, RGBA8, w x h, pitch w * 4): written once a
++	/// name, on the worker thread, unless a pack or the saved folder has that texture already
++	void SaveImproved(const GSTextureCache::HashCacheKey& key, u32 w, u32 h, std::vector<u8> rgba);
++	/// Since the game's start: images written, and the saved textures found then (and how many of
++	/// them have been looked up)
++	void SavedImprovedCounts(u32* written, u32* found, u32* used);
++#endif
+ 	void ReloadReplacementMap();
+ 	void UpdateConfig(Pcsx2Config::GSOptions& old_config);
+ 	void Shutdown();
 diff --git a/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp
 index 04d6076..d9517d1 100644
 --- a/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp
@@ -24789,7 +25243,7 @@ index 255b6ea..be7ca63 100644
 +#endif
  } // namespace Patch
 diff --git a/pcsx2/Pcsx2Config.cpp b/pcsx2/Pcsx2Config.cpp
-index 51c34b9..0b423c4 100644
+index 51c34b9..a13b939 100644
 --- a/pcsx2/Pcsx2Config.cpp
 +++ b/pcsx2/Pcsx2Config.cpp
 @@ -367,7 +367,7 @@ void Pcsx2Config::SpeedhackOptions::Set(SpeedHack id, int value)
@@ -24886,7 +25340,7 @@ index 51c34b9..0b423c4 100644
  		OpEqu(Dithering) &&
  		OpEqu(MaxAnisotropy) &&
  		OpEqu(SWExtraThreads) &&
-@@ -904,6 +926,13 @@ bool Pcsx2Config::GSOptions::OptionsAreEqual(const GSOptions& right) const
+@@ -904,6 +926,14 @@ bool Pcsx2Config::GSOptions::OptionsAreEqual(const GSOptions& right) const
  		OpEqu(Adapter) &&
  
  		OpEqu(HWDumpDirectory) &&
@@ -24897,10 +25351,11 @@ index 51c34b9..0b423c4 100644
 +		OpEqu(PS5TextureUpscaleSharpness) &&
 +		OpEqu(PS5TextureUpscaleFp16) &&
 +		OpEqu(PS5TextureUpscaleSpread) &&
++		OpEqu(PS5TextureKeepImproved) &&
  		OpEqu(SWDumpDirectory));
  }
  
-@@ -1071,7 +1100,29 @@ void Pcsx2Config::GSOptions::LoadSave(SettingsWrapper& wrap)
+@@ -1071,7 +1101,29 @@ void Pcsx2Config::GSOptions::LoadSave(SettingsWrapper& wrap)
  	SettingsWrapIntEnumEx(GSDumpCompression, "GSDumpCompression");
  	SettingsWrapIntEnumEx(HWDownloadMode, "HWDownloadMode");
  	SettingsWrapIntEnumEx(CASMode, "CASMode");
@@ -24930,7 +25385,7 @@ index 51c34b9..0b423c4 100644
  	SettingsWrapBitfieldEx(Dithering, "dithering_ps2");
  	SettingsWrapBitfieldEx(MaxAnisotropy, "MaxAnisotropy");
  	SettingsWrapBitfieldEx(SWExtraThreads, "extrathreads");
-@@ -1124,6 +1175,19 @@ void Pcsx2Config::GSOptions::LoadSave(SettingsWrapper& wrap)
+@@ -1124,6 +1176,21 @@ void Pcsx2Config::GSOptions::LoadSave(SettingsWrapper& wrap)
  
  	SettingsWrapEntry(Adapter);
  	SettingsWrapEntry(HWDumpDirectory);
@@ -24941,16 +25396,18 @@ index 51c34b9..0b423c4 100644
 +	SettingsWrapEntryEx(PS5TextureUpscaleSharpness, "TextureUpscaleSharpness");
 +	SettingsWrapEntryEx(PS5TextureUpscaleFp16, "TextureUpscaleFp16");
 +	SettingsWrapEntryEx(PS5TextureUpscaleSpread, "TextureUpscaleSpread");
++	SettingsWrapEntryEx(PS5TextureKeepImproved, "TextureKeepImproved");
 +	if (PS5TextureUpscale != 2 && PS5TextureUpscale != 4 && PS5TextureUpscale != 6)
 +		PS5TextureUpscale = 0;
 +	PS5TextureUpscaleFilter = std::clamp(PS5TextureUpscaleFilter, 0, 4); // 3 FSRCNN, 4 Real-ESRGAN
 +	PS5TextureUpscaleSharpness = std::clamp(PS5TextureUpscaleSharpness, 0, 2);
 +	PS5TextureUpscaleFp16 = std::clamp(PS5TextureUpscaleFp16, 0, 1);
 +	PS5TextureUpscaleSpread = std::clamp(PS5TextureUpscaleSpread, 0, 1);
++	PS5TextureKeepImproved = std::clamp(PS5TextureKeepImproved, 0, 1);
  	if (!HWDumpDirectory.empty() && !Path::IsAbsolute(HWDumpDirectory))
  		HWDumpDirectory = Path::Combine(EmuFolders::DataRoot, HWDumpDirectory);
  	SettingsWrapEntry(SWDumpDirectory);
-@@ -1369,7 +1433,13 @@ void Pcsx2Config::DEV9Options::LoadSave(SettingsWrapper& wrap)
+@@ -1369,7 +1436,13 @@ void Pcsx2Config::DEV9Options::LoadSave(SettingsWrapper& wrap)
  			LoadIPHelper(Mask, maskStr);
  			LoadIPHelper(Gateway, gatewayStr);
  			LoadIPHelper(DNS1, dns1Str);
@@ -24964,7 +25421,7 @@ index 51c34b9..0b423c4 100644
  		}
  
  		SettingsWrapEntry(AutoMask);
-@@ -2031,6 +2101,7 @@ void Pcsx2Config::LoadSaveCore(SettingsWrapper& wrap)
+@@ -2031,6 +2104,7 @@ void Pcsx2Config::LoadSaveCore(SettingsWrapper& wrap)
  	GS.LoadSave(wrap);
  	SPU2.LoadSave(wrap);
  	DEV9.LoadSave(wrap);
@@ -24972,7 +25429,7 @@ index 51c34b9..0b423c4 100644
  	Gamefixes.LoadSave(wrap);
  	Profiler.LoadSave(wrap);
  	Savestate.LoadSave(wrap);
-@@ -2410,3 +2481,12 @@ std::string EmuFolders::GetOverridableResourcePath(std::string_view name)
+@@ -2410,3 +2484,12 @@ std::string EmuFolders::GetOverridableResourcePath(std::string_view name)
  
  	return upath;
  }

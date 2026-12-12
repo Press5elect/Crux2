@@ -1012,6 +1012,17 @@ Page graphicsPage(int layer, bool forGame)
 		};
 		rows.push_back(std::move(o));
 	}
+	{
+		Option o = list("Keep Improved Textures",
+			"Writes the textures Real-ESRGAN has redrawn to a USB drive (in saved-textures, by game and size), or to the "
+			"title folder when no drive is in, and reads them back the next time the game starts, so they look sharp from the "
+			"start instead of being redrawn again. Where a texture pack has a texture, the pack's is shown.",
+			GS, "TextureKeepImproved", 0, {"Off (Default)", "On"}, 0, ADV);
+		o.enabled = [hardware](int l) {
+			return hardware(l) && effectiveInt(l, GS, "TextureUpscale", 0) != 0 && effectiveInt(l, GS, "TextureUpscaleFilter", 0) == 4;
+		};
+		rows.push_back(std::move(o));
+	}
 
 	// ---- Texture Replacement
 	rows.push_back(heading("TEXTURE REPLACEMENT"));

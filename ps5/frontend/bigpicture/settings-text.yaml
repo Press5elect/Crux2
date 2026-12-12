@@ -3367,6 +3367,18 @@ pages:
             label_text: "written"
             text: "written"
             choices_text: "written"
+          - id: "EmuCore/GS.TextureKeepImproved"
+            label: "Keep Improved Textures"
+            desc: "Writes the textures Real-ESRGAN has redrawn to a USB drive (in saved-textures, by game and size), or to the title folder when no drive is in, and reads them back the next time the game starts, so they look sharp from the start instead of being redrawn again. Where a texture pack has a texture, the pack's is shown."
+            choices: ["Off (Default)", "On"]
+            kind: "intlist"
+            area: "Picture"
+            section: "Graphics"
+            level: "More"
+            origin: "crux2"
+            label_text: "written"
+            text: "written"
+            choices_text: "written"
       - heading: "texture-replacement"
         label: "TEXTURE REPLACEMENT"
         rows:

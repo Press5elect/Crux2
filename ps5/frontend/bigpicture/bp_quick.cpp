@@ -1152,10 +1152,16 @@ void quickScreen()
 				}
 				if (in.accept)
 				{
-					// (An action may open the settings, which open the game's own themselves.)
-					if (row.item.o.kind == Option::Action)
+					// (An action may open the settings, which open the game's own themselves: closed first. A
+					// game's pinned action runs while they are open, as the picture presets write the game's own
+					// values; if it went to another screen, which opened the game's own again, they are that
+					// screen's from then on, not closed when the quick menu goes.)
+					const bool own = row.forGame && row.item.o.kind == Option::Action && qm.ownOpen;
+					if (row.item.o.kind == Option::Action && !own)
 						closeOwn();
 					settings::pinnedActivate(row);
+					if (own && screen != Screen::Quick)
+						qm.ownOpen = false;
 					pinChanged = true;
 				}
 				// L3: the game's own value gone, the global setting used again (as in the settings).
