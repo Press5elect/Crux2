@@ -478,6 +478,13 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
   Easu and Xbrz, validation 0 messages, the scheduler test. Not run on a console: how long a large
   texture shows the game's own image (4096 x 4096 at 4 ns a texel: about 34 frames, half a second) is
   to be seen.
+  The owner's boot log of that build (2026-12-12, c09336daa912867f): the loading screen's RTE frame 1.83 ms
+  (was 54.6), 7 large images in bands, none let go; Real-ESRGAN 81 to 174 redone a window; 1% low 59.3,
+  0.1% low 41.2 a second. But the layer's cost was never learnt (-1.0 all run: no frame of bands reached
+  256 Ki layer texels), so Real-ESRGAN kept the 25 ns guess (about twice the 12 learnt before), and the
+  edge filter's cost swung from 0.2 to 38 ns, FSRCNN's from 4 to 114. RTE `630e615`: costs learnt from the
+  sums of frames (1 Mi texels each). Checked on the PC (both learnt from sums of small frames in the
+  backend test). Not run on a console.
 - Keep Improved Textures (2026-12-12, `TextureKeepImproved`, off by default, OGBox's build IP): each
   Real-ESRGAN image's level 0 is copied to a host buffer in the frame that made it, handed to
   `GSTextureReplacements::SaveImproved` once the frame's fence passed (`PS5DeferCleanup`), and written as a

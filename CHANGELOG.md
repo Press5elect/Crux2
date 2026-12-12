@@ -41,6 +41,10 @@ not shown). The full notes of each published release are in
 - Changed: with Real-ESRGAN or FSRCNN, a large texture's first Edge-Keeping image is drawn a few rows a frame
   within the same 2 ms instead of all in one frame; the game's own texture shows until it is done. Not
   run on a console yet.
+- Fixed: Real-ESRGAN never learnt how long its work takes once all of it ran a few rows a frame (a
+  console log: it kept its starting guess, about twice the real cost, so it used about half of its 2 ms),
+  and the Edge-Keeping and FSRCNN costs swung from frame to frame; each is now learnt from many frames
+  added up. Not run on a console yet.
 - Fixed: a game's pinned picture preset in the quick menu wrote to the game's settings after they were
   closed (found by the interface test).
 - Changed: the paraLLEl-GS renderer is at its newest commit (`e687f14`, with Granite `3b24327`), its
