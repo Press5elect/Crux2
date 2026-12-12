@@ -1,5 +1,5 @@
-Crux2 Recomp's changes to paraLLEl-GS and Granite for the PS5 (https://github.com/Arntzen-Software/parallel-gs.git cc6184af7e0c03da603045ca371ffa5dae9b0655,
-https://github.com/Themaister/Granite.git 16e7395f6a4858c1783dbf6f521f90b9d5f82ac5). Copyright (C) 2026 Press5elect; under the licences of the
+Crux2 Recomp's changes to paraLLEl-GS and Granite for the PS5 (https://github.com/Arntzen-Software/parallel-gs.git e687f142dfdbe5ce43539528a45496023f74fa2d,
+https://github.com/Themaister/Granite.git 3b24327a2ab3613b97c8a84c67952aa4907206a1). Copyright (C) 2026 Press5elect; under the licences of the
 files they change (paraLLEl-GS: LGPL-3.0-or-later, Granite: MIT).
 
 diff --git a/dump/gs_dump_generator.cpp b/dump/gs_dump_generator.cpp

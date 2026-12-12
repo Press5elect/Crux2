@@ -20,8 +20,9 @@ set -euo pipefail
 ps5=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 root=$(dirname "$ps5")
 vendor="$root/vendor/rte"
-# e3bcec4 (2026-12-07): 6x added (level 0 and two halvings); 2x and 4x as OGBox 1.0.8 has them.
-revision=e3bcec4076d5c4b07056b9d25482ae3386391d48
+# 4f39051 (2026-12-12): FSRCNN (half precision), Real-ESRGAN, xBRZ, and the scheduler's spreading of the
+# networks over frames (Config::spread); 2x, 4x and 6x as before.
+revision=4f39051cdf26c92ae7740d5d2a6f1a478b07fd3a
 source=${RTE_MIRROR:-https://github.com/Press5elect/RTE}
 [[ -d $source ]] && source=$(cd "$source" && pwd)
 

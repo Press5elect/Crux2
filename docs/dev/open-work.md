@@ -16,7 +16,11 @@ item is done or something new is learned; delete what no longer applies.
   upstream's interpreter sticky-flag fix, which Crux2's accurate VU flags already do: Crux2's side kept) and the SDK's to `88d6e41`; texture upscaling by RTE (below). PS2Recomp is
   left at `e563698`: its upstream's next commit (`ccc1655`, one commit of 14,000 lines) conflicts with
   def-jam-vendetta-recomp's patch in 16 files, so `check-sources.sh` reports it behind until that patch is
-  rebased (crux2recomp's own job). None of it has run on a console.
+  rebased (crux2recomp's own job). None of it has run on a console. On 2026-12-12 upstream was 26 commits
+  ahead (`a25c97a`) and the patch conflicted in 18 files (93 places): still held, built with
+  `PS5PX_ALLOW_STALE=1`. paraLLEl-GS moved that day to `e687f14` (Granite `3b24327`): both patches applied
+  as they were; `fetch-parallel-gs.sh` now commits def-jam-vendetta-recomp's new files too, so `--export`
+  no longer copies them into `ps5.patch`.
 - The pins were moved on 2026-11-15 (PCSX2 master after v2.9.179, PS5_Vulkan
   `7f492b4`, the SDK `3345cde` with upstream v0.45's C++ runtime, PS2Recomp `e563698`); `check-sources.sh`
   reports every source current. None of it has run on a console. Save states from before don't load.
@@ -426,6 +430,32 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
 
 ## Texture upscaling by RTE (2026-12-07): 4x and 6x shown on a console
 
+- FSRCNN and Real-ESRGAN (2026-12-12, RTE `4f39051`; not run on a console in Crux2): Texture Upscaling Filter
+  gains FSRCNN (3) and Real-ESRGAN (4); new FSRCNN Precision (`TextureUpscaleFp16`, Half by default) and
+  FSRCNN Loading (`TextureUpscaleSpread`, Edge-Keeping First by default), OGBox's defaults from its console
+  runs (builds IM, IN, IO). The spreading is RTE's own now (`Config::spread` in `TextureScheduler`, made for
+  this): the edge filter's image first, the network's in its place in frames that make no new image, within
+  2 ms of GPU time a frame by RTE's learnt costs; Real-ESRGAN one network at a time over several frames
+  (sources up to 512 x 512; larger keep the edge filter's). The upgraded image comes through the same
+  eviction hook (`hooks.evicted` shows the entry's own texture, its next draw takes the new image), and
+  `canMake` is asked before each network step, so PCSX2's render pass is ended first. Both keep alpha from
+  the edge filter, so `alpha_minmax` stays true. PCSX2's device enables `shaderFloat16` through
+  `VK_KHR_shader_float16_int8` where offered (`GSDeviceVK::PS5Float16`; PCSX2 asks for Vulkan 1.1);
+  nothing of PCSX2's uses it. The 10 s line adds the measured frames' GPU total and longest, and with
+  spreading a second line (redone, could not be, networks, the learnt cost).
+- Checked on the PC: RTE's scheduler test (the order, the budget, a network let go when its texture
+  changes, a refused one) and its backend test on lavapipe (Mesa main): FSRCNN and Real-ESRGAN spread at 4x
+  end as the same images as made at once, against the references (all 8 suites; gcc, clang `-Werror`, the
+  sanitizers); the title builds (identity `fbac5c558c03fbf8`); host tests, the crawl and the inventory (the two
+  new rows and the filter's two new choices blessed); the release check (288 files).
+- To check on a console: FSRCNN and Real-ESRGAN at 4x and 6x (the `rte:` lines: `redone by`, the network's
+  ns, `let go`); no flicker when an image is replaced; frame times while an area loads against Edge-Keeping;
+  `rte: ... FSRCNN yes, in half precision` in the caps line; a save state and a game change with a network
+  in flight.
+- Not done: OGBox's Save textures (Real-ESRGAN's images kept as a texture pack for later starts) needs a
+  GPU read-back and PCSX2's replacement names; xBRZ is not offered (PCSX2 has no point-filtered-texture
+  signal at the hash cache, and OGBox's run found little for it).
+
 - Second console run (test build 661fe26f29e30179, five games at 6x, Edge-Keeping): visibly sharper than 4x
   (the owner). Held 658-2047 MiB; one game (SLUS-21351) filled the 2 GB budget and evicted 1-33 images every
   10 s. Every game's images were let go at its close ("let go with the game"), the next started at 0. The
@@ -451,7 +481,7 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
   distribution (Mesa 25.0) fails 16 of the BC block comparisons before and after the change (README: none on
   Mesa main).
 
-- RTE (Runtime Texture Enhancement, `vendor/rte` by `ps5/tools/fetch-rte.sh`, pinned at `e3bcec4`) on the hash
+- RTE (Runtime Texture Enhancement, `vendor/rte` by `ps5/tools/fetch-rte.sh`, pinned at `e3bcec4`, now `4f39051`) on the hash
   cache: `GS/Renderers/HW/GSTextureCache_RTE.cpp` in the patch, following RTE's audit of Crux2
   (`docs/phase0-audit.md` sections 4 and 7 in RTE). Settings > Picture > Graphics > Texture Upscaling (Off, 2x,
   4x, 6x; `[EmuCore/GS] TextureUpscale`), its filter (`TextureUpscaleFilter`: Edge-Keeping, FSR 1, FSR 1 +

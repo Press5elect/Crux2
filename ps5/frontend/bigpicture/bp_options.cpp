@@ -971,8 +971,10 @@ Page graphicsPage(int layer, bool forGame)
 	{
 		Option o = list("Texture Upscaling Filter",
 			"Selects how the larger textures are drawn. Edge-Keeping keeps edges sharp without halos. FSR 1 is AMD's edge-adaptive "
-			"upscale. FSR 1 + Sharpening adds AMD's sharpening after it.",
-			GS, "TextureUpscaleFilter", 0, {"Edge-Keeping (Default)", "FSR 1", "FSR 1 + Sharpening"}, 0, ADV);
+			"upscale. FSR 1 + Sharpening adds AMD's sharpening after it. FSRCNN is a small trained network that redraws fine detail, "
+			"heavier on the GPU while textures are being made. Real-ESRGAN is a larger trained network that redraws color and detail "
+			"and undoes blur and blocky compression; each texture shows Edge-Keeping first and is redrawn in the background, a few a second.",
+			GS, "TextureUpscaleFilter", 0, {"Edge-Keeping (Default)", "FSR 1", "FSR 1 + Sharpening", "FSRCNN", "Real-ESRGAN"}, 0, ADV);
 		o.enabled = [hardware](int l) { return hardware(l) && effectiveInt(l, GS, "TextureUpscale", 0) != 0; };
 		rows.push_back(std::move(o));
 	}
@@ -981,6 +983,29 @@ Page graphicsPage(int layer, bool forGame)
 			GS, "TextureUpscaleSharpness", 1, {"Low", "Medium (Default)", "High"}, 0, ADV);
 		o.enabled = [hardware](int l) {
 			return hardware(l) && effectiveInt(l, GS, "TextureUpscale", 0) != 0 && effectiveInt(l, GS, "TextureUpscaleFilter", 0) == 2;
+		};
+		rows.push_back(std::move(o));
+	}
+	// FSRCNN's precision and loading, as OGBox has them (its defaults from OGBox's console runs: half precision, build
+	// IM; edge-keeping first, build IN). Not yet run in Crux2 on a console.
+	{
+		Option o = list("FSRCNN Precision",
+			"Determines how the FSRCNN filter computes. Full uses 32-bit numbers. Half uses 16-bit numbers, which is faster on the "
+			"console's GPU, with colors at most 3 steps in 255 away from Full's. Where the GPU cannot do it, Full is used.",
+			GS, "TextureUpscaleFp16", 1, {"Full", "Half (Default)"}, 0, ADV);
+		o.enabled = [hardware](int l) {
+			return hardware(l) && effectiveInt(l, GS, "TextureUpscale", 0) != 0 && effectiveInt(l, GS, "TextureUpscaleFilter", 0) == 3;
+		};
+		rows.push_back(std::move(o));
+	}
+	{
+		Option o = list("FSRCNN Loading",
+			"Determines when the FSRCNN filter draws the textures. All at Once draws each texture with FSRCNN as soon as it is ready, "
+			"so many at once (while a new area loads) can hold the picture back. Edge-Keeping First shows each texture with "
+			"Edge-Keeping at once, then redraws it with FSRCNN a few at a time while nothing else is being made.",
+			GS, "TextureUpscaleSpread", 1, {"All at Once", "Edge-Keeping First (Default)"}, 0, ADV);
+		o.enabled = [hardware](int l) {
+			return hardware(l) && effectiveInt(l, GS, "TextureUpscale", 0) != 0 && effectiveInt(l, GS, "TextureUpscaleFilter", 0) == 3;
 		};
 		rows.push_back(std::move(o));
 	}

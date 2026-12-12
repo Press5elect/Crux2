@@ -785,7 +785,15 @@ and shown in their place as a texture pack's are: sharper writing, edges and pat
 seen up close, with nothing of the game changed. It is RTE (Runtime Texture Enhancement, RTE by
 Press5elect, `vendor/rte`), the engine OGBox's texture upscaling uses. **Texture Upscaling Filter**:
 **Edge-Keeping** (sharp edges without halos), **FSR 1** (AMD's edge-adaptive upscale) or **FSR 1 +
-Sharpening**, with **Texture Upscaling Sharpening** (Low, Medium, High). 6x suits a game drawn at about
+Sharpening**, with **Texture Upscaling Sharpening** (Low, Medium, High); **FSRCNN**, a small trained
+network that redraws fine detail; or **Real-ESRGAN**, a larger trained network that redraws color and
+detail and undoes blur and blocky compression (textures over 512 x 512 keep Edge-Keeping's). Real-ESRGAN
+shows each texture with Edge-Keeping at once and redraws it in the background, one at a time within
+2 ms of graphics time a frame, a few textures a second. **FSRCNN Loading**: **Edge-Keeping First** (the
+default) does the same for FSRCNN; **All at Once** draws each with FSRCNN straight away, which can hold
+the picture back while an area loads. **FSRCNN Precision**: **Half** (the default) computes in 16-bit
+numbers, faster, colors at most 3 in 255 from **Full**'s. FSRCNN and Real-ESRGAN are new to Crux2 and
+have not run in it on a console yet (OGBox runs both on the same engine). 6x suits a game drawn at about
 six times its resolution (4K): a 256-texel texture becomes 1536; a texture whose 6x would pass 2048
 texels gets 4x. Textures of 4 texels a side and more are upscaled (strips of 1 or 2 texels are not).
 It uses up to 1 GB of graphics memory (2 GB at 6x), let go when the game closes, and the textures PCSX2
@@ -793,7 +801,8 @@ keeps by their contents, so it needs Texture Preloading at Full (the standard). 
 textures converted on the GPU, and what the game draws into its own textures. Where a game samples a
 texture through PCSX2's shader-side sampling (some palette and region-clamped draws), the larger
 texture adds little. The boot log says what it does: `rte: texture upscaling 2x, edge-keeping filter`,
-then every ten seconds how many images were made and how much memory and GPU time they take. It ran on a
+then every ten seconds how many images were made and how much memory and GPU time they take (with
+FSRCNN or Real-ESRGAN, a second line: how many were redrawn and the network's cost). It ran on a
 console at 4x (two games, all three filters) and at 6x (five games, visibly sharper than 4x).
 
 ### Frame generation
@@ -1078,7 +1087,7 @@ Crux2, and changing it for your own use, need nothing: the licence does not let 
 | What the recomp kit's Windows converter (`recomp/bin/windows-x64`) is built with: ELFIO, toml11, fmt, rabbitizer, nlohmann/json; libdwarf; mingw-w64's runtime and GCC's libstdc++ | their authors | MIT; LGPL-2.1; the mingw-w64 licences and the GCC Runtime Library Exception |
 | MihawkGen (frame generation) | Mihawk | GPL-3.0-or-later |
 | AMD FidelityFX (FSR 1, FSR 3 optical flow); NVIDIA Image Scaling | Advanced Micro Devices; NVIDIA | MIT |
-| RTE (texture upscaling; its FSR 1 EASU and RCAS are AMD's, MIT) | Press5elect (RTE, with OGBox's edge-keeping filter) | GPL-3.0-or-later, with the attribution terms of its `NOTICE` |
+| RTE (texture upscaling; its FSR 1 EASU and RCAS are AMD's, MIT; FSRCNN's trained weights, Apache-2.0 (Saafke, FSRCNN_Tensorflow); Real-ESRGAN's trained weights, BSD-3-Clause (Xintao Wang); its xBRZ port, GPL-3.0 (Zenju)) | Press5elect (RTE, with OGBox's edge-keeping filter) | GPL-3.0-or-later, with the attribution terms of its `NOTICE` |
 | libvpx (the startup video's decoder) | The WebM Project authors | BSD-3-Clause |
 | Move Management's loopback input protocol and reference client (the payload itself is not in the package) | REXCRAFT88 and the Move Management contributors | GPL-3.0 |
 | Project Porpoise's aim fusion, for the PlayStation Move light gun | Ruben (Project Porpoise) | GPL-3.0-or-later |

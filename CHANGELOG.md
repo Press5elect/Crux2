@@ -16,6 +16,15 @@ not shown). The full notes of each published release are in
   texels a side are upscaled. Needs Texture Preloading at Full (the standard); texture pack replacements,
   mipmapped textures and palette textures converted on the GPU are left as they are. It ran on a console
   at 4x (two games, all three filters) and at 6x (five games, visibly sharper).
+- Added: two more **Texture Upscaling Filter** choices, as OGBox has them: **FSRCNN** (a small trained
+  network that redraws fine detail) and **Real-ESRGAN** (a larger trained network that redraws color and
+  detail and undoes blur and blocky compression). Real-ESRGAN shows each texture with Edge-Keeping first
+  and redraws it in the background, a few a second; FSRCNN does the same with **FSRCNN Loading** at
+  Edge-Keeping First (the default), and computes in 16-bit numbers with **FSRCNN Precision** at Half (the
+  default; the graphics device now offers 16-bit floats for it). Both are new to Crux2 and have not run
+  in it on a console; Edge-Keeping stays the default filter.
+- Changed: the paraLLEl-GS renderer is at its newest commit (`e687f14`, with Granite `3b24327`), its
+  changes for the PS5 unchanged.
 - Changed: built on PCSX2 master of 2026-12-10 (`cf68d51`; 33 commits after v1.0.26's): the Vulkan
   renderer no longer signals its spin semaphore when the spin queue is the graphics queue, the hardware
   renderer keeps up to the last two draw transfers and grows a target on preload when its valid area ends
