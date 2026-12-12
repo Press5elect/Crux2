@@ -1,7 +1,6 @@
 # Working on Crux2
 
-The rules, the loop for a change, and what earlier sessions learned the hard way. The root
-[`CLAUDE.md`](../../CLAUDE.md) has the short form; this is the reference.
+The rules, the loop for a change, and what earlier sessions learned the hard way.
 
 ## The rules
 

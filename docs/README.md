@@ -15,7 +15,7 @@ copied into the title folder); everything else is indexed here.
 
 ## For people and agents working on Crux2
 
-Start with [`../CLAUDE.md`](../CLAUDE.md): the rules that always apply, the commands, and this index.
+Start with [`dev/workflow.md`](dev/workflow.md): the rules that always apply, the commands, and the loop.
 
 | Document | Read it when |
 | --- | --- |
