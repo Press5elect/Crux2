@@ -35,7 +35,9 @@ not shown). The full notes of each published release are in
   minutes every redraw was dropped before it finished, because PCSX2 lets a texture go 30 frames after its
   last use and makes it again when it is drawn). A redraw now goes on while the texture is away and is
   shown when it comes back; textures up to 1024 x 1024 (was 512 x 512) are redrawn too, a few rows at a time
-  within the same 2 ms a frame. Not run on a console yet.
+  within the same 2 ms a frame. The first console run: 75 to 185 textures redrawn every 10 s, none
+  dropped. A network's first layer is now done a few rows at a time too (it took a 54 ms frame when the
+  first 1024 x 1024 textures began at the loading screen); that part not run on a console yet.
 - Fixed: a game's pinned picture preset in the quick menu wrote to the game's settings after they were
   closed (found by the interface test).
 - Changed: the paraLLEl-GS renderer is at its newest commit (`e687f14`, with Granite `3b24327`), its

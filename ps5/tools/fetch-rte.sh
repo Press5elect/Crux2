@@ -20,10 +20,11 @@ set -euo pipefail
 ps5=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 root=$(dirname "$ps5")
 vendor="$root/vendor/rte"
-# 7a0f59e (2026-12-12): Real-ESRGAN's networks outlive their objects (PCSX2's hash cache lets a texture
+# a28ca56 (2026-12-12): Real-ESRGAN's first layer in row bands too (a console log: a 54 ms frame when the
+# first 1024 x 1024 networks began); 7a0f59e: Real-ESRGAN's networks outlive their objects (PCSX2's hash cache lets a texture
 # go and makes it again) and run in row bands (sources up to 1024 x 1024); on 4f39051: FSRCNN (half
 # precision), Real-ESRGAN, xBRZ, the scheduler's spreading of the networks over frames (Config::spread).
-revision=7a0f59ead3551b300cd6f12a48393e0092f0be47
+revision=a28ca5639c0dacf2bed67d19d66f1df39d9aacb3
 source=${RTE_MIRROR:-https://github.com/Press5elect/RTE}
 [[ -d $source ]] && source=$(cd "$source" && pwd)
 

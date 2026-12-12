@@ -463,7 +463,14 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
   layers in row bands with `vkCmdDispatchBase` (sources up to 1024 x 1024, 256 MiB of activations, one
   network at a time); the cost learnt only from steps of 256 Ki layer texels and more. Checked on the PC:
   RTE's tests on lavapipe with validation (a banded network gives the same bytes as one recording; a
-  network outlives its object in the scheduler test). Not run on a console.
+  network outlives its object in the scheduler test). On the console (2026-12-12, the owner's boot log of
+  build 4bdd373ae11c1df6, SLUS-21423 at 6x, 4x upscaling): 75 to 185 redone a 10 s window, 0 let go while
+  playing, the cost steady at 11.9 to 12.6 ns, 1% low 59.3 a second. Left: one RTE frame of 54.6 ms (a
+  present of 450 ms) when the first two 1024 x 1024 networks began at the loading screen (the build before
+  had the same, 40 to 43 ms): the first layer was recorded whole in netBegin, and the edge filter's
+  4096 x 4096 image is made in one go too. RTE `a28ca56`: `netOpen`, the first layer in netWork's bands
+  (the scheduler counts 34 layers). Checked on the PC (lavapipe, validation: 0 messages, the same bytes as
+  one recording). Not run on a console; the edge filter's one-go image stays (if the stall remains, that).
 - Keep Improved Textures (2026-12-12, `TextureKeepImproved`, off by default, OGBox's build IP): each
   Real-ESRGAN image's level 0 is copied to a host buffer in the frame that made it, handed to
   `GSTextureReplacements::SaveImproved` once the frame's fence passed (`PS5DeferCleanup`), and written as a
