@@ -8,6 +8,8 @@ not shown). The full notes of each published release are in
 
 ## Unreleased
 
+- Fixed: the sandbox helper (USB drives) no longer leaves the console's root two references short at each
+  Crux2 exit, which after many exits could bring the console down (OGBox's fix, lost in the revert to v1.0.18).
 - Added: the boot log notes every Picture setting changed, from the settings or the quick menu, with
   its section, new value and whether it is every game's or the game's own ("interface: picture setting: ...").
 - Added: **Graphics DMA Batching** (Settings > Emulation, 4096 cycles by default): the game's graphics
