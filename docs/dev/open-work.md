@@ -618,9 +618,6 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
 
 ## Known problems
 
-- PCSX2 `f17c4c8` shows **Depth Feedback Mode** (`EmuCore/GS` `DepthFeedbackMode`: None, Auto, Depth,
-  Depth as RT) in its own menu; Crux2's settings have no row for it yet (the core has the setting).
-
 - paraLLEl-GS is slower than PCSX2's renderer in the heaviest game tested, and its picture is
   softer by design.
 - The free BIOS (OpenPS2BIOS) is early work: many games reach their menus and go no further.

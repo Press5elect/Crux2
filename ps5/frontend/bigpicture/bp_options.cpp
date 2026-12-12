@@ -1181,6 +1181,9 @@ Page graphicsPage(int layer, bool forGame)
 		rows.push_back(std::move(o));
 	}
 	rows.push_back(list("Override texture barriers", "Forces texture barrier functionality to the specified value.", GS, "OverrideTextureBarriers", -1, {"Automatic", "Off", "On"}, -1, ADV));
+	rows.push_back(hw(list("Depth feedback mode", "Depth feedback mode to use for AAT (accurate alpha test) and AA1 (antialiasing). "
+		"'Depth as RT' is more compatible though slower than 'Depth'. Keep at Auto unless testing.",
+		GS, "DepthFeedbackMode", 1, {"None", "Auto (Default)", "Depth", "Depth as RT"}, 0, ADV)));
 	rows.push_back(toggle("Extra barriers with the ordered view", "Forces extra barriers when using ROV with Vulkan to fix graphical issues present in some games and hardware "
 		"configurations.", GS, "HWROVBarriersVK", false, ADV));
 	rows.push_back(toggle("Disable shader cache", "Prevents the loading and saving of shaders/pipelines to disk.", GS, "DisableShaderCache", false,

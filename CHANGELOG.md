@@ -8,6 +8,8 @@ not shown). The full notes of each published release are in
 
 ## Unreleased
 
+- Added: **Depth Feedback Mode** (Settings > Picture > Graphics, More; Auto by default, as in PCSX2): how the
+  renderer reads depth back for accurate alpha test and antialiasing (None, Auto, Depth, Depth as RT).
 - Fixed: the sandbox helper (USB drives) no longer leaves the console's root two references short at each
   Crux2 exit, which after many exits could bring the console down (OGBox's fix, lost in the revert to v1.0.18).
 - Added: the boot log notes every Picture setting changed, from the settings or the quick menu, with

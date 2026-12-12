@@ -48,7 +48,12 @@ compile() { # compile SOURCE FLAGS...
     shift
     local object="$work/obj/$(echo "${source#"$root"/}" | tr '/' '_').o"
     objects+=("$object")
-    if [[ ! -f $object || $source -nt $object || $front/bp.h -nt $object || $front/bp_internal.h -nt $object || $front/bp_pcsx2.cpp -nt $object ||
+    # (Any of the interface's headers counts: bp_settings_text.h is baked from settings-text.yaml.)
+    local stale=0 header
+    for header in "$front"/*.h; do
+        [[ $header -nt $object ]] && stale=1
+    done
+    if [[ ! -f $object || $source -nt $object || $stale == 1 || $front/bp_pcsx2.cpp -nt $object ||
         $here/host_fakes.cpp -nt $object ]]; then
         clang++ "$@" -c "$source" -o "$object" &
         pids+=($!)
