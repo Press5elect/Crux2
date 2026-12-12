@@ -461,6 +461,7 @@ void stepOption(const Option& o, int dir, bool round)
 		for (const ValuePart& p : partsOf(o, true))
 			be->erase(Own, p.section.c_str(), p.key.c_str());
 	}
+	logSettingChange(o, optionText(o), true);
 }
 
 // The game's options the menu can show: switches, choices and ranges of its own pages that a game

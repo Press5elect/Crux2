@@ -533,6 +533,9 @@ const SettingsText* settingsTextOf(const Option& o);
 /// entry, as it would be named (section.key, or kind:label).
 std::string settingsIdOf(const Option& o);
 std::string settingsBaseId(const Option& o);
+/// The boot log's line for a row the person changed (the settings' pages, the quick menu): a row of
+/// the Picture area only, with its section, words and new value, and whether it is the game's own.
+void logSettingChange(const Option& o, const std::string& value, bool forGame);
 /// A label as an id has it: "Add Network Share" -> "add-network-share".
 std::string settingsSlug(const std::string& text);
 /// The "This game" page the open game's settings begin with (bp_settings.cpp), for the settings

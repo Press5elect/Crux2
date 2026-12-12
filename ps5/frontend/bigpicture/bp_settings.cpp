@@ -1078,6 +1078,7 @@ void noteChanged(const Option& o)
 	st.dirty = true;
 	if (!isSetting(o))
 		return;
+	logSettingChange(o, valueText(o), st.forGame);
 	std::vector<std::string> list = recent();
 	const std::string id = settingsIdOf(o);
 	std::erase(list, id);

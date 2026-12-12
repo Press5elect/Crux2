@@ -17,6 +17,7 @@
 
 #include <cstring>
 #include <map>
+#include <string_view>
 
 namespace bp
 {
@@ -186,6 +187,15 @@ const SettingsText* settingsTextOf(const Option& o)
 {
 	constexpr int count = static_cast<int>(sizeof(settingsText) / sizeof(settingsText[0]));
 	return (o.textRow >= 0 && o.textRow < count) ? &settingsText[o.textRow] : nullptr;
+}
+
+void logSettingChange(const Option& o, const std::string& value, bool forGame)
+{
+	const SettingsText* const t = settingsTextOf(o);
+	if (t == nullptr || std::string_view(t->area) != "Picture")
+		return;
+	be->log(std::string("picture setting: ") + t->section + " > " + o.label + ": " + value + " (" +
+		(forGame ? "this game" : "all games") + ", " + o.section + "/" + o.key + ")");
 }
 
 std::string settingsIdOf(const Option& o)
