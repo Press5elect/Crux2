@@ -821,14 +821,23 @@ public:
 		}
 		if (download.title.empty())
 			return download;
+		return download;
+	}
+	// A frame of the download: it goes on whether or not a screen shows its bar, as the console's
+	// does on its own thread (the texture pack manager shows it as a row, not as the bar).
+	void downloadTick()
+	{
+		if (download.title.empty())
+			return;
+		if (download.got >= download.total)
+		{
+			download = DownloadBar(); // (whole for a frame, then gone)
+			return;
+		}
 		download.got = std::min(download.total, download.got + (3u << 20));
 		download.speed = 42.5e6;
 		download.connections = 10;
 		download.secondsLeft = static_cast<double>(download.total - download.got) / download.speed;
-		const DownloadBar now = download;
-		if (download.got >= download.total)
-			download = DownloadBar();
-		return now;
 	}
 	std::string shownFolder(const char* which) override
 	{
@@ -2319,6 +2328,7 @@ public:
 	}
 	void packsTick()
 	{
+		downloadTick();
 		if (collectionAt > 0 && --collectionAt == 0)
 			packsGen++;
 		if (measureLeft > 0 && --measureLeft == 0)
@@ -2835,10 +2845,10 @@ void shots(Harness& h)
 	h.shot("01c-disc-tab");
 	h.press(P::Triangle, 40);
 	h.shot("01d-disc-details");
-	// The disc's page has its image to make (More, Square: its seventh row); so does Square on the tab.
+	// The disc's page has its image to make (More, Square: its last row, Up from the first); so does
+	// Square on the tab.
 	h.press(P::Square, 20);
-	for (int i = 0; i < 6; i++)
-		h.press(P::Down, 4);
+	h.press(P::Up, 4);
 	h.wait(10);
 	h.shot("01d2-disc-details-image");
 	h.press(P::Cross, 20);

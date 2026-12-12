@@ -659,8 +659,9 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
 
 ## Found while integrating the Porpoise ports
 
-- `ps5/tests/ps2ftp/run-ps2ftp-tests.sh` (not part of run-host-tests.sh) fails 4 of 13 checks on the
-  PC, the same before and after the networking changes: not looked into.
+- `ps5/tests/ps2ftp/run-ps2ftp-tests.sh` (not part of run-host-tests.sh; needs pyftpdlib) failed 4 of 13
+  checks on the PC when the networking changes came in. Run again on 2026-12-12 (pyftpdlib 2.x): 15
+  checks, 0 failed, in passive and active-only mode.
 - Before the Light gun choice, nothing in the interface plugged a GunCon 2 in, and
   `PS5InputSource::SetGunCon2Defaults` had no caller: the light gun worked only through a hand-edited
   ini. The choice now does both; check on the console that a light-gun game sees the gun.
@@ -683,7 +684,11 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
   piece, slow pieces restarted): untested on the console. Whether the Internet Archive throttles per
   connection or per address shows in the boot log's `texture packs:` lines every 5 s; up to N+3
   pieces (52 MiB at 10) are held in memory. `Download connections` = 1 is the old single stream.
-- CI skips the download's end-to-end test: its apt line lacks `libcurl4-openssl-dev libarchive-dev`.
-- `ps5/tests/bigpicture/run-bigpicture-tests.sh <dir> shots` reports 21 failed checks (quick menu,
-  skin, screen saver) with or without the download bar: not looked into (the crawl passes).
+- CI runs the download's end-to-end test since 2026-12-12 (`libcurl4-openssl-dev libarchive-dev` added to
+  its apt line; 36 checks pass on the PC).
+- `ps5/tests/bigpicture/run-bigpicture-tests.sh <dir> shots` passes again (2026-12-12; it had come down
+  to 3 failed checks, all the preview's): the disc's More menu has four rows now and the script still
+  went down to a seventh; and the made-up download moved on only while a screen drew its bar, which
+  the texture pack manager does not (it shows a row), so its two downloads never ended. The download
+  goes on each frame now, as the console's does on its own thread.
 
