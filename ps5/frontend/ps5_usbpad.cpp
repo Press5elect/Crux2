@@ -187,12 +187,26 @@ namespace PS5UsbPads
 				Release(i);
 		}
 
+		// A device that could not be opened is forgotten once it leaves the bus (plugged in again, it is tried again).
+		for (size_t f = 0; f < m_failed_open.size();)
+		{
+			bool present = false;
+			for (const DeviceInfo& d : devices)
+				present = present || d.id == m_failed_open[f];
+			if (present)
+				f++;
+			else
+				m_failed_open.erase(m_failed_open.begin() + static_cast<std::ptrdiff_t>(f));
+		}
+
 		// Pads that came: each takes the first free slot.
 		for (const DeviceInfo& d : devices)
 		{
 			bool known = false;
 			for (const Open& o : m_open)
 				known = known || (o.used && o.id == d.id);
+			for (const uint64_t failed : m_failed_open)
+				known = known || failed == d.id;
 			if (known)
 				continue;
 
@@ -217,6 +231,7 @@ namespace PS5UsbPads
 			if (handle < 0)
 			{
 				USBPAD_LOG("usb pads: %04x:%04x could not be opened (%d)", d.vendor, d.product, handle);
+				m_failed_open.push_back(d.id); // (not tried, and not logged, again every second)
 				continue;
 			}
 			if (protocol == PS5UsbPadLogic::Protocol::DualShock3 && !WakeDualShock3(*m_transport, handle, d.interface_number))
@@ -304,24 +319,39 @@ namespace PS5UsbPads
 					m_slots[i].state = mapped;
 				rumble = m_rumble[i];
 			}
-			if (o.protocol == PS5UsbPadLogic::Protocol::XInput && rumble != o.rumble_sent)
+			// (A write that failed is tried again when the wanted value changes or after a moment, not each
+			// round: a failing write can take a good while to give up.)
+			const bool retry_due = rumble != o.rumble_tried || now_s >= o.rumble_retry_at;
+			if (o.protocol == PS5UsbPadLogic::Protocol::XInput && rumble != o.rumble_sent && retry_due)
 			{
 				const auto report = PS5UsbPadLogic::XInputRumbleReport(rumble[0], rumble[1]);
 				if (m_transport->Write(o.handle, report.data(), static_cast<uint32_t>(report.size())))
+				{
 					o.rumble_sent = rumble;
+				}
+				else
+				{
+					o.rumble_tried = rumble;
+					o.rumble_retry_at = now_s + WRITE_RETRY_SECONDS;
+				}
 			}
 			// A DualShock 3: its player's light once (it blinks all four until told), and the rumble.
-			if (o.protocol == PS5UsbPadLogic::Protocol::DualShock3 && (!o.output_sent || rumble != o.rumble_sent))
+			if (o.protocol == PS5UsbPadLogic::Protocol::DualShock3 && (!o.output_sent || (rumble != o.rumble_sent && retry_due)))
 			{
 				if (SendDualShock3Output(*m_transport, o.handle, o.interface_number, rumble[0], rumble[1], i + 1))
 				{
 					o.rumble_sent = rumble;
 					o.output_sent = true;
 				}
-				else if (!o.output_sent)
+				else
 				{
-					o.output_sent = true; // (tried once: not every report is taken)
-					USBPAD_LOG("usb pads: the DualShock 3 did not take its light and rumble report");
+					o.rumble_tried = rumble;
+					o.rumble_retry_at = now_s + WRITE_RETRY_SECONDS;
+					if (!o.output_sent)
+					{
+						o.output_sent = true; // (tried once: not every report is taken)
+						USBPAD_LOG("usb pads: the DualShock 3 did not take its light and rumble report");
+					}
 				}
 			}
 		}

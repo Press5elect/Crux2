@@ -202,6 +202,12 @@ public:
 				if (moved)
 					moved(got);
 			}
+			// The data must reach the drive before the file is renamed into place: a failed fsync is a failed copy.
+			if (ok && fsync(out) != 0)
+			{
+				*error = "cannot write " + to + ": " + std::strerror(errno);
+				ok = false;
+			}
 			if (close(out) != 0 && ok)
 			{
 				*error = "cannot write " + to;

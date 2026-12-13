@@ -207,7 +207,12 @@ namespace PS5PGS
 
 	void DeviceGone()
 	{
-		// (The device frees its own textures; the pointer is only forgotten.)
+		// The textures go back to the device's pool, which the device empties when it is destroyed
+		// (it runs after this, and waits for the graphics card first); only forgetting them leaked them.
+		if (s_picture && g_gs_device)
+			g_gs_device->Recycle(s_picture);
+		if (s_host_raw && g_gs_device)
+			g_gs_device->Recycle(s_host_raw);
 		s_picture = nullptr;
 		s_host_raw = nullptr;
 		s_picture_w = s_picture_h = 0;
@@ -231,12 +236,8 @@ namespace PS5PGS
 		s_gs->wake();
 		s_gs->shutdown();
 		s_gs.reset();
-		if (s_picture && g_gs_device)
-			g_gs_device->Recycle(s_picture);
-		if (s_host_raw && g_gs_device)
-			g_gs_device->Recycle(s_host_raw);
 		s_host_frames = false;
-		DeviceGone();
+		DeviceGone(); // (gives the textures back to the device)
 		s_state.clear();
 		s_state.shrink_to_fit();
 		s_opaque = {};

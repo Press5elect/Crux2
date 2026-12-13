@@ -509,11 +509,21 @@ void PS5Host::SaveSettingsIfDue(bool force)
 		return;
 
 	Error error;
-	const auto lock = Host::GetSettingsLock();
-	if (!s_state.base_settings->Save(&error))
+	bool saved;
+	{
+		const auto lock = Host::GetSettingsLock();
+		saved = s_state.base_settings->Save(&error);
+	}
+	if (!saved)
+	{
 		ps5px_log("settings: cannot save %s: %s", s_state.base_settings->GetFileName().c_str(), error.GetDescription().c_str());
-	else
-		PS5Platform::MakePublic(s_state.base_settings->GetFileName().c_str(), false);
+		// Dirty again, so the next flush tries once more; the time is now, so a failing save is tried
+		// again after SETTINGS_SAVE_DELAY and not on every frame.
+		s_state.settings_dirty_time = Common::Timer::GetCurrentValue();
+		s_state.settings_dirty.store(true, std::memory_order_release);
+		return;
+	}
+	PS5Platform::MakePublic(s_state.base_settings->GetFileName().c_str(), false);
 }
 
 // The settings or the quick menu open (1) or closed (0): while they are open a change is not

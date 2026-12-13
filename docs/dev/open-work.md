@@ -616,6 +616,68 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
   adaptive texture cache, EE above 300%, the disc worker delay HLE, the CHD reader rewrite, its save state
   record.
 
+## Code read-through for bugs (2026-12-13): round 1 fixed, untested on a console
+
+Nine areas read by separate readers (network, `bp_pcsx2.cpp`, host and platform, input and audio,
+PCSX2 core patch, settings and quick menu, storage and shares, graphics port, library and drawing);
+each finding checked against the code before it was fixed. Checked on the PC: host tests, the
+interface crawl and inventory, the shots run, the compute-effect and shader-preset tests, the build.
+
+Fixed, to check on a console:
+- Storage: a restore refuses a game start while it runs, and a restore's row refuses while a game is
+  starting (`PS5Backup::Restoring`); a card put aside is copied when it is on another drive (EXDEV);
+  a backup missing a memory card file fails instead of finishing as whole; SMB and FTP `StoreFrom`
+  move the old file aside to `.old` instead of deleting it first, and put it back if the rename fails;
+  SMB takes ENOSPC/EDQUOT/EROFS/EFBIG/ENOTEMPTY as the server's answer, not a lost connection; share
+  listings drop names that are empty, `.`, `..` or hold `/`, `\` or control characters; `writeShares`
+  moves the old file aside before renaming; extracted pack files unlink the target before the rename;
+  `PosixFiles::List` fails on readdir/stat errors; pack copies are fsynced before the rename; the
+  disc-image encoders wait for their workers before freeing codec state.
+- PCSX2 core: CASMode clamp includes NIS; `RenamePath` no longer unlinks `new_path` when a rename that
+  succeeded fails its size check; `OpenCFileTryIgnoreCase` fills `Error` on its retry; the two-block
+  wait-loop detection rejects a loop whose load writes a register the iteration read (a list walk).
+- Interface: the quick menu hands the game's Own layer to the settings instead of closing it; the pages
+  cache key includes the game and the quick menu builds pages for the running game; GreyBars per game
+  is read for the running game (`greyBarsNow`; it opens the game's own settings once a run to read it)
+  and a PS5UI combo reloads the options; the fingerprint after a pinned action is taken with Own open;
+  changed OneGame rows use `gameHasOwn`; arcade games counted on their own; focus kept by id on a
+  rebuild; the disc chooser restores the library's place; shelf focus kept by name; leaving a quick
+  view by hand restores its sort; the quick view in the shelves key; quick views use `\x01` for an
+  empty part; hide applies to every disc of a set; the wallpaper index is checked.
+- `bp_pcsx2.cpp`: an update ready during a game installs after it; `--exit-after-game` uses `quit()`;
+  failed reads (texture-pack switch, cheats) no longer overwrite the file; a thin wallpaper scales to
+  at least one pixel; disc art is asked for only when it is fetched.
+- Host and network: `ReadWantsUSB` and `ReadLogAlways` read the data folder's ini (before elevation
+  only `/data/crux2` can be seen); a failed settings save is retried after the delay; `ps5px_notify`
+  uses a local buffer; covers over 16 MiB are dropped (the size is known only once received); the
+  update download checks its limit and its cancel while it arrives; the pack list is cached only when
+  it holds packs; the recommendations stamp is written after a good fetch; a waiting web connection
+  that hung up is closed.
+- Input and audio: music turned off releases it even while a track loads; the game mix-in tail is set
+  once; the Move's trigger and buttons are given with no controller 1; a failed USB rumble write waits
+  0.25 s before the next try; a USB pad that cannot be opened is not tried again while plugged in; a
+  failed `scePadRead` closes the handle.
+- Graphics: all seven luma levels are made (the pyramid pass writes all of them); paraLLEl-GS's
+  picture textures go back to the device on a device rebuild; shader presets: inactive members of the
+  wrong type get no semantic, and writes stay within the bound-checked size; the final pass's layers
+  are transitioned from their real layout (a write-after-read wait), not from Undefined.
+
+Left, with the reason:
+- Sio2 `transferBytes` in save states with `g_SaveVersion` unchanged: removing it or bumping the
+  version would stop v1.0.26's states loading; a state from another build at this version can misread.
+- VIF1 batch debt dropped at the end of a chain (up to 4096 cycles early): a timing change that needs
+  a console to judge.
+- Cover fetches fall back to plain HTTP after any failure: the downloader reports TLS, DNS and connect
+  failures alike (-1).
+- NFS and FTP hold the share's lock for a whole transfer (SMB was fixed earlier): NFS can copy SMB's
+  unlock; FTP needs a second connection.
+- SMB/NFS reconnect throttle fails reads of open files for 15 s; `SetInUse` is one shared flag; USB
+  pads: a transient Learn failure cached as "not a pad", licensed third-party pads detached from the
+  console's service; the mic test's playback opens a second output port; card sync writes outside
+  the card write guard; the clock if the TSC goes back; the crash flush lock: all need a console.
+- `ps5_ps2_ftp.cpp` active-mode accept, `StoreFrom` on FTP when RNTO over a file is refused and the
+  connection drops between steps, Content-Range totals and recursive JSON in the pack fetch: low.
+
 ## Known problems
 
 - paraLLEl-GS is slower than PCSX2's renderer in the heaviest game tested, and its picture is

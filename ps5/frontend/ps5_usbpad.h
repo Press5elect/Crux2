@@ -115,6 +115,7 @@ namespace PS5UsbPads
 		void SetRumble(uint32_t slot, uint8_t large, uint8_t small);
 
 		static constexpr double RESCAN_SECONDS = 1.0;
+		static constexpr double WRITE_RETRY_SECONDS = 0.25;
 
 	private:
 		struct Open
@@ -128,6 +129,8 @@ namespace PS5UsbPads
 			std::array<uint8_t, 2> rumble_sent = {};
 			uint8_t interface_number = 0;
 			bool output_sent = false; // a DualShock 3's light set once
+			std::array<uint8_t, 2> rumble_tried = {}; // the last output a write failed for,
+			double rumble_retry_at = 0.0; // and when it may be tried again (a failed write waits, it does not repeat each round)
 		};
 
 		void Rescan();
@@ -137,6 +140,7 @@ namespace PS5UsbPads
 		std::unique_ptr<Transport> m_transport;
 		std::array<Open, MAX_PADS> m_open; // the reading thread's alone
 		double m_next_scan = 0.0;
+		std::vector<uint64_t> m_failed_open; // devices that could not be opened: not tried again while they stay plugged in
 
 		mutable std::mutex m_mutex; // guards what follows
 		std::array<Slot, MAX_PADS> m_slots;

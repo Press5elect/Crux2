@@ -643,9 +643,14 @@ Result Backup(const Folders& folders, const std::string& place, bool states, boo
 		const Source& source = sources[i];
 		if (!ReadFile(source.local, &data))
 		{
-			// A file that went while the list was walked (a state deleted meanwhile) is no failure.
-			if (errno == ENOENT)
+			// A saved state that went while the list was walked (deleted meanwhile) is no failure; a
+			// memory card's file that went is: the cards are one set, and a backup without one of
+			// them would be finished as whole.
+			if (errno == ENOENT && i >= card_files)
+			{
+				state_files--; // (so backup.txt and the message count what was kept)
 				continue;
+			}
 			RemoveTree(base);
 			result.message = "A file on the console could not be read: " + source.file.relative + ". Nothing was kept of this backup.";
 			return result;
@@ -760,6 +765,27 @@ bool List(const std::string& place, std::vector<Snapshot>* snapshots, std::strin
 
 // ----------------------------------------------------------------------------------- restore
 
+// A file moved to another name: renamed, or (on another drive, EXDEV) copied there whole and the
+// one it came from deleted. False with errno, and the file where it was.
+static bool MoveFile(const std::string& from, const std::string& to)
+{
+	if (rename(from.c_str(), to.c_str()) == 0)
+		return true;
+	if (errno != EXDEV)
+		return false;
+	std::string data;
+	if (!ReadFile(from, &data) || !WriteFile(to, data))
+		return false;
+	if (!RemoveOne(from, false))
+	{
+		const int error = errno;
+		RemoveOne(to, false);
+		errno = error;
+		return false;
+	}
+	return true;
+}
+
 Result Restore(const Folders& folders, const Snapshot& snapshot, const Watch& watch)
 {
 	Result result;
@@ -840,7 +866,8 @@ Result Restore(const Folders& folders, const Snapshot& snapshot, const Watch& wa
 		struct stat st;
 		if (stat(target.local.c_str(), &st) == 0)
 		{
-			if (!MakeFolders(Parent(target.kept)) || rename(target.local.c_str(), target.kept.c_str()) != 0)
+			// (Moved, or copied where the cards are on another drive than the title's folder.)
+			if (!MakeFolders(Parent(target.kept)) || !MoveFile(target.local, target.kept))
 			{
 				result.message = "A file on the console could not be put aside before being replaced; the restore stopped after " +
 				                 Count(result.files, "file", "files") + ".";
@@ -850,7 +877,7 @@ Result Restore(const Folders& folders, const Snapshot& snapshot, const Watch& wa
 		if (!WriteFile(target.local, data))
 		{
 			// Back where it was.
-			rename(target.kept.c_str(), target.local.c_str());
+			MoveFile(target.kept, target.local);
 			result.message = "A file could not be written on the console; the restore stopped after " + Count(result.files, "file", "files") + ".";
 			return result;
 		}
@@ -940,6 +967,7 @@ void* JobMain(void* argument)
 	{
 		const std::lock_guard lock(s_mutex);
 		s_state.busy = false;
+		s_state.restoring = false;
 		s_state.doing.clear();
 		s_state.generation++;
 	}
@@ -959,6 +987,7 @@ bool Start(Job* job, const char* doing)
 			return false;
 		}
 		s_state.busy = true;
+		s_state.restoring = (job->kind == Job::DoRestore);
 		s_state.doing = doing;
 		s_state.generation++;
 	}
@@ -970,6 +999,7 @@ bool Start(Job* job, const char* doing)
 		delete job;
 		const std::lock_guard lock(s_mutex);
 		s_state.busy = false;
+		s_state.restoring = false;
 		s_state.doing.clear();
 		s_state.generation++;
 		return false;
@@ -995,6 +1025,12 @@ unsigned ListsRead()
 {
 	const std::lock_guard lock(s_mutex);
 	return s_lists_read;
+}
+
+bool Restoring()
+{
+	const std::lock_guard lock(s_mutex);
+	return s_state.busy && s_state.restoring;
 }
 
 bool StartBackup(const Folders& folders, const std::string& place, bool states, bool automatic, const std::string& version,

@@ -177,7 +177,7 @@ void careOverGame()
 	}
 
 	// The bars beside (or above and below) a picture that does not fill the screen.
-	if (o.greyBars)
+	if (greyBarsNow())
 	{
 		float r[4];
 		if (be->gameRect(r) && r[2] - r[0] > 16 && r[3] - r[1] > 16)

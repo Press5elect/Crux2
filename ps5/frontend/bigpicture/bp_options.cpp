@@ -18,6 +18,7 @@
 // inis/PCSX2.ini has them.
 
 #include "bp_internal.h"
+#include "bp_settings_model.h"
 
 #include <cstdio>
 
@@ -1518,14 +1519,14 @@ Page statisticsPage()
 	// (The games as the library has them: asking the Backend anew for every making of the pages was
 	// most of what opening the Settings and the quick menu cost with a large library.)
 	const std::vector<GameInfo>& games = knownGames();
-	int kinds[3] = {}, sources[3] = {}, regions[4] = {}, runs[7] = {};
+	int kinds[4] = {}, sources[3] = {}, regions[4] = {}, runs[7] = {};
 	int played = 0, favourites = 0, hidden = 0, states = 0, cheats = 0, textures = 0;
 	uint64_t bytes = 0;
 	time_t seconds = 0, latest = 0;
 	std::string latestTitle;
 	for (const GameInfo& g : games)
 	{
-		kinds[std::clamp(static_cast<int>(g.kind), 0, 2)]++;
+		kinds[std::clamp(static_cast<int>(g.kind), 0, 3)]++; // (PS2, PS1, a program, an arcade game)
 		sources[std::clamp(g.source, 0, 2)]++;
 		const std::string& r = g.region;
 		regions[r.compare(0, 6, "NTSC-U") == 0 ? 0 : r.compare(0, 3, "PAL") == 0 ? 1 : r.compare(0, 6, "NTSC-J") == 0 ? 2 : 3]++;
@@ -1549,8 +1550,12 @@ Page statisticsPage()
 	rows.push_back(heading("THE LIBRARY"));
 	{
 		std::string all = count(static_cast<int>(games.size()), "game", "games");
-		if (kinds[1] + kinds[2] > 0)
+		if (kinds[1] + kinds[2] + kinds[3] > 0)
+		{
 			all += ":  " + std::to_string(kinds[0]) + " PlayStation 2, " + std::to_string(kinds[1]) + " PlayStation, " + count(kinds[2], "program", "programs");
+			if (kinds[3] > 0)
+				all += ", " + std::to_string(kinds[3]) + " arcade";
+		}
 		line("Games", all);
 	}
 	line("Where they are",
@@ -1682,6 +1687,9 @@ struct PagesMade
 	const Backend* backend = nullptr;
 	int frame = 0, level = 0;
 	unsigned pagesGeneration = 0, gamesGeneration = 0, own = 0;
+	// (The game whose settings they were made for: rows take its serial when they are made.)
+	std::string serial;
+	uint32_t crc = 0;
 	std::vector<Page> pages;
 } s_pagesMade[2];
 } // namespace
@@ -1728,8 +1736,9 @@ const std::vector<Page>& settingsPagesNow(bool forGame)
 {
 	PagesMade& m = s_pagesMade[forGame ? 1 : 0];
 	const unsigned pagesGeneration = be->pagesGeneration(), gamesGeneration = be->gamesGeneration();
+	const GameInfo& game = settingsGame();
 	if (m.made && m.backend == be && m.frame == frameNow && m.level == options().level && m.pagesGeneration == pagesGeneration &&
-		m.gamesGeneration == gamesGeneration && m.own == s_ownChanges)
+		m.gamesGeneration == gamesGeneration && m.own == s_ownChanges && m.serial == game.serial && m.crc == game.crc)
 		return m.pages;
 	m.made = false;
 	m.pages = settingsPages(forGame);
@@ -1739,8 +1748,25 @@ const std::vector<Page>& settingsPagesNow(bool forGame)
 	m.pagesGeneration = pagesGeneration;
 	m.gamesGeneration = gamesGeneration;
 	m.own = s_ownChanges;
+	m.serial = game.serial;
+	m.crc = game.crc;
 	m.made = true;
 	return m.pages;
+}
+
+const std::vector<Page>& settingsPagesNow(bool forGame, const GameInfo& game)
+{
+	// (The rows are made with this game as the settings' game, whichever the settings last had open,
+	// and the settings' own given back after.)
+	settings::State& s = settings::state();
+	const GameInfo gameWas = s.game;
+	const std::string titleWas = s.gameTitle;
+	s.game = game;
+	s.gameTitle = game.title;
+	const std::vector<Page>& pages = settingsPagesNow(forGame);
+	s.game = gameWas;
+	s.gameTitle = titleWas;
+	return pages;
 }
 
 } // namespace bp

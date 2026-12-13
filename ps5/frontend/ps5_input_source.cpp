@@ -1141,6 +1141,7 @@ void PS5InputSource::PollEvents()
 		{
 			// The handle is no longer good (its user logged out): FindUsers opens the pad again.
 			SetConnected(i, false);
+			scePadClose(pad.handle); // (let go of it, so the next open gets a fresh one)
 			pad.handle = -1;
 			pad.motion_on = false;
 			continue;
@@ -1208,6 +1209,23 @@ void PS5InputSource::PollEvents()
 			progress = std::max(progress, pad.leave_combo.Progress(now_us));
 		s_leave_progress.store(progress, std::memory_order_relaxed);
 		UpdateMotionAim(now_us);
+
+		// A PlayStation Move's buttons and trigger are merged into player 1's in ApplySample and in the
+		// tap-hold tick above, which only run for a connected controller. With no controller 1, they
+		// are given here, from the same state (so a controller that comes back sees no jump).
+		if (!m_pads[0].connected)
+		{
+			Pad& pad = m_pads[0];
+			InvokeButtons(0, 0, 1.0f, pad.button_values);
+			const u8 trigger = PS5Move::Trigger();
+			if (trigger != pad.axes[AXIS_RIGHT_TRIGGER])
+			{
+				pad.axes[AXIS_RIGHT_TRIGGER] = trigger;
+				InputManager::InvokeEvents(MakeGenericControllerAxisKey(InputSourceType::SDL, 0, static_cast<s32>(AXIS_RIGHT_TRIGGER)),
+					static_cast<float>(trigger) / 255.0f, GenericInputBinding::Unknown, s_axis_info[AXIS_RIGHT_TRIGGER].generic_binding_negative,
+					s_axis_info[AXIS_RIGHT_TRIGGER].generic_binding_positive);
+			}
+		}
 	}
 
 	PS5Keyboard::Update();

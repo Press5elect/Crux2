@@ -1932,13 +1932,6 @@ bool ResolveNames(Context& ctx, Preset& preset)
 			}
 			else
 				return ctx.Fail(where + " has a uniform " + m.name + " RetroArch would not fill: " + why);
-			if (!m.active && m.semantic != Semantic::TextureSize)
-				continue; // filled, but its type does not matter
-			if (!m.active && m.semantic == Semantic::TextureSize && !(m.columns == 1 && m.rows == 4))
-			{
-				m.semantic = Semantic::None;
-				continue;
-			}
 			const bool isVec4 = m.columns == 1 && m.rows == 4 && m.base == BaseType::Float;
 			const bool isScalar = m.columns == 1 && m.rows == 1;
 			const bool isVec3 = m.columns == 1 && m.rows == 3 && m.base == BaseType::Float;
@@ -1948,6 +1941,13 @@ bool ResolveNames(Context& ctx, Preset& preset)
 								? isVec4
 							: m.semantic == Semantic::Sensor ? isVec3
 															 : isScalar && m.arrayLength == 0;
+			if (!ok && !m.active)
+			{
+				// Nothing reads it, so its type does not matter, but it is not filled either:
+				// a value written for the expected type would overrun a smaller member.
+				m.semantic = Semantic::None;
+				continue;
+			}
 			if (!ok)
 				return ctx.Fail(where + ": " + m.name + " is not of the type RetroArch gives it");
 			if (m.semantic == Semantic::TextureSize && m.texture.kind == TextureRef::History)
@@ -2541,9 +2541,12 @@ bool ChainPlan::Build(const Preset& preset, const FrameInfo& frame, std::string*
 		{
 			std::vector<uint8_t>& buffer = m.push ? plan.push : plan.ubo;
 			const uint32_t one = m.columns == 1 ? 4u * m.rows : m.size;
-			if (static_cast<size_t>(m.offset) + std::min(one, m.size) > buffer.size())
+			// Each value below is written in no more than these bytes, the ones checked here.
+			const uint32_t bound = std::min(one, m.size);
+			if (bound < 4 || static_cast<size_t>(m.offset) + bound > buffer.size())
 				continue;
 			uint8_t* at = buffer.data() + m.offset;
+			const size_t vec4 = std::min<size_t>(4, bound / 4); // the floats of a size there is room for
 			float v[4] = {};
 			switch (m.semantic)
 			{
@@ -2561,18 +2564,18 @@ bool ChainPlan::Build(const Preset& preset, const FrameInfo& frame, std::string*
 					continue;
 				case Semantic::OutputSize:
 					size4(plan.width, plan.height, v);
-					PutFloats(at, v, 4);
+					PutFloats(at, v, vec4);
 					continue;
 				case Semantic::FinalViewportSize:
 					size4(frame.viewportWidth, frame.viewportHeight, v);
-					PutFloats(at, v, 4);
+					PutFloats(at, v, vec4);
 					continue;
 				case Semantic::TextureSize:
 				{
 					uint32_t w = 0, h = 0;
 					sizeOf(m.texture, w, h);
 					size4(w, h, v);
-					PutFloats(at, v, 4);
+					PutFloats(at, v, vec4);
 					continue;
 				}
 				case Semantic::FrameCount:

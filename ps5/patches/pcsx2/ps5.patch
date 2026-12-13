@@ -885,7 +885,7 @@ index a44f07a..240d510 100644
  
  bool CrashHandler::Install()
 diff --git a/common/FileSystem.cpp b/common/FileSystem.cpp
-index 1e68f1e..1325130 100644
+index 1e68f1e..fba29e6 100644
 --- a/common/FileSystem.cpp
 +++ b/common/FileSystem.cpp
 @@ -24,7 +24,16 @@
@@ -982,13 +982,15 @@ index 1e68f1e..1325130 100644
  	return fp;
  #endif
  }
-@@ -1026,13 +1083,21 @@ std::FILE* FileSystem::OpenCFileTryIgnoreCase(const char* filename, const char*
+@@ -1026,13 +1083,23 @@ std::FILE* FileSystem::OpenCFileTryIgnoreCase(const char* filename, const char*
  				if (StringUtil::compareNoCase(file.FileName, filename))
  				{
  					fp = std::fopen(file.FileName.c_str(), mode);
 -					break;
++					if (!fp)
++						Error::SetErrno(error, errno);
 +#ifdef __PROSPERO__
-+					if (fp && PS5OpensForWriting(mode))
++					else if (PS5OpensForWriting(mode))
 +						PS5MakeFilePublic(file.FileName.c_str());
 +#endif
 +					return fp;
@@ -1005,7 +1007,7 @@ index 1e68f1e..1325130 100644
  	return fp;
  #endif
  }
-@@ -1050,6 +1115,10 @@ int FileSystem::OpenFDFile(const char* filename, int flags, int mode, Error* err
+@@ -1050,6 +1117,10 @@ int FileSystem::OpenFDFile(const char* filename, int flags, int mode, Error* err
  	const int fd = open(filename, flags, mode);
  	if (fd < 0)
  		Error::SetErrno(error, errno);
@@ -1016,7 +1018,7 @@ index 1e68f1e..1325130 100644
  	return fd;
  #endif
  }
-@@ -1100,6 +1169,10 @@ std::FILE* FileSystem::OpenSharedCFile(const char* filename, const char* mode, F
+@@ -1100,6 +1171,10 @@ std::FILE* FileSystem::OpenSharedCFile(const char* filename, const char* mode, F
  	std::FILE* fp = std::fopen(filename, mode);
  	if (!fp)
  		Error::SetErrno(error, errno);
@@ -1027,7 +1029,7 @@ index 1e68f1e..1325130 100644
  	return fp;
  #endif
  }
-@@ -2121,6 +2194,27 @@ bool FileSystem::DeleteSymbolicLink(const char* path, Error* error)
+@@ -2121,6 +2196,27 @@ bool FileSystem::DeleteSymbolicLink(const char* path, Error* error)
  // No 32-bit file offsets breaking stuff please.
  static_assert(sizeof(off_t) == sizeof(s64));
  
@@ -1055,7 +1057,7 @@ index 1e68f1e..1325130 100644
  static u32 RecursiveFindFiles(const char* OriginPath, const char* ParentPath, const char* Path, const char* Pattern,
  	u32 Flags, FileSystem::FindResultsArray* pResults, std::vector<std::string>& visited, ProgressCallback* cancel)
  {
-@@ -2140,10 +2234,6 @@ static u32 RecursiveFindFiles(const char* OriginPath, const char* ParentPath, co
+@@ -2140,10 +2236,6 @@ static u32 RecursiveFindFiles(const char* OriginPath, const char* ParentPath, co
  		tempStr = fmt::format("{}", OriginPath);
  	}
  
@@ -1066,7 +1068,7 @@ index 1e68f1e..1325130 100644
  	// small speed optimization for '*' case
  	bool hasWildCards = false;
  	bool wildCardMatchAll = false;
-@@ -2154,6 +2244,102 @@ static u32 RecursiveFindFiles(const char* OriginPath, const char* ParentPath, co
+@@ -2154,6 +2246,102 @@ static u32 RecursiveFindFiles(const char* OriginPath, const char* ParentPath, co
  		wildCardMatchAll = (std::strcmp(Pattern, "*") == 0);
  	}
  
@@ -1169,7 +1171,7 @@ index 1e68f1e..1325130 100644
  	// iterate results
  	struct dirent* pDirEnt;
  	while ((pDirEnt = readdir(pDir)) != nullptr)
-@@ -2167,6 +2353,25 @@ static u32 RecursiveFindFiles(const char* OriginPath, const char* ParentPath, co
+@@ -2167,6 +2355,25 @@ static u32 RecursiveFindFiles(const char* OriginPath, const char* ParentPath, co
  				continue;
  		}
  
@@ -1195,7 +1197,7 @@ index 1e68f1e..1325130 100644
  		std::string full_path;
  		if (ParentPath)
  			full_path = fmt::format("{}/{}/{}/{}", OriginPath, ParentPath, Path, pDirEnt->d_name);
-@@ -2179,7 +2384,7 @@ static u32 RecursiveFindFiles(const char* OriginPath, const char* ParentPath, co
+@@ -2179,7 +2386,7 @@ static u32 RecursiveFindFiles(const char* OriginPath, const char* ParentPath, co
  		outData.Attributes = 0;
  
  		struct stat sDir;
@@ -1204,7 +1206,7 @@ index 1e68f1e..1325130 100644
  			continue;
  
  		if (S_ISDIR(sDir.st_mode))
-@@ -2298,11 +2503,16 @@ bool FileSystem::FindFiles(const char* path, const char* pattern, u32 flags, Fin
+@@ -2298,11 +2505,16 @@ bool FileSystem::FindFiles(const char* path, const char* pattern, u32 flags, Fin
  
  bool FileSystem::StatFile(const char* path, struct stat* st)
  {
@@ -1222,7 +1224,7 @@ index 1e68f1e..1325130 100644
  	const int fd = fileno(fp);
  	if (fd < 0)
  		return false;
-@@ -2318,7 +2528,7 @@ bool FileSystem::StatFile(const char* path, FILESYSTEM_STAT_DATA* sd)
+@@ -2318,7 +2530,7 @@ bool FileSystem::StatFile(const char* path, FILESYSTEM_STAT_DATA* sd)
  
  	// stat file
  	struct stat sysStatData;
@@ -1231,7 +1233,7 @@ index 1e68f1e..1325130 100644
  		return false;
  
  	// parse attributes
-@@ -2340,6 +2550,17 @@ bool FileSystem::StatFile(const char* path, FILESYSTEM_STAT_DATA* sd)
+@@ -2340,6 +2552,17 @@ bool FileSystem::StatFile(const char* path, FILESYSTEM_STAT_DATA* sd)
  
  bool FileSystem::StatFile(std::FILE* fp, FILESYSTEM_STAT_DATA* sd)
  {
@@ -1249,7 +1251,7 @@ index 1e68f1e..1325130 100644
  	const int fd = fileno(fp);
  	if (fd < 0)
  		return false;
-@@ -2374,7 +2595,7 @@ bool FileSystem::FileExists(const char* path)
+@@ -2374,7 +2597,7 @@ bool FileSystem::FileExists(const char* path)
  
  	// stat file
  	struct stat sysStatData;
@@ -1258,7 +1260,7 @@ index 1e68f1e..1325130 100644
  		return false;
  
  	if (S_ISDIR(sysStatData.st_mode))
-@@ -2391,7 +2612,7 @@ bool FileSystem::DirectoryExists(const char* path)
+@@ -2391,7 +2614,7 @@ bool FileSystem::DirectoryExists(const char* path)
  
  	// stat file
  	struct stat sysStatData;
@@ -1267,7 +1269,7 @@ index 1e68f1e..1325130 100644
  		return false;
  
  	if (S_ISDIR(sysStatData.st_mode))
-@@ -2424,6 +2645,17 @@ bool FileSystem::DirectoryIsEmpty(const char* path)
+@@ -2424,6 +2647,17 @@ bool FileSystem::DirectoryIsEmpty(const char* path)
  	return true;
  }
  
@@ -1285,7 +1287,7 @@ index 1e68f1e..1325130 100644
  bool FileSystem::CreateDirectoryPath(const char* path, bool recursive, Error* error)
  {
  	// has a path
-@@ -2432,7 +2664,7 @@ bool FileSystem::CreateDirectoryPath(const char* path, bool recursive, Error* er
+@@ -2432,7 +2666,7 @@ bool FileSystem::CreateDirectoryPath(const char* path, bool recursive, Error* er
  		return false;
  
  	// try just flat-out, might work if there's no other segments that have to be made
@@ -1294,7 +1296,7 @@ index 1e68f1e..1325130 100644
  		return true;
  
  	// check error
-@@ -2441,7 +2673,7 @@ bool FileSystem::CreateDirectoryPath(const char* path, bool recursive, Error* er
+@@ -2441,7 +2675,7 @@ bool FileSystem::CreateDirectoryPath(const char* path, bool recursive, Error* er
  	{
  		// check the attributes
  		struct stat sysStatData;
@@ -1303,7 +1305,7 @@ index 1e68f1e..1325130 100644
  			return true;
  	}
  
-@@ -2463,7 +2695,7 @@ bool FileSystem::CreateDirectoryPath(const char* path, bool recursive, Error* er
+@@ -2463,7 +2697,7 @@ bool FileSystem::CreateDirectoryPath(const char* path, bool recursive, Error* er
  		{
  			if (i > 0 && path[i] == '/')
  			{
@@ -1312,7 +1314,7 @@ index 1e68f1e..1325130 100644
  				{
  					lastError = errno;
  					if (lastError != EEXIST) // fine, continue to next path segment
-@@ -2480,7 +2712,7 @@ bool FileSystem::CreateDirectoryPath(const char* path, bool recursive, Error* er
+@@ -2480,7 +2714,7 @@ bool FileSystem::CreateDirectoryPath(const char* path, bool recursive, Error* er
  		// re-create the end if it's not a separator, check / as well because windows can interpret them
  		if (path[pathLength - 1] != '/')
  		{
@@ -1321,7 +1323,7 @@ index 1e68f1e..1325130 100644
  			{
  				lastError = errno;
  				if (lastError != EEXIST)
-@@ -2511,7 +2743,7 @@ bool FileSystem::DeleteFilePath(const char* path, Error* error)
+@@ -2511,7 +2745,7 @@ bool FileSystem::DeleteFilePath(const char* path, Error* error)
  	}
  
  	struct stat sysStatData;
@@ -1330,7 +1332,7 @@ index 1e68f1e..1325130 100644
  	{
  		Error::SetStringView(error, "File does not exist.");
  		return false;
-@@ -2534,6 +2766,58 @@ bool FileSystem::RenamePath(const char* old_path, const char* new_path, Error* e
+@@ -2534,6 +2768,76 @@ bool FileSystem::RenamePath(const char* old_path, const char* new_path, Error* e
  		return false;
  	}
  
@@ -1349,8 +1351,26 @@ index 1e68f1e..1325130 100644
 +			if (rename(new_path, aside.c_str()) == 0)
 +			{
 +				struct stat now;
-+				bool placed = (rename(old_path, new_path) == 0 && stat(new_path, &now) == 0 && now.st_size == from_st.st_size);
-+				if (!placed)
++				bool renamed = (rename(old_path, new_path) == 0);
++				bool placed = renamed && stat(new_path, &now) == 0 && now.st_size == from_st.st_size;
++				if (renamed && !placed)
++				{
++					// The rename reported success but the result did not check out. When the source
++					// is still there and nothing is at the destination, the rename did not happen
++					// and the copy below is safe. Otherwise the file at new_path may be the only
++					// copy of the new data: it is kept, and so is the old file set aside, and the
++					// caller is told it failed. Nothing is deleted.
++					struct stat src_st;
++					if (!(stat(old_path, &src_st) == 0 && stat(new_path, &now) != 0))
++					{
++						Error::SetStringView(error, "The renamed file could not be verified.");
++						Console.Error("rename('%s', '%s') could not be verified: the old file is kept as '%s'",
++							old_path, new_path, aside.c_str());
++						return false;
++					}
++					renamed = false;
++				}
++				if (!renamed)
 +				{
 +					// (The new file by copying, when the rename did not do it.)
 +					std::FILE* in = std::fopen(old_path, "rb");
@@ -1389,7 +1409,7 @@ index 1e68f1e..1325130 100644
  	if (rename(old_path, new_path) != 0)
  	{
  		const int err = errno;
-@@ -2551,7 +2835,7 @@ bool FileSystem::DeleteDirectory(const char* path)
+@@ -2551,7 +2855,7 @@ bool FileSystem::DeleteDirectory(const char* path)
  		return false;
  
  	struct stat sysStatData;
@@ -1398,7 +1418,7 @@ index 1e68f1e..1325130 100644
  		return false;
  
  	return (rmdir(path) == 0);
-@@ -2627,6 +2911,10 @@ std::string FileSystem::GetProgramPath()
+@@ -2627,6 +2931,10 @@ std::string FileSystem::GetProgramPath()
  		buffer = static_cast<char*>(std::realloc(buffer, curSize + 1));
  	}
  
@@ -1409,7 +1429,7 @@ index 1e68f1e..1325130 100644
  #elif defined(__FreeBSD__)
  	int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PATHNAME, -1};
  	char buffer[PATH_MAX];
-@@ -2644,6 +2932,11 @@ std::string FileSystem::GetProgramPath()
+@@ -2644,6 +2952,11 @@ std::string FileSystem::GetProgramPath()
  
  std::string FileSystem::GetWorkingDirectory()
  {
@@ -1421,7 +1441,7 @@ index 1e68f1e..1325130 100644
  	std::string buffer;
  	buffer.resize(PATH_MAX);
  	while (!getcwd(buffer.data(), buffer.size()))
-@@ -2676,7 +2969,7 @@ bool FileSystem::CreateSymLink(const char* link, const char* target)
+@@ -2676,7 +2989,7 @@ bool FileSystem::CreateSymLink(const char* link, const char* target)
  bool FileSystem::IsSymbolicLink(const char* path)
  {
  	struct stat sysStatData;
@@ -18083,10 +18103,10 @@ index 35b3a97..b82acaf 100644
  	PipelineLayout m_current_pipeline_layout = PipelineLayout::Undefined;
 diff --git a/pcsx2/GS/Renderers/Vulkan/GSDeviceVK_PS5.cpp b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK_PS5.cpp
 new file mode 100644
-index 0000000..a9dc6f8
+index 0000000..decf52f
 --- /dev/null
 +++ b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK_PS5.cpp
-@@ -0,0 +1,2149 @@
+@@ -0,0 +1,2150 @@
 +// Crux2 - the console's picture tools on PCSX2's Vulkan device: AMD FSR 3's optical flow for frame
 +// generation and NVIDIA Image Scaling (ps5/frontend/ps5_compute_fx.h, compute shaders), and the
 +// look: a libretro preset run as a chain of passes (ps5/frontend/ps5_slang.h and
@@ -20002,7 +20022,8 @@ index 0000000..a9dc6f8
 +		}
 +		return swap_chain_texture;
 +	}
-+	f.picture->OverrideImageLayout(GSTextureVK::Layout::Undefined);
++	// From the layout it really is in (the last frame's final pass sampled it): a transition from
++	// Undefined waits for nothing, so this frame's drawing could overwrite it while that pass still reads it.
 +	f.picture->TransitionToLayout(GetCurrentCommandBuffer(), GSTextureVK::Layout::ColorAttachment);
 +	f.layer_now = true;
 +	return f.picture.get();
@@ -20063,7 +20084,7 @@ index 0000000..a9dc6f8
 +	}
 +
 +	// HDR: the menus into their own layer, over clear 0.
-+	f.ui->OverrideImageLayout(GSTextureVK::Layout::Undefined);
++	// (From its real layout, as the picture's, so it waits for the last frame's HDR pass reading it.)
 +	f.ui->TransitionToLayout(cmd, GSTextureVK::Layout::ColorAttachment);
 +	const VkFramebuffer ui_fb = f.ui->GetFramebuffer(false);
 +	const VkFramebuffer ten_fb = f.ten->GetFramebuffer(false);
@@ -20093,7 +20114,7 @@ index 0000000..a9dc6f8
 +	f.ui->SetUseFenceCounter(GetCurrentFenceCounter());
 +
 +	// HDR10's pixels of both.
-+	f.ten->OverrideImageLayout(GSTextureVK::Layout::Undefined);
++	// (From its real layout, so it waits for the last frame's copy out of it.)
 +	f.ten->TransitionToLayout(cmd, GSTextureVK::Layout::ColorAttachment);
 +	begin(GetRenderPass(PS5_HDR10_FORMAT, VK_FORMAT_UNDEFINED, VK_FORMAT_UNDEFINED, VK_ATTACHMENT_LOAD_OP_DONT_CARE, VK_ATTACHMENT_STORE_OP_STORE), ten_fb);
 +	m_utility_extra_count = 1;
@@ -25257,7 +25278,7 @@ index 255b6ea..be7ca63 100644
 +#endif
  } // namespace Patch
 diff --git a/pcsx2/Pcsx2Config.cpp b/pcsx2/Pcsx2Config.cpp
-index 51c34b9..a13b939 100644
+index 51c34b9..0046ba4 100644
 --- a/pcsx2/Pcsx2Config.cpp
 +++ b/pcsx2/Pcsx2Config.cpp
 @@ -367,7 +367,7 @@ void Pcsx2Config::SpeedhackOptions::Set(SpeedHack id, int value)
@@ -25391,7 +25412,7 @@ index 51c34b9..a13b939 100644
 +	// the game: FSR is for a picture smaller than the screen, and choosing it is one step.
 +	if (wrap.IsLoading())
 +	{
-+		if (static_cast<u8>(CASMode) > static_cast<u8>(GSCASMode::FSR1From4x))
++		if (static_cast<u8>(CASMode) > static_cast<u8>(GSCASMode::NIS)) // NIS is the last mode
 +			CASMode = GSCASMode::Disabled;
 +		if (const float fsr_scale = GSCASModeFSRScale(CASMode); fsr_scale > 0.0f)
 +			UpscaleMultiplier = fsr_scale;
@@ -31717,7 +31738,7 @@ index ea33fa9..ff4007d 100644
  			if (m_cfc2_pc != apc)
  				DevCon.WriteLn("CTC2 at %08X paired with CFC2 %08X", apc, m_cfc2_pc);
 diff --git a/pcsx2/x86/ix86-32/iR5900.cpp b/pcsx2/x86/ix86-32/iR5900.cpp
-index 026197c..a2fc4e5 100644
+index 026197c..844ff03 100644
 --- a/pcsx2/x86/ix86-32/iR5900.cpp
 +++ b/pcsx2/x86/ix86-32/iR5900.cpp
 @@ -18,6 +18,9 @@
@@ -31941,7 +31962,7 @@ index 026197c..a2fc4e5 100644
  	recClear(start & ~0xfffUL, 0x400);
  	manual_counter[start >> 12]++;
  	mmap_MarkCountedRamPage(start);
-@@ -2189,8 +2271,129 @@ static bool recSkipTimeoutLoop(s32 reg, bool is_timeout_loop)
+@@ -2189,8 +2271,157 @@ static bool recSkipTimeoutLoop(s32 reg, bool is_timeout_loop)
  	return true;
  }
  
@@ -32054,7 +32075,35 @@ index 026197c..a2fc4e5 100644
 +				return false;
 +			// The test's target is out of the loop.
 +			const u32 target = pc + 4 + static_cast<u32>(static_cast<s32>(static_cast<s16>(test & 0xffff)) * 4);
-+			return target < pc || target > here + 4;
++			if (!(target < pc || target > here + 4))
++				return false;
++			// As in recRecompile's one-block check: the loop must do the same thing on every iteration, so no
++			// load may write a register the iteration has already read, unless what was read came from a load
++			// in the same iteration (a list walk, "lw a0,0(a0)" with the test on a0, changes on its own and
++			// is not a wait loop). The iteration is taken from the test's delay slot round to the test, so the
++			// test's operands are read last, after the loads that feed them. This only makes the check stricter.
++			u32 reads = 0, loads = 1;
++			const auto load_ok = [&reads, &loads](u32 code) {
++				if (code == 0)
++					return true;
++				const u32 rs = (code >> 21) & 31, rt = (code >> 16) & 31;
++				if (loads & 1u << rs)
++					loads |= 1u << rt;
++				else
++					reads |= 1u << rs;
++				return !(reads & 1u << rt);
++			};
++			// A BEQL/BNEL's delay slot does not run when the loop goes on.
++			if ((test_op == 4 || test_op == 5) && !load_ok(words[1]))
++				return false;
++			for (u32 at = pc + 8; at < here; at += 4)
++			{
++				if (!load_ok(*reinterpret_cast<const u32*>(PSM(at))))
++					return false;
++			}
++			// The test's operands come last: a register it reads either came from a load above or is not
++			// written in the loop at all, so nothing is left to check for them.
++			return load_ok(*delay);
 +		}
 +		if (code != 0 && !is_load(code))
 +			return false;
@@ -32071,7 +32120,7 @@ index 026197c..a2fc4e5 100644
  	u32 i = 0;
  	u32 willbranch3 = 0;
  
-@@ -2316,6 +2519,13 @@ static void recRecompile(const u32 startpc)
+@@ -2316,6 +2547,13 @@ static void recRecompile(const u32 startpc)
  	const int n1 = isBreakpointNeeded(i);
  	const int n2 = isMemcheckNeeded(i);
  	const int n = std::max<int>(n1, n2);
@@ -32085,7 +32134,7 @@ index 026197c..a2fc4e5 100644
  	if (n != 0)
  	{
  		s_nEndBlock = i + n * 4;
-@@ -2551,6 +2761,19 @@ StartRecomp:
+@@ -2551,6 +2789,19 @@ StartRecomp:
  		is_timeout_loop = false;
  	}
  

@@ -221,6 +221,46 @@ void closeOwn()
 	ownSettingsChanged();
 }
 
+// ---- the running game's own "Beside a 4:3 picture" ([PS5UI] GreyBars)
+
+// A game's settings can have a value of their own for the grey bars, but what is drawn over the game
+// (bp_care.cpp) is drawn while the game's own settings are closed. So it is kept here: read with them
+// open, once a run (opened for the moment, as the quick menu opens them), and again every frame that
+// the quick menu or the settings have them open for the running game, so a change shows at once.
+std::string s_barsFor;
+std::optional<bool> s_barsOwn;
+
+void followRunningBars(const Running& running)
+{
+	if (!running.valid)
+	{
+		s_barsFor.clear();
+		s_barsOwn.reset();
+		return;
+	}
+	const std::string id = runId(running);
+	const GameInfo& inSettings = settingsGame();
+	const bool settingsHaveIt = screen == Screen::Settings && settings::state().gameOpen && inSettings.serial == running.serial &&
+								inSettings.crc == running.crc;
+	if (qm.ownOpen || settingsHaveIt)
+	{
+		s_barsOwn = be->getBool(Own, "PS5UI", "GreyBars");
+		s_barsFor = id;
+		return;
+	}
+	// (Only while nothing else has a game's own settings open: opening them here would take them away.)
+	if (id == s_barsFor || screen != Screen::None || (running.crc == 0 && !bp::isArcadeGame(runningGame(running, false))))
+		return;
+	s_barsFor = id;
+	s_barsOwn.reset();
+	if (be->openGame(runningGame(running, false)))
+	{
+		s_barsOwn = be->getBool(Own, "PS5UI", "GreyBars");
+		be->closeGame();
+	}
+	ownSettingsChanged();
+}
+
 std::vector<ValuePart> partsOf(const Option& o, bool own)
 {
 	std::vector<ValuePart> parts;
@@ -512,7 +552,7 @@ void makeOptions(const Running& running)
 		return;
 	qm.optsFor = key;
 	qm.opts.clear();
-	for (const Page& page : settingsPagesNow(true))
+	for (const Page& page : settingsPagesNow(true, runningGame(running, false)))
 	{
 		for (const Option& o : page.rows)
 		{
@@ -537,7 +577,7 @@ std::string fingerprint()
 
 // The settings a running game takes only at its start (Option::NextStart), of all games and of this
 // one: each value once, the game's own where it can have one.
-void collectNextStart()
+void collectNextStart(const Running& running)
 {
 	qm.nextStart.clear();
 	const auto add = [](const Option& o, bool forGame) {
@@ -560,7 +600,7 @@ void collectNextStart()
 	}
 	if (qm.ownOpen)
 	{
-		for (const Page& page : settingsPagesNow(true))
+		for (const Page& page : settingsPagesNow(true, runningGame(running, false)))
 		{
 			for (const Option& o : page.rows)
 				add(o, true);
@@ -582,7 +622,7 @@ void checkApply(const Running& running)
 	const std::string id = runId(running);
 	if (qm.snapFor != id)
 	{
-		collectNextStart();
+		collectNextStart(running);
 		qm.snapshot = fingerprint();
 		qm.snapFor = id;
 		qm.applyPending = false;
@@ -646,6 +686,14 @@ void refreshStates(const Running& running)
 }
 
 } // namespace
+
+bool greyBarsNow()
+{
+	const Running running = be->running();
+	if (running.valid && s_barsFor == runId(running) && s_barsOwn.has_value())
+		return *s_barsOwn;
+	return options().greyBars;
+}
 
 void setScreen(Screen s)
 {
@@ -1215,8 +1263,17 @@ void quickScreen()
 	// A pinned setting the game takes at its start, changed here: Apply changes now comes, or goes.
 	if (pinChanged)
 		qm.patchesFor.clear(); // (a pinned patch or cheat may have been switched: counted again)
-	if (pinChanged && qm.snapFor == runId(running))
+	// (Read with the game's own open, as checkApply() reads them: a pinned action may have closed them,
+	// and the game's values read without them are the values of all games. Gone to another screen, the
+	// menu looks again when it comes back.)
+	if (pinChanged && qm.snapFor == runId(running) && screen == Screen::Quick)
+	{
+		const bool wasOpen = qm.ownOpen;
+		openOwn(running);
 		qm.applyPending = running.canSaveState && fingerprint() != qm.snapshot;
+		if (!wasOpen)
+			closeOwn();
+	}
 	if (screen != Screen::Quick)
 	{
 		endScreen();
@@ -1584,9 +1641,17 @@ void render()
 		be->log("quick menu: the state to apply the changes with was not saved: the game is not started again");
 		message("The changes were not applied", "The game's state could not be saved, so it was not started again. The changes take effect the next time the game is started.");
 	}
-	// (The game's own settings are open only while the quick menu is up.)
+	// (The game's own settings are open only while the quick menu is up. The settings, opened for the
+	// running game from a screen over the menu (the texture pack manager's game), open its own
+	// themselves and close them when they go: they are theirs then, not closed here.)
 	if (screen != Screen::Quick && qm.ownOpen)
-		closeOwn();
+	{
+		if (screen == Screen::Settings && settings::state().gameOpen)
+			qm.ownOpen = false;
+		else
+			closeOwn();
+	}
+	followRunningBars(running);
 
 	// Where the Options button went down, for openQuickMenu().
 	const bool optionsDown = (be->pad().held & Pad::Options) != 0;

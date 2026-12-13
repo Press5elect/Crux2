@@ -198,6 +198,13 @@ Result Extract(const Read& read, const std::string& root, const std::vector<std:
 				result.error = "stopped";
 			break;
 		}
+		// exFAT can keep the old file when a rename lands on it: the old one is removed first.
+		if (unlink(path.c_str()) != 0 && errno != ENOENT)
+		{
+			result.error = "a file could not be put in place: " + path + " (" + std::strerror(errno) + ")";
+			unlink(partial.c_str());
+			break;
+		}
 		if (rename(partial.c_str(), path.c_str()) != 0)
 		{
 			result.error = "a file could not be put in place: " + path + " (" + std::strerror(errno) + ")";

@@ -8,6 +8,21 @@ not shown). The full notes of each published release are in
 
 ## Unreleased
 
+- Fixed (a read-through of the code, two rounds): a backup being restored no longer replaces memory cards
+  while a game starts (the start is refused until it is over), and a restore works when the cards are on
+  another drive; a memory card or the share list written to a share or the console is never deleted before
+  its new copy is in place (SMB, FTP, the shares file); a share that is full says so instead of being
+  written twice; names from a share that would lead out of its folder are left out; a texture pack moved
+  to a drive is on it before its source goes; NIS sharpening is no longer turned off at every start; a
+  game's own settings opened from the texture packs in the quick menu are no longer lost; the quick
+  menu's rows show the running game's values; "Beside a 4:3 picture" set for one game is used; Home is
+  no longer blank after the disc chooser's Disc; hiding a disc set hides every disc; an update that came
+  during a game is installed after it; music comes back after being switched off and on while loading;
+  a PlayStation Move's trigger and buttons work without player 1's controller; a USB pad that refuses
+  rumble or cannot be opened no longer stalls or fills the log; the frame generation's coarsest search
+  level is no longer overwritten; paraLLEl-GS's pictures are freed when the renderer is made again; a
+  shader preset with an unused size smaller than four numbers no longer writes past its buffer; the
+  wait-loop skip leaves loops alone that walk a list; and smaller fixes (the full list: docs/dev/open-work.md).
 - Fixed: Japanese, Chinese and Korean letters in game names, descriptions and messages were drawn as boxes:
   a subset of Noto Sans CJK (9 MB) sits behind the interface's fonts, in its text and bold faces.
 - Added: **Depth Feedback Mode** (Settings > Picture > Graphics, More; Auto by default, as in PCSX2): how the

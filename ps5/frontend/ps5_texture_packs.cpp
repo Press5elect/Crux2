@@ -127,14 +127,17 @@ size_t ToString(char* data, size_t size, size_t count, void* user)
 	return size * count;
 }
 
-// The collection's list of files, from the console's copy when it is fresh.
+std::vector<Pack> PacksIn(const std::string& json);
+
+// The collection's list of files, from the console's copy when it is fresh. A copy is kept and used
+// only when it holds packs: an empty or unreadable answer is never cached for the day.
 bool CollectionList(bool again, std::string* json, std::string* error)
 {
 	const std::string path = ListPath();
 	struct stat st;
 	if (!again && stat(path.c_str(), &st) == 0 && time(nullptr) - st.st_mtime < LIST_KEPT_SECONDS)
 	{
-		if (std::optional<std::string> kept = FileSystem::ReadFileToString(path.c_str()); kept.has_value() && !kept->empty())
+		if (std::optional<std::string> kept = FileSystem::ReadFileToString(path.c_str()); kept.has_value() && !kept->empty() && !PacksIn(*kept).empty())
 		{
 			*json = std::move(*kept);
 			return true;
@@ -153,11 +156,12 @@ bool CollectionList(bool again, std::string* json, std::string* error)
 	curl_easy_setopt(curl, CURLOPT_TIMEOUT, 60L);
 	const CURLcode rc = curl_easy_perform(curl);
 	curl_easy_cleanup(curl);
-	if (rc != CURLE_OK || body.empty())
+	if (rc != CURLE_OK || body.empty() || PacksIn(body).empty())
 	{
-		*error = fmt::format("the Internet Archive did not answer ({})", curl_easy_strerror(rc));
+		*error = (rc != CURLE_OK) ? fmt::format("the Internet Archive did not answer ({})", curl_easy_strerror(rc)) :
+									std::string("the Internet Archive's answer was not a list of packs");
 		// An old copy is better than none.
-		if (std::optional<std::string> kept = FileSystem::ReadFileToString(path.c_str()); kept.has_value() && !kept->empty())
+		if (std::optional<std::string> kept = FileSystem::ReadFileToString(path.c_str()); kept.has_value() && !kept->empty() && !PacksIn(*kept).empty())
 		{
 			*json = std::move(*kept);
 			return true;

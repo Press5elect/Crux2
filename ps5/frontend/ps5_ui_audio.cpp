@@ -1488,8 +1488,10 @@ void SetEnabled(bool startup, bool background)
 	{
 		const std::lock_guard<std::mutex> lock(s.mutex);
 		s.mixer.setEnabled(startup, background);
-		if (s.background_enabled && !background && s.mixer.hasTrack())
-			ReleaseMusicLocked(s, &a, &b); // (turned off: its memory goes; on again, it is read again)
+		// (Turned off: its memory goes; on again, it is read again. Also with no track yet: one that is
+		// still being read is dropped when it arrives, so it is owed at the next turn on.)
+		if (s.background_enabled && !background)
+			ReleaseMusicLocked(s, &a, &b);
 		s.background_enabled = background;
 	}
 	s.wake.notify_all();
@@ -1577,8 +1579,10 @@ void SetGameMixIn(bool open)
 	}
 	else
 	{
-		s.game_mix_until.store(NowNanoseconds() + static_cast<std::int64_t>(GAME_MIX_TAIL * 1e9), std::memory_order_relaxed);
-		s.game_mix.store(false, std::memory_order_release);
+		// The tail starts only when the mix-in closes: closing is asked again every frame, and each
+		// time would push the end of the tail on.
+		if (s.game_mix.exchange(false, std::memory_order_acq_rel))
+			s.game_mix_until.store(NowNanoseconds() + static_cast<std::int64_t>(GAME_MIX_TAIL * 1e9), std::memory_order_relaxed);
 	}
 }
 

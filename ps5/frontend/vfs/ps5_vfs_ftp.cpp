@@ -633,8 +633,28 @@ public:
         return false;
       }
 
-      (void)m_connection.Command("DELE %s", full.c_str());
-      const bool named = m_connection.Command("RNFR %s", part.c_str()) == 350 && m_connection.Command("RNTO %s", full.c_str()) == 250;
+      /* Most servers let a rename take the place of a file that is there: tried first, so that the
+       * old file is never deleted before the new one is in place. */
+      bool named = m_connection.Command("RNFR %s", part.c_str()) == 350 && m_connection.Command("RNTO %s", full.c_str()) == 250;
+      if (!named && m_connection.IsOpen())
+      {
+        /* Refused: the old file is moved aside, the new one named, and the old one deleted. */
+        const std::string old = full + ".old";
+        (void)m_connection.Command("DELE %s", old.c_str()); /* a leftover of an earlier run */
+        const bool aside = m_connection.Command("RNFR %s", full.c_str()) == 350 && m_connection.Command("RNTO %s", old.c_str()) == 250;
+        named = m_connection.Command("RNFR %s", part.c_str()) == 350 && m_connection.Command("RNTO %s", full.c_str()) == 250;
+        if (named)
+        {
+          if (aside)
+            (void)m_connection.Command("DELE %s", old.c_str());
+        }
+        else if (aside && m_connection.IsOpen())
+        {
+          /* The old file is put back as it was. */
+          if (m_connection.Command("RNFR %s", old.c_str()) == 350)
+            (void)m_connection.Command("RNTO %s", full.c_str());
+        }
+      }
       m_cache.Clear();
       if (named)
         return true;

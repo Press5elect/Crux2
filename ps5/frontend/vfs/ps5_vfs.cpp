@@ -1238,6 +1238,21 @@ extern "C" ps5vfs_dir* ps5vfs_opendir(const char* path)
         errno = ENOENT;
       return nullptr;
     }
+    /* Names from a share are used in local paths: one that is empty, "." or "..", or that holds a
+     * separator or a control character, could lead out of the folder and is dropped. */
+    dir->entries.erase(std::remove_if(dir->entries.begin(), dir->entries.end(),
+                                      [](const Entry& entry) {
+                                        const std::string& name = entry.name;
+                                        if (name.empty() || name == "." || name == "..")
+                                          return true;
+                                        for (const char c : name)
+                                        {
+                                          if (c == '/' || c == '\\' || static_cast<unsigned char>(c) < 0x20)
+                                            return true;
+                                        }
+                                        return false;
+                                      }),
+                       dir->entries.end());
   }
   else
   {

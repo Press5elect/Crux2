@@ -12,7 +12,9 @@
 #include "common/HTTPDownloader.h"
 #include "common/ProgressCallback.h"
 
+#include <chrono>
 #include <cstdio>
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -23,7 +25,8 @@ namespace
 	class UpdateProgress final : public BaseProgressCallback
 	{
 	public:
-		explicit UpdateProgress(const std::function<bool(uint64_t, uint64_t)>& tell) : m_tell(tell) {}
+		/// `limit`: the most the download may be (0: no limit); a body over it is stopped as it arrives.
+		UpdateProgress(const std::function<bool(uint64_t, uint64_t)>& tell, uint64_t limit) : m_tell(tell), m_limit(limit) {}
 		void SetTitle(const char*) override {}
 		void SetProgressRange(u32 range) override
 		{
@@ -43,13 +46,40 @@ namespace
 		bool ModalConfirmation(const char*) override { return false; }
 		void ModalInformation(const char*) override {}
 
+		/// The downloader asks this at every poll, also while nothing arrives: the question behind
+		/// it is put again (at most four times a second), so a stalled download can be cancelled.
+		bool IsCancelled() const override
+		{
+			if (!m_cancelled && m_tell)
+			{
+				const auto now = std::chrono::steady_clock::now();
+				if (now - m_last_poll >= std::chrono::milliseconds(250))
+				{
+					m_last_poll = now;
+					if (!m_tell(m_progress_value, m_progress_range > 1 ? m_progress_range : 0))
+						m_cancelled_by_question = true;
+				}
+			}
+			return m_cancelled || m_cancelled_by_question;
+		}
+
 	private:
 		void Tell()
 		{
+			// Over the size limit already (the length the server told, or what has come): stopped now,
+			// not after the whole body.
+			if (m_limit != 0 && (m_progress_value > m_limit || m_progress_range > m_limit))
+			{
+				m_cancelled = true;
+				return;
+			}
 			if (m_tell && !m_tell(m_progress_value, m_progress_range > 1 ? m_progress_range : 0))
 				m_cancelled = true;
 		}
 		std::function<bool(uint64_t, uint64_t)> m_tell;
+		uint64_t m_limit = 0;
+		mutable std::chrono::steady_clock::time_point m_last_poll{};
+		mutable bool m_cancelled_by_question = false;
 	};
 
 	std::string UserAgent()
@@ -79,7 +109,7 @@ namespace
 		if (!http)
 			return -1;
 		http->SetTimeout(600.0f);
-		UpdateProgress callback(progress);
+		UpdateProgress callback(progress, limit);
 		callback.SetCancellable(true);
 		int status = -1;
 		std::vector<u8> body;
@@ -90,6 +120,7 @@ namespace
 		http->WaitForAllRequests();
 		if (callback.IsCancelled())
 			return -1;
+		// (A cancelled request's callback gives no body: the check above covers the stopped ones.)
 		if (status != 200)
 			return status;
 		if (limit != 0 && body.size() > limit)

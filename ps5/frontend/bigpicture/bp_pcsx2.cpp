@@ -686,19 +686,23 @@ private:
 			const u32 by = std::max((image.GetWidth() + 1919) / 1920, (image.GetHeight() + 1079) / 1080);
 			if (by > 1)
 			{
-				const u32 width = image.GetWidth() / by, height = image.GetHeight() / by;
+				// (A picture far longer one way than the other is a pixel across at least, the other way;
+				// that pixel the mean of the pixels there are.)
+				const u32 width = std::max<u32>(image.GetWidth() / by, 1), height = std::max<u32>(image.GetHeight() / by, 1);
 				std::vector<u32> small(static_cast<size_t>(width) * height);
 				const u32* const from = image.GetPixels();
 				const u32 pitch = image.GetWidth();
 				for (u32 y = 0; y < height; y++)
 				{
+					const u32 rows = std::min(by, image.GetHeight() - y * by);
 					for (u32 x = 0; x < width; x++)
 					{
+						const u32 columns = std::min(by, image.GetWidth() - x * by);
 						u32 sum[4] = {};
-						for (u32 dy = 0; dy < by; dy++)
+						for (u32 dy = 0; dy < rows; dy++)
 						{
 							const u32* row = from + static_cast<size_t>(y * by + dy) * pitch + x * by;
-							for (u32 dx = 0; dx < by; dx++)
+							for (u32 dx = 0; dx < columns; dx++)
 							{
 								const u32 pixel = row[dx];
 								sum[0] += pixel & 0xff;
@@ -707,7 +711,7 @@ private:
 								sum[3] += pixel >> 24;
 							}
 						}
-						const u32 n = by * by;
+						const u32 n = rows * columns;
 						small[static_cast<size_t>(y) * width + x] = (sum[0] / n) | ((sum[1] / n) << 8) | ((sum[2] / n) << 16) | ((sum[3] / n) << 24);
 					}
 				}
@@ -3788,7 +3792,13 @@ public:
 		else
 		{
 			INISettingsInterface si(VMManager::GetGameSettingsPath(serial, crc));
-			si.Load();
+			// (A file there that could not be read is not written over with this one setting.)
+			if (!si.Load() && FileSystem::FileExists(si.GetFileName().c_str()))
+			{
+				ps5px_log("texture packs: %s could not be read; Load texture packs was not switched on", si.GetFileName().c_str());
+				PS5UI::Toast("The game's settings could not be read: switch Load texture packs on in its settings.");
+				return;
+			}
 			si.SetBoolValue("EmuCore/GS", "LoadTextureReplacements", true);
 			Error error;
 			if (si.Save(&error))
@@ -3839,8 +3849,14 @@ public:
 						if (choice < 0 || choice >= static_cast<int>(names.size()))
 							return;
 						const std::string path = TypedCheatsPath();
-						const std::string text = FileSystem::ReadFileToString(path.c_str()).value_or(std::string());
-						if (!FileSystem::WriteStringToFile(path.c_str(), PS5Cheats::WithoutCheat(text, names[static_cast<size_t>(choice)])))
+						const std::optional<std::string> text = FileSystem::ReadFileToString(path.c_str());
+						// (A file that could not be read is not written over.)
+						if (!text.has_value())
+						{
+							bp::toast("The cheat file could not be read.");
+							return;
+						}
+						if (!FileSystem::WriteStringToFile(path.c_str(), PS5Cheats::WithoutCheat(*text, names[static_cast<size_t>(choice)])))
 						{
 							bp::toast("The cheat file could not be written.");
 							return;
@@ -3939,7 +3955,19 @@ public:
 			return;
 		}
 		const std::string path = TypedCheatsPath();
-		const std::string text = FileSystem::ReadFileToString(path.c_str()).value_or(std::string());
+		// (No file yet is an empty one; one there that could not be read is not written over.)
+		std::string text;
+		if (FileSystem::FileExists(path.c_str()))
+		{
+			std::optional<std::string> read = FileSystem::ReadFileToString(path.c_str());
+			if (!read.has_value())
+			{
+				bp::toast("The cheat file could not be read: the cheat was not saved.", 5.f);
+				ps5px_log("cheats: %s could not be read", path.c_str());
+				return;
+			}
+			text = std::move(*read);
+		}
 		if (!FileSystem::WriteStringToFile(path.c_str(), PS5Cheats::WithTypedCheat(text, m_typed_name, m_typed_lines)))
 		{
 			bp::toast("The cheat could not be saved (crux2-boot.log may say why).", 5.f);
@@ -4064,8 +4092,16 @@ public:
 							"What they replace is not lost: it is moved to the folder backup-before-restore in Crux2's folder. Cards and states "
 							"the backup does not have are left alone.",
 							[snapshot](bool yes) {
-								if (yes)
-									PS5Jobs::Restore(snapshot);
+								if (!yes)
+									return;
+								// (A game on its way to starting opens the memory cards: Boot refuses to start one
+								// while a restore runs, and a restore is not begun while one starts.)
+								if (s_boot_pending.load(std::memory_order_acquire))
+								{
+									bp::toast("A game is being started: restore the backup once it is closed.");
+									return;
+								}
+								PS5Jobs::Restore(snapshot);
 							},
 							"Restore it", "Leave it");
 					},
@@ -5158,7 +5194,8 @@ public:
 				if (args.exit_after_game)
 				{
 					ps5px_log("launch: the game was closed; Crux2 closes (--exit-after-game)");
-					Host::RequestExitApplication(false);
+					// (As the interface's own Quit: what is still on its way to a disk first.)
+					quit();
 				}
 				return;
 			case Launch::Over:
@@ -5442,6 +5479,11 @@ public:
 	{
 		const PS5Update::Status st = PS5Update::GetStatus();
 		if (st.state == m_update_state)
+			return;
+		// An update wanted and ready while a game runs (or starts) is not taken as answered: it is
+		// installed on the first frame no game runs.
+		if (st.state == PS5Update::State::Ready && s_update_wanted.load(std::memory_order_acquire) &&
+			(s_boot_pending.load(std::memory_order_acquire) || VMManager::GetState() != VMState::Shutdown))
 			return;
 		m_update_state = st.state;
 		switch (st.state)
@@ -5829,8 +5871,9 @@ public:
 				m_cover_paths.erase(game.path);
 				m_pictures_listed = false;
 			}
-			if (m_disc_art_asked.insert(game.serial).second && Host::GetBaseBoolSettingValue("PS5", "AutoCovers", true) &&
-				(!cover(game).valid() || !picture(game, 0).valid()))
+			// (Counted as asked only when asked: covers switched on later are still fetched.)
+			if (m_disc_art_asked.count(game.serial) == 0 && Host::GetBaseBoolSettingValue("PS5", "AutoCovers", true) &&
+				(!cover(game).valid() || !picture(game, 0).valid()) && m_disc_art_asked.insert(game.serial).second)
 			{
 				const GameDatabaseSchema::GameEntry* const entry = GameDatabase::findGame(game.serial);
 				const std::string name = entry ? entry->name : game.title, name_en = entry ? entry->name_en : std::string();
@@ -6979,6 +7022,16 @@ private:
 						});
 				});
 			};
+			// A restore replaces the memory cards one after another and does not stop between two of
+			// them (ps5_backup.h): no game is started while one runs, or it would open cards being
+			// replaced. (None is begun from here on: the restore's row refuses while a start is pending.)
+			if (PS5Backup::Restoring())
+			{
+				ps5px_log("game: not started: a backup is being restored");
+				s_boot_pending.store(false, std::memory_order_release);
+				PS5UI::Toast("A backup is being restored: start the game once it is over.");
+				return;
+			}
 			// (A memory card that is being changed is whole on the drive before the emulator opens
 			// it; no change is begun from here on: ps5_cards.h, SetWriteGuard.)
 			PS5Cards::WaitForWrites();
