@@ -19,6 +19,7 @@ Start with [`dev/workflow.md`](dev/workflow.md): the rules that always apply, th
 
 | Document | Read it when |
 | --- | --- |
+| [`dev/handover.md`](dev/handover.md) | Picking the work up: where it stands, what was done last, what to test and do next |
 | [`dev/workflow.md`](dev/workflow.md) | Before any change: the owner's rules, the loop, lessons from earlier sessions, the tools |
 | [`dev/building.md`](dev/building.md) | Setting up the machine, building, RADV, the pins and the source check, PGO |
 | [`dev/architecture.md`](dev/architecture.md) | Finding your way: what each folder and file of the port does |

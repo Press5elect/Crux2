@@ -1,0 +1,85 @@
+# Handover (2026-12-13)
+
+Where Crux2's work stands, for whoever picks it up next. The rules and the loop are in
+[`workflow.md`](workflow.md); the full list of what is unfinished or untested is in
+[`open-work.md`](open-work.md). This page says what was done last, what state it is in, and what
+to do next. Rewrite it in place at the next handover.
+
+## State
+
+- The work branch, pushed, ahead of `main`. The last release is
+  v1.0.26 (2026-12-01). Everything since is under Unreleased in [`CHANGELOG.md`](../../CHANGELOG.md).
+- PCSX2 at the pin `cf68d51` plus `ps5/patches/pcsx2/ps5.patch`, which applies to a fresh checkout at
+  the pin. RADV from Mesa `f8990a0` (`radv-crux2`), RTE `630e615`.
+- Last build: identity `7f2395cdbd8d7fb2` (developer build), commit `a03ebc3`. Nothing in the last three
+  commits has run on a console.
+
+## The last work
+
+1. **Bug hunt, round 1** (`94473b6`). Nine areas read separately: network, `bp_pcsx2.cpp`, host and
+   platform, input and audio, the PCSX2 patch, settings and the quick menu, storage and shares, the
+   graphics port, the library and drawing. About 79 findings, each checked against the code before
+   it was fixed.
+2. **Bug hunt, round 2** (`3e10c2a`). Round 1's own changes reviewed, and the parts round 1 did not
+   read (memory cards, the updater, the crash handler, native modules, game fixes, the VU soft float,
+   arcade, GS and shader presets, the intro, screenshots, the keyboard). About 38 findings.
+3. **Backups** (`a03ebc3`), from a boot log: an automatic backup begun when a game closed was still
+   copying the cards (61 files, 503 MB to a share) when the next game opened its card. A card whose
+   size or time changed while it was read is now read again; still changing after three reads, the
+   backup is not kept.
+
+What each round fixed, area by area, and what was left with the reason, is in
+[`open-work.md`](open-work.md), "Code read-through for bugs (2026-12-13)".
+
+Sub-agents' fixes were all reviewed; four were corrected before committing, and the lessons stand
+(see [`workflow.md`](workflow.md)): the shares file was renamed straight over the old one (an exFAT
+rename can report success and keep the old file: move it aside to `.old` first); a lock added to
+the log write could deadlock a crash handler that logs (taken out; the comment says why); the
+updater's new 413 answer had no message; a restore could begin in the moment a game start was
+asked for but not yet running (`PS5BootPending`).
+
+## Checked on the PC (build `0f2bb9cdd90a2b5d`, and again for `7f2395cdbd8d7fb2`)
+
+- Build without new warnings; `stage-notices.py --check` passes (289 files).
+- Host tests: all passed (with both backup suites).
+- Interface: crawl 0 failed (two runs), inventory nothing lost (756 rows), settings text 0 problems,
+  shots 0 failed.
+- Shader presets, downloads (36 checks), compute effects (337 checks, on the PC's driver), card sync
+  (21 checks), game fixes: all passed.
+- Not run: the libsmb2 VFS suite and `run-vfs-tests.sh` (no `LIBSMB2_PREFIX` on this machine). The
+  torn-card case of the last fix is not in the host tests.
+
+## To test on a console
+
+1. A restore under way, then a game started: refused with "A backup is being restored", the game
+   starting once it ends.
+2. Shares (SMB/FTP): add and remove shares, export a card, restore: no file lost or left behind.
+3. Card sync while a card is changed; an update download.
+4. Games with mipmaps and long sessions (stale targets freed): no missing textures, no memory growth.
+5. HDR on and off.
+6. A game using the VU soft float; an arcade game's SRAM and its saved states.
+7. A USB pad plugged in and out; the Move without controller 1.
+8. A native module (read at each start now).
+9. A forced crash: the report is written and the title closes.
+10. Close a game whose card changed and start another at once: the backup finishes, or says the card
+    was being written.
+
+## Observations from the last boot log (build `0f2bb9cdd90a2b5d`)
+
+- SLUS-20827, 6.4 minutes: 99% speed on average, 1% low 53.9 frames a second.
+- NM00026, 4.4 minutes: 98% on average, 1% low 36.8. The long frames (the longest 1.4 s) fall in the
+  arcade boot (544-565 s: I/O processor reboots, one of 1.35 s, while the 860 recorded pipelines are
+  made); after that it ran at full speed but for two dips to 57-58 frames a second.
+- The arcade game creates 40-60 small textures a second in play (`graphics: ... surfaces created`):
+  upstream's texture cache with its 300-texture pool. Not changed; measure before acting on it.
+- `pgs-pipeline-cache.bin` (26 MB, 5 shading variants, 5759 driver entries) was checked whole. It is
+  written only while paraLLEl-GS runs, and then whole (every 2 minutes during the background compile,
+  then at most every 30 s when something is new). paraLLEl-GS was off in this run.
+
+## Next
+
+- The console results of the list above; take out whatever shows no benefit or does harm.
+- The items left in [`open-work.md`](open-work.md) that need a console (VIF1 batch debt, the reconnect
+  throttle, USB pad edge cases, the crash save's PCSX2 lock).
+- Before a release: `ps5/tools/check-sources.sh` and move any pin that is behind, then the release
+  steps in [`releasing.md`](releasing.md), only when the owner asks.
