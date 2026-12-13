@@ -8,6 +8,9 @@ not shown). The full notes of each published release are in
 
 ## Unreleased
 
+- Fixed: an automatic backup still copying the memory cards when a game starts no longer keeps a card
+  that the game wrote while it was copied half old, half new: such a card is read again, and the backup
+  is not kept if it keeps changing.
 - Fixed (a read-through of the code, two rounds): a backup being restored no longer replaces memory cards
   while a game starts (the start is refused until it is over), and a restore works when the cards are on
   another drive; a memory card or the share list written to a share or the console is never deleted before

@@ -641,7 +641,35 @@ Result Backup(const Folders& folders, const std::string& place, bool states, boo
 			watch.step(i, total);
 
 		const Source& source = sources[i];
-		if (!ReadFile(source.local, &data))
+		// A game started while the cards are copied (they are one set: the stop is not honoured between
+		// them) may write its card meanwhile: a card read across such a write would be kept half old, half
+		// new. A card whose size or time changed while it was read is read again; one still changing after
+		// three reads fails the backup rather than keep it torn.
+		const auto stamp = [](const std::string& path, struct stat* st) {
+			return (IsVirtual(path) ? ps5vfs_stat(path.c_str(), st) : stat(path.c_str(), st)) == 0;
+		};
+		bool read = false;
+		bool torn = false;
+		for (int attempt = 0; attempt < 3; attempt++)
+		{
+			struct stat before = {}, after = {};
+			const bool stamped = i < card_files && stamp(source.local, &before);
+			read = ReadFile(source.local, &data);
+			if (!read || !stamped)
+				break;
+			torn = !stamp(source.local, &after) || after.st_size != before.st_size ||
+			       after.st_mtim.tv_sec != before.st_mtim.tv_sec || after.st_mtim.tv_nsec != before.st_mtim.tv_nsec;
+			if (!torn)
+				break;
+		}
+		if (read && torn)
+		{
+			RemoveTree(base);
+			result.message = "A memory card was being written while it was copied (" + source.file.relative +
+			                 "), so nothing was kept of this backup. The next one copies it whole.";
+			return result;
+		}
+		if (!read)
 		{
 			// A saved state that went while the list was walked (deleted meanwhile) is no failure; a
 			// memory card's file that went is: the cards are one set, and a backup without one of

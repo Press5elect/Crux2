@@ -695,6 +695,13 @@ Round 2 (the round-1 changes reviewed, and the parts round 1 did not read), fixe
 - Smaller: the intro video's rows at the header's width; a screenshot never overwrites the 99th name of
   a second; a keyboard whose reads fail three times is opened again; the GS counters line clamps.
 
+After the rounds, from a boot log (2026-12-13): an automatic backup begun when a game closed was still
+copying the cards (61 files, 503 MB to a share) when the next game started and opened its card. The cards are
+one set, so the stop is not honoured between them, and nothing saw a card written meanwhile. Each card is now
+read again when its size or time changed while it was read; still changing after three reads, the backup is not
+kept. Built and host-tested; the case itself (a game writing its card during the copy) is not in the host
+tests, and nothing of it has run on a console.
+
 Left, with the reason:
 - Sio2 `transferBytes` in save states with `g_SaveVersion` unchanged: removing it or bumping the
   version would stop v1.0.26's states loading; a state from another build at this version can misread.
