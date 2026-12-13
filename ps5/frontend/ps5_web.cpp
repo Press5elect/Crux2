@@ -1154,6 +1154,15 @@ namespace PS5Web
 						const short revents = waits[first_connection + i].revents;
 						if (revents == 0)
 							continue;
+						// A connection waiting for its job is polled for nothing; poll still reports a hang-up
+						// or an error, again at every call: the client is gone, so the connection is closed
+						// (its job finishes and its answer is dropped).
+						if (connection.stage == Connection::Stage::Waiting)
+						{
+							if (revents & (POLLERR | POLLHUP | POLLNVAL))
+								CloseConnection(connection);
+							continue;
+						}
 						if (connection.stage == Connection::Stage::Writing)
 						{
 							if (revents & (POLLOUT | POLLERR | POLLHUP))

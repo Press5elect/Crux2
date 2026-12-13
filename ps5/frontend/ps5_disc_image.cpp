@@ -185,8 +185,7 @@ namespace PS5DiscImage
 			}
 			~BlockEncoder() override
 			{
-				if (m_busy)
-					m_workers.Wait();
+				StopWorkers();
 			}
 
 			bool Add(const std::uint8_t* data, std::size_t size) override
@@ -228,6 +227,17 @@ namespace PS5DiscImage
 			std::string Error() const override { return m_error; }
 
 		protected:
+			/// Waits for the batch the workers have. A derived destructor calls this first: its own
+			/// members (the codec state the workers use) are gone before the base destructor runs.
+			void StopWorkers()
+			{
+				if (m_busy)
+				{
+					m_workers.Wait();
+					m_busy = false;
+				}
+			}
+
 			struct Compressed
 			{
 				std::vector<std::uint8_t> bytes; // empty: stored as it is
@@ -404,6 +414,7 @@ namespace PS5DiscImage
 			}
 			~ChdEncoder() override
 			{
+				StopWorkers(); // before the codec contexts are freed
 				for (ZSTD_CCtx* c : m_zstd)
 					ZSTD_freeCCtx(c);
 			}
@@ -587,6 +598,11 @@ namespace PS5DiscImage
 		class CsoEncoder final : public BlockEncoder
 		{
 		public:
+			~CsoEncoder() override
+			{
+				StopWorkers(); // before m_scratch is destroyed
+			}
+
 			CsoEncoder(std::uint64_t total, unsigned threads, Append append)
 				: BlockEncoder(total, CSO_FRAME, threads, std::move(append))
 			{

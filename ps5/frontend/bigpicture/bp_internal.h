@@ -341,6 +341,9 @@ void careSetIdle(float seconds);
 void careOverScreen(ImDrawList* dl);
 /// With no screen on (a game runs): the grey bars, the darkening, the figures' corner.
 void careOverGame();
+/// Whether the bars beside the running game's picture are dark grey: the game's own "Beside a 4:3
+/// picture" where it has one, else that of all games (bp_quick.cpp).
+bool greyBarsNow();
 
 /// A switch, as the settings draw it.
 void drawSwitch(ImDrawList* dl, float right, float cy, bool on, bool focused, float scale = 1.f);
@@ -509,6 +512,9 @@ std::vector<Page> settingsPages(bool forGame);
 /// pagesGeneration() or gamesGeneration(), the settings' level or the game whose settings are open
 /// (ownSettingsChanged) is another.
 const std::vector<Page>& settingsPagesNow(bool forGame);
+/// The same, made for this game (the quick menu's running game, the library's game page): the rows
+/// take the game they are for when they are made, and the settings may have had another open last.
+const std::vector<Page>& settingsPagesNow(bool forGame, const GameInfo& game);
 /// A page the Backend makes that several ask for in one frame (the pages above, a game's page, the
 /// quick menu): its patches or cheats (Backend::patchesPage), its memory cards (memoryCardsPage of a
 /// layer). Made once a frame at most, by settingsPagesNow's rule; good until the next call for it.
@@ -533,6 +539,9 @@ const SettingsText* settingsTextOf(const Option& o);
 /// entry, as it would be named (section.key, or kind:label).
 std::string settingsIdOf(const Option& o);
 std::string settingsBaseId(const Option& o);
+/// The boot log's line for a row the person changed (the settings' pages, the quick menu): a row of
+/// the Picture area only, with its section, words and new value, and whether it is the game's own.
+void logSettingChange(const Option& o, const std::string& value, bool forGame);
 /// A label as an id has it: "Add Network Share" -> "add-network-share".
 std::string settingsSlug(const std::string& text);
 /// The "This game" page the open game's settings begin with (bp_settings.cpp), for the settings

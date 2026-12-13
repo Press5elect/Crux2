@@ -345,6 +345,7 @@ bool Threading::KernelSemaphore::Wait()
 PS5Counters::VUThread PS5Counters::vu;
 PS5Counters::GSThread PS5Counters::gs;
 PS5Counters::EEThread PS5Counters::ee;
+PS5Counters::EEEvents PS5Counters::events;
 PS5Counters::EEMemory PS5Counters::mem;
 uint64_t PS5Counters::ticks_per_second;
 
@@ -411,6 +412,9 @@ extern "C" void ps5px_counters_line(char* line, unsigned size, double seconds)
 	const double tps = PS5Counters::ticks_per_second ? static_cast<double>(PS5Counters::ticks_per_second) : 1;
 	auto rate = [s](uint64_t n) { return static_cast<double>(n) / s; };
 	auto ms_per_s = [s, tps](uint64_t ticks) { return static_cast<double>(ticks) * 1000.0 / tps / s; };
+	// The difference of two counts, 0 when the later one is the larger: the counters are read one by
+	// one while the threads go on counting, so a wait may be counted after its post was read.
+	auto less = [](uint64_t a, uint64_t b) { return a > b ? a - b : uint64_t(0); };
 	// Order as declared in common/PS5Counters.h.
 	snprintf(line, size,
 		"counters: per second: vu wakes %.0f (ready %.0f, spun %.0f, slept %.0f), commands %.0f, programs %.0f, "
@@ -421,7 +425,7 @@ extern "C" void ps5px_counters_line(char* line, unsigned size, double seconds)
 		"IOP code clears %.1f",
 		rate(vu[0]), rate(vu[1]), rate(vu[2]), rate(vu[3]), rate(vu[4]), rate(vu[5]), rate(vu[6]), rate(vu[10]), rate(vu[7]),
 		rate(vu[8]), rate(vu[9]),
-		rate(gs[0] - gs[1]), rate(gs[1]), rate(gs[1] - gs[2]), rate(gs[2]), ms_per_s(gs[3]),
+		rate(less(gs[0], gs[1])), rate(gs[1]), rate(less(gs[1], gs[2])), rate(gs[2]), ms_per_s(gs[3]),
 		static_cast<unsigned long long>(std::min<uint64_t>(gs[4], 256)), static_cast<unsigned long long>(hist[0]),
 		static_cast<unsigned long long>(hist[1]), static_cast<unsigned long long>(hist[2]),
 		static_cast<unsigned long long>(hist[3]), static_cast<unsigned long long>(hist[4]),
@@ -429,4 +433,46 @@ extern "C" void ps5px_counters_line(char* line, unsigned size, double seconds)
 		ee[5] ? static_cast<double>(ee[6]) * 4.0 / 1024.0 / static_cast<double>(ee[5]) : 0.0,
 		static_cast<double>(ring_max) * 4.0 / 1024.0, rate(mem[0]), rate(mem[1]), rate(mem[2]), rate(mem[3]), rate(mem[4]),
 		rate(mem[5]), rate(mem[6]), rate(mem[7]));
+}
+
+// The EE's event test over `seconds`, from the counts since the last call (one caller: the host's test window):
+// how often it ran, what made it run and which interrupt handlers it ran, the busiest first.
+extern "C" void ps5px_events_line(char* line, unsigned size, double seconds)
+{
+	if (!line || size == 0)
+		return;
+	constexpr size_t N = 7 + 32; // the counters up to fired[], then fired[] (not the block's padding)
+	static_assert(offsetof(PS5Counters::EEEvents, fired) == 7 * sizeof(PS5Counters::Counter));
+	static uint64_t s_last[N];
+	uint64_t d[N];
+	const PS5Counters::Counter* c = reinterpret_cast<const PS5Counters::Counter*>(&PS5Counters::events);
+	for (size_t i = 0; i < N; i++)
+	{
+		const uint64_t now = c[i].load(std::memory_order_relaxed);
+		d[i] = now - s_last[i];
+		s_last[i] = now;
+	}
+	const double s = seconds > 0 ? seconds : 1;
+	auto rate = [s](uint64_t n) { return static_cast<double>(n) / s; };
+	// R5900.h's EE_EventType, by number.
+	static constexpr const char* names[32] = {"VIF0", "VIF1", "GIF", "fromIPU", "toIPU", "SIF0", "SIF1", "SIF2",
+		"fromSPR", "toSPR", "VIF1 MFIFO", "GIF MFIFO", "12", "stall", "MFIFO empty", "bus error", "GIF unit",
+		"VU0 finish", "VU1 finish", "IPU process", "VU1 busy (MTVU)"};
+	int written = snprintf(line, size,
+		"events: per second: event tests %.0f (no handler run %.0f, IOP run %.0f, counters %.0f, next in 48 cycles "
+		"for the IOP %.0f), scans again at once %.0f; handlers %.0f:",
+		rate(d[0]), rate(d[1]), rate(d[2]), rate(d[3]), rate(d[6]), rate(d[4]), rate(d[5]));
+	// The busiest eight handlers.
+	bool shown[32] = {};
+	for (int k = 0; k < 8 && written > 0 && static_cast<unsigned>(written) < size; k++)
+	{
+		int best = -1;
+		for (int i = 0; i < 32; i++)
+			if (!shown[i] && d[7 + i] && (best < 0 || d[7 + i] > d[7 + best]))
+				best = i;
+		if (best < 0)
+			break;
+		shown[best] = true;
+		written += snprintf(line + written, size - written, " %s %.0f", names[best] ? names[best] : "?", rate(d[7 + best]));
+	}
 }

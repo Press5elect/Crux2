@@ -217,10 +217,6 @@ bool Refresh(const std::string& url, const std::string& cache, const std::string
 			return false;
 		}
 	}
-	{
-		const std::string stamp = std::to_string(static_cast<long long>(now)) + "\n";
-		PS5Fixes::WriteOverSafely(checked, stamp.data(), stamp.size());
-	}
 	std::vector<uint8_t> body;
 	const int status = get(url, &body);
 	if (status != 200)
@@ -228,6 +224,11 @@ bool Refresh(const std::string& url, const std::string& cache, const std::string
 		if (why)
 			*why = (status < 0) ? "no answer" : "the answer was " + std::to_string(status);
 		return false;
+	}
+	// Asked: not again for a day (a failed ask, above, leaves no stamp, so the next start tries again).
+	{
+		const std::string stamp = std::to_string(static_cast<long long>(now)) + "\n";
+		PS5Fixes::WriteOverSafely(checked, stamp.data(), stamp.size());
 	}
 	const std::string text(body.begin(), body.end());
 	std::map<std::string, Pick> picks;

@@ -641,11 +641,44 @@ Result Backup(const Folders& folders, const std::string& place, bool states, boo
 			watch.step(i, total);
 
 		const Source& source = sources[i];
-		if (!ReadFile(source.local, &data))
+		// A game started while the cards are copied (they are one set: the stop is not honoured between
+		// them) may write its card meanwhile: a card read across such a write would be kept half old, half
+		// new. A card whose size or time changed while it was read is read again; one still changing after
+		// three reads fails the backup rather than keep it torn.
+		const auto stamp = [](const std::string& path, struct stat* st) {
+			return (IsVirtual(path) ? ps5vfs_stat(path.c_str(), st) : stat(path.c_str(), st)) == 0;
+		};
+		bool read = false;
+		bool torn = false;
+		for (int attempt = 0; attempt < 3; attempt++)
 		{
-			// A file that went while the list was walked (a state deleted meanwhile) is no failure.
-			if (errno == ENOENT)
+			struct stat before = {}, after = {};
+			const bool stamped = i < card_files && stamp(source.local, &before);
+			read = ReadFile(source.local, &data);
+			if (!read || !stamped)
+				break;
+			torn = !stamp(source.local, &after) || after.st_size != before.st_size ||
+			       after.st_mtim.tv_sec != before.st_mtim.tv_sec || after.st_mtim.tv_nsec != before.st_mtim.tv_nsec;
+			if (!torn)
+				break;
+		}
+		if (read && torn)
+		{
+			RemoveTree(base);
+			result.message = "A memory card was being written while it was copied (" + source.file.relative +
+			                 "), so nothing was kept of this backup. The next one copies it whole.";
+			return result;
+		}
+		if (!read)
+		{
+			// A saved state that went while the list was walked (deleted meanwhile) is no failure; a
+			// memory card's file that went is: the cards are one set, and a backup without one of
+			// them would be finished as whole.
+			if (errno == ENOENT && i >= card_files)
+			{
+				state_files--; // (so backup.txt and the message count what was kept)
 				continue;
+			}
 			RemoveTree(base);
 			result.message = "A file on the console could not be read: " + source.file.relative + ". Nothing was kept of this backup.";
 			return result;
@@ -760,8 +793,42 @@ bool List(const std::string& place, std::vector<Snapshot>* snapshots, std::strin
 
 // ----------------------------------------------------------------------------------- restore
 
+// A file moved to another name: renamed, or (on another drive, EXDEV) copied there whole and the
+// one it came from deleted. False with errno, and the file where it was.
+static bool MoveFile(const std::string& from, const std::string& to)
+{
+	if (rename(from.c_str(), to.c_str()) == 0)
+		return true;
+	if (errno != EXDEV)
+		return false;
+	std::string data;
+	if (!ReadFile(from, &data) || !WriteFile(to, data))
+		return false;
+	if (!RemoveOne(from, false))
+	{
+		const int error = errno;
+		RemoveOne(to, false);
+		errno = error;
+		return false;
+	}
+	return true;
+}
+
+namespace
+{
+// Says whether the memory cards are being replaced now (Restoring(); defined with the job's state below).
+void SetCardsReplaced(bool on);
+
+// Says the card phase over whenever Restore() leaves, on every way out.
+struct CardPhaseEnd
+{
+	~CardPhaseEnd() { SetCardsReplaced(false); }
+};
+} // namespace
+
 Result Restore(const Folders& folders, const Snapshot& snapshot, const Watch& watch)
 {
+	const CardPhaseEnd card_phase_end;
 	Result result;
 	result.snapshot = snapshot.name;
 
@@ -814,7 +881,13 @@ Result Restore(const Folders& folders, const Snapshot& snapshot, const Watch& wa
 	{
 		// The memory cards are one set: a stop (a game started) is honoured before the first of them
 		// and once they are all written, never between two of them (they take a moment); the saved
-		// states after them are each whole by itself.
+		// states after them are each whole by itself. While the cards are replaced, Restoring() says so
+		// and no game is started; it is said before the stop is asked for (a game whose start began
+		// before it is seen by the stop), and over once the last card is written.
+		if (i == 0 && card_files > 0)
+			SetCardsReplaced(true);
+		else if (i == card_files)
+			SetCardsReplaced(false);
 		if ((i == 0 || i >= card_files) && watch.stop && watch.stop())
 		{
 			result.message = "The restore was stopped after " + Count(result.files, "file", "files") + ": a game was started.";
@@ -840,7 +913,8 @@ Result Restore(const Folders& folders, const Snapshot& snapshot, const Watch& wa
 		struct stat st;
 		if (stat(target.local.c_str(), &st) == 0)
 		{
-			if (!MakeFolders(Parent(target.kept)) || rename(target.local.c_str(), target.kept.c_str()) != 0)
+			// (Moved, or copied where the cards are on another drive than the title's folder.)
+			if (!MakeFolders(Parent(target.kept)) || !MoveFile(target.local, target.kept))
 			{
 				result.message = "A file on the console could not be put aside before being replaced; the restore stopped after " +
 				                 Count(result.files, "file", "files") + ".";
@@ -850,13 +924,14 @@ Result Restore(const Folders& folders, const Snapshot& snapshot, const Watch& wa
 		if (!WriteFile(target.local, data))
 		{
 			// Back where it was.
-			rename(target.kept.c_str(), target.local.c_str());
+			MoveFile(target.kept, target.local);
 			result.message = "A file could not be written on the console; the restore stopped after " + Count(result.files, "file", "files") + ".";
 			return result;
 		}
 		result.files++;
 		result.bytes += data.size();
 	}
+	SetCardsReplaced(false);
 	if (watch.step)
 		watch.step(total, total);
 
@@ -902,6 +977,15 @@ void Relist(const std::string& place)
 	s_lists_read++;
 }
 
+void SetCardsReplaced(bool on)
+{
+	const std::lock_guard lock(s_mutex);
+	if (s_state.restoring == on)
+		return;
+	s_state.restoring = on;
+	s_state.generation++;
+}
+
 void* JobMain(void* argument)
 {
 	PS5Priority::SetCurrentThread(PS5Priority::Role::Background);
@@ -940,6 +1024,7 @@ void* JobMain(void* argument)
 	{
 		const std::lock_guard lock(s_mutex);
 		s_state.busy = false;
+		s_state.restoring = false;
 		s_state.doing.clear();
 		s_state.generation++;
 	}
@@ -959,6 +1044,7 @@ bool Start(Job* job, const char* doing)
 			return false;
 		}
 		s_state.busy = true;
+		s_state.restoring = false; // (set by Restore() for the memory-card phase only)
 		s_state.doing = doing;
 		s_state.generation++;
 	}
@@ -970,6 +1056,7 @@ bool Start(Job* job, const char* doing)
 		delete job;
 		const std::lock_guard lock(s_mutex);
 		s_state.busy = false;
+		s_state.restoring = false;
 		s_state.doing.clear();
 		s_state.generation++;
 		return false;
@@ -995,6 +1082,12 @@ unsigned ListsRead()
 {
 	const std::lock_guard lock(s_mutex);
 	return s_lists_read;
+}
+
+bool Restoring()
+{
+	const std::lock_guard lock(s_mutex);
+	return s_state.busy && s_state.restoring;
 }
 
 bool StartBackup(const Folders& folders, const std::string& place, bool states, bool automatic, const std::string& version,

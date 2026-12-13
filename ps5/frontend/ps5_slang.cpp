@@ -905,6 +905,12 @@ bool ExpandTokens(const Macros& macros, const std::vector<Token>& in, std::vecto
 			}
 			for (const Token& b : m.body)
 			{
+				// (A parameter used many times over in the body multiplies its argument: the same limit as `out`.)
+				if (replaced.size() > 200000)
+				{
+					error = "macros expand into too much text";
+					return false;
+				}
 				const auto p = b.kind == Token::Ident ? std::find(m.params.begin(), m.params.end(), b.text) : m.params.end();
 				if (p == m.params.end())
 					replaced.push_back(b);
@@ -1039,16 +1045,25 @@ struct ExprParser
 	}
 	int64_t Conditional()
 	{
+		// ?: nests through here and not through Primary, so it is counted against the same limit.
+		if (++depth > 200)
+		{
+			ok = false;
+			depth--;
+			return 0;
+		}
 		const int64_t c = Binary(0);
-		if (Accept("?"))
+		int64_t v = c;
+		if (ok && Accept("?"))
 		{
 			const int64_t a = Conditional();
 			if (!Accept(":"))
 				ok = false;
-			const int64_t b = Conditional();
-			return c ? a : b;
+			const int64_t b = ok ? Conditional() : 0;
+			v = c ? a : b;
 		}
-		return c;
+		depth--;
+		return v;
 	}
 };
 
@@ -1932,13 +1947,6 @@ bool ResolveNames(Context& ctx, Preset& preset)
 			}
 			else
 				return ctx.Fail(where + " has a uniform " + m.name + " RetroArch would not fill: " + why);
-			if (!m.active && m.semantic != Semantic::TextureSize)
-				continue; // filled, but its type does not matter
-			if (!m.active && m.semantic == Semantic::TextureSize && !(m.columns == 1 && m.rows == 4))
-			{
-				m.semantic = Semantic::None;
-				continue;
-			}
 			const bool isVec4 = m.columns == 1 && m.rows == 4 && m.base == BaseType::Float;
 			const bool isScalar = m.columns == 1 && m.rows == 1;
 			const bool isVec3 = m.columns == 1 && m.rows == 3 && m.base == BaseType::Float;
@@ -1948,6 +1956,13 @@ bool ResolveNames(Context& ctx, Preset& preset)
 								? isVec4
 							: m.semantic == Semantic::Sensor ? isVec3
 															 : isScalar && m.arrayLength == 0;
+			if (!ok && !m.active)
+			{
+				// Nothing reads it, so its type does not matter, but it is not filled either:
+				// a value written for the expected type would overrun a smaller member.
+				m.semantic = Semantic::None;
+				continue;
+			}
 			if (!ok)
 				return ctx.Fail(where + ": " + m.name + " is not of the type RetroArch gives it");
 			if (m.semantic == Semantic::TextureSize && m.texture.kind == TextureRef::History)
@@ -2541,9 +2556,12 @@ bool ChainPlan::Build(const Preset& preset, const FrameInfo& frame, std::string*
 		{
 			std::vector<uint8_t>& buffer = m.push ? plan.push : plan.ubo;
 			const uint32_t one = m.columns == 1 ? 4u * m.rows : m.size;
-			if (static_cast<size_t>(m.offset) + std::min(one, m.size) > buffer.size())
+			// Each value below is written in no more than these bytes, the ones checked here.
+			const uint32_t bound = std::min(one, m.size);
+			if (bound < 4 || static_cast<size_t>(m.offset) + bound > buffer.size())
 				continue;
 			uint8_t* at = buffer.data() + m.offset;
+			const size_t vec4 = std::min<size_t>(4, bound / 4); // the floats of a size there is room for
 			float v[4] = {};
 			switch (m.semantic)
 			{
@@ -2561,18 +2579,18 @@ bool ChainPlan::Build(const Preset& preset, const FrameInfo& frame, std::string*
 					continue;
 				case Semantic::OutputSize:
 					size4(plan.width, plan.height, v);
-					PutFloats(at, v, 4);
+					PutFloats(at, v, vec4);
 					continue;
 				case Semantic::FinalViewportSize:
 					size4(frame.viewportWidth, frame.viewportHeight, v);
-					PutFloats(at, v, 4);
+					PutFloats(at, v, vec4);
 					continue;
 				case Semantic::TextureSize:
 				{
 					uint32_t w = 0, h = 0;
 					sizeOf(m.texture, w, h);
 					size4(w, h, v);
-					PutFloats(at, v, 4);
+					PutFloats(at, v, vec4);
 					continue;
 				}
 				case Semantic::FrameCount:

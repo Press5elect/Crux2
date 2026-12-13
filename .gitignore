@@ -14,3 +14,6 @@ ps5/pgo/crux2-round*.profdata
 __pycache__/
 ps5/recomp/tools/accel/*.so
 ps5/recomp/tools/accel/*.dll
+
+# Notes for coding assistants: kept on the PC, not in the repository
+/CLAUDE.md

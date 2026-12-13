@@ -48,6 +48,13 @@ std::string TexturePackFolder(const std::string& serial, const std::string& own)
 /// there, else the first <place>/Crux2/textures/<serial>.zip on a drive or a share, else `own`.
 std::string TexturePackZip(const std::string& serial, const std::string& own);
 
+/// Where Real-ESRGAN's images of a game are kept ("Keep Improved Textures", [EmuCore/GS]
+/// TextureKeepImproved), as PCSX2 names replacement textures: the first USB drive holding
+/// Crux2/saved-textures/<serial>/esr-<factor>x, else that folder on the first USB drive in, else
+/// <title folder>/saved-textures/<serial>/esr-<factor>x. Never a share (a file a texture, written
+/// while the game runs). From GSTextureReplacements::ReloadReplacementMap, at the game's start.
+std::string SavedTexturesFolder(const std::string& serial, int factor);
+
 /// For the interface: where the game's pack is. `shares`: also ask the shares (that may take as
 /// long as a network takes; without it only the title folder and the drives are looked at).
 /// Empty when there is none.

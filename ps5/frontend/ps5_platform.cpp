@@ -49,6 +49,7 @@ namespace {
 
 constexpr char TITLE_ID[] = "PPSA99249";
 constexpr char SANDBOX_DIR[] = "/app0";
+constexpr char DATA_DIR[] = "/data/crux2";
 
 // Fixed storage: these are read by the crash report, in a signal handler.
 char s_title_dir[128] = "/app0";
@@ -70,6 +71,25 @@ bool Exists(const char* path)
 // [PS5] USBDrives in inis/PCSX2.ini, read by hand: the settings are loaded long after the one moment
 // the sandbox can be left (before the process has a second thread). A file named usb-off.txt in
 // the title folder says no as well, for when the interface cannot be reached to change the setting.
+//
+// The ini the host loads (PS5Host::InitializeConfig): inis/PCSX2.ini of the folder outside the title
+// folder when there is one (OutsideFolder), the title folder's otherwise. `outside` is that folder
+// or null/empty for none.
+void SettingsIniPath(char* path, size_t size, const char* title_dir, const char* outside)
+{
+  std::snprintf(path, size, "%s/inis/PCSX2.ini", (outside && outside[0]) ? outside : title_dir);
+}
+
+// The outside folder as far as it can be known before the sandbox is left: /data/crux2 when it is a
+// folder that can be written to (a USB drive's crux2-data cannot be seen yet).
+const char* EarlyOutsideFolder()
+{
+  struct stat st;
+  if (stat(DATA_DIR, &st) == 0 && S_ISDIR(st.st_mode) && access(DATA_DIR, W_OK | X_OK) == 0)
+    return DATA_DIR;
+  return nullptr;
+}
+
 bool ReadWantsUSB(const char* title_dir)
 {
   char path[256];
@@ -77,7 +97,7 @@ bool ReadWantsUSB(const char* title_dir)
   if (Exists(path))
     return false;
 
-  std::snprintf(path, sizeof(path), "%s/inis/PCSX2.ini", title_dir);
+  SettingsIniPath(path, sizeof(path), title_dir, EarlyOutsideFolder());
   FILE* const fp = std::fopen(path, "r");
   if (!fp)
     return true;
@@ -120,6 +140,8 @@ const char* ElevationStatusText(elevation::Status status)
   {
     case elevation::Status::ok:
       return "granted";
+    case elevation::Status::ok_unbalanced:
+      return "granted the old way (the helper's root was not the console's: Crux2's exit releases two references to the console's root it never took)";
     case elevation::Status::invalid_request:
       return "the helper refused the request";
     case elevation::Status::unsupported_version:
@@ -236,6 +258,8 @@ void LogWrite(const char* data, size_t length)
     }
     pthread_mutex_unlock(&s_log_lock);
   }
+  // (Not under the lock: a crash handler logs from a signal, and a lock the interrupted thread
+  // holds would never be let go. A line can land just before the memory log's, no more.)
   if (s_log_fd >= 0)
     (void)!write(s_log_fd, data, length);
 }
@@ -256,10 +280,10 @@ void* LogPipeMain(void*)
 }
 
 // Whether inis/PCSX2.ini's [PS5] LogMode is "always" (read by hand, as ReadWantsUSB is).
-bool ReadLogAlways(const char* title_dir)
+bool ReadLogAlways(const char* title_dir, const char* outside)
 {
   char path[256];
-  std::snprintf(path, sizeof(path), "%s/inis/PCSX2.ini", title_dir);
+  SettingsIniPath(path, sizeof(path), title_dir, outside);
   FILE* const fp = std::fopen(path, "r");
   if (!fp)
     return false;
@@ -416,7 +440,7 @@ extern "C" void ps5px_notify(const char* message)
     unsigned char reserved[45];
     char message[3075];
   };
-  static NotificationRequest request;
+  NotificationRequest request;
   std::memset(&request, 0, sizeof(request));
   std::snprintf(request.message, sizeof(request.message), "Crux2\n%s", message);
   (void)sceKernelSendNotificationRequest(0, &request, sizeof(request), 0);
@@ -454,7 +478,7 @@ void PS5Platform::EarlyInit()
   {
     s_elevation_tried = true;
     s_elevation_status = elevation::request(elevation::Capability::filesystem, "/app0/sandbox-elevator.elf");
-    s_elevated = (s_elevation_status == elevation::Status::ok);
+    s_elevated = (s_elevation_status == elevation::Status::ok || s_elevation_status == elevation::Status::ok_unbalanced);
   }
 
   // The title's folder, under whichever name reaches it now.
@@ -486,7 +510,7 @@ void PS5Platform::EarlyInit()
 
   // Kept in memory unless the settings say "always" (above, s_log_memory): one line in the file says
   // so, the rest only if something goes wrong.
-  const bool log_always = ReadLogAlways(s_title_dir) || HasFlagFile("log-always.txt") || HasFlagFile("watchdog.txt");
+  const bool log_always = ReadLogAlways(s_title_dir, PS5Platform::OutsideFolder().c_str()) || HasFlagFile("log-always.txt") || HasFlagFile("watchdog.txt");
   if (s_log_fd >= 0 && !log_always)
   {
     static constexpr char NOTE[] = "[log: this session's log is kept in memory and written here only if something goes wrong "
@@ -683,7 +707,7 @@ const std::string& PS5Platform::OutsideFolder()
   // /data/crux2 on the console's own storage first; then, for a whole Crux2 on a USB drive, a
   // folder crux2-data at the top of one (when the title could leave its sandbox for drives).
   static const std::string folder = []() -> std::string {
-    std::vector<std::string> places = {"/data/crux2"};
+    std::vector<std::string> places = {DATA_DIR};
     if (IsElevated())
     {
       for (int i = 0; i < 8; i++)

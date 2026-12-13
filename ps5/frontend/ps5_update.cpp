@@ -1370,6 +1370,14 @@ void RunDownload(const Setup& use, const Release& release)
 	const Log& log = use.log;
 	const std::string dir = use.app_dir + ".update/";
 	const std::string zip_path = dir + "release.zip";
+	// An install that was cut short left its journal and the old files in backup/: they are put
+	// back at the next start (Recover), and removing .update/ now would lose them.
+	if (PathExists(dir + "journal"))
+	{
+		Say(log, "an interrupted install's journal is in .update; nothing is downloaded until it is undone");
+		Finish(log, State::Failed, "An earlier update was not completed: start the title again first, so that its old files are put back.");
+		return;
+	}
 	RemoveTree(dir);
 	MakeDirs(use.app_dir + ".update");
 	Outcome outcome = Outcome::Failed;
@@ -1419,7 +1427,10 @@ void RunDownload(const Setup& use, const Release& release)
 		if (g_stop)
 			outcome = Outcome::Stopped;
 		else if (code != 200)
-			error = code < 0 ? "The download did not finish." : Format("The download's server answered %d.", code);
+			// (413: stopped here, larger than an update can be.)
+			error = code < 0 ? std::string("The download did not finish.") :
+			        code == 413 ? std::string("The download was larger than an update can be, and was stopped.") :
+			                      Format("The download's server answered %d.", code);
 		else
 		{
 			chmod(zip_path.c_str(), 0666);

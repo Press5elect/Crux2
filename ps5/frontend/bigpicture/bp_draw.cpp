@@ -845,6 +845,9 @@ void drawBackdrop(ImDrawList* dl)
 			// (What was shown last is kept until the next one is loaded: no hole between them.)
 			static int shown = -1;
 			static float shownFade = 1;
+			// (The pictures may be fewer than when it was shown: it is not one of them any more.)
+			if (shown >= n)
+				shown = -1;
 			const Texture now = be->wallpaper(index);
 			if (now.valid() && shown != index)
 			{

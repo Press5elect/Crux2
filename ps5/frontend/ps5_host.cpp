@@ -104,7 +104,11 @@ extern "C" int sceKernelUsleep(unsigned microseconds);
 extern "C" void ps5px_publish_thread_cpu_time(void);
 extern "C" void ps5px_set_coarse_thread_times(bool on);
 extern "C" void ps5px_counters_line(char* line, unsigned size, double seconds);
+extern "C" void ps5px_events_line(char* line, unsigned size, double seconds);
 extern bool g_ps5_same_micro_skip; // MTVU.cpp
+extern int g_ps5_vif1_batch; // Vif1_Dma.cpp (set by iR5900.cpp's reset)
+extern bool g_ps5_ee_lean; // iR5900.cpp
+void Crux2RteGameClosed(); // GSTextureCache_RTE.cpp: a game's upscaled textures let go
 // The driver's acquire wait statistics (ps5/patches/mesa-27/0022); weak: a driver without it has none.
 extern "C" int wsi_videoout_take_wait_stats(uint64_t* values, int count) __attribute__((weak));
 extern "C" void ps5px_profiler_set_window_extra(void (*extra)(void));
@@ -223,6 +227,12 @@ namespace PS5Host
 			// (From OGBox 0.0.7) While the settings or the quick menu are open, changes are kept in
 			// memory and written when they close (ps5px_settings_hold, ps5px_settings_flush).
 			std::atomic_bool settings_held{false};
+			// For the crash report's last write of the settings (ps5px_settings_flush_at_crash), which
+			// gives up rather than wait: the settings' lock (Host::GetSettingsLock's mutex, taken there
+			// with try_lock) and how many of this file's own reads and writes of the settings files are
+			// under way.
+			std::atomic<std::mutex*> settings_lock{nullptr};
+			std::atomic_int settings_file_busy{0};
 
 			// The game list scan: started, replaced and joined by the emulation thread alone (requests
 			// from other threads are queued to it), so none of this needs a lock. A request made
@@ -239,6 +249,7 @@ namespace PS5Host
 			// The font files, which ImGui reads from for as long as it has the fonts.
 			std::vector<u8> font_latin;
 			std::vector<u8> font_emoji;
+			std::vector<u8> font_cjk;
 		};
 
 		/// A test run (ps5/tools/run.sh): the launch found test-run.txt in the title folder. Read by
@@ -504,11 +515,23 @@ void PS5Host::SaveSettingsIfDue(bool force)
 		return;
 
 	Error error;
-	const auto lock = Host::GetSettingsLock();
-	if (!s_state.base_settings->Save(&error))
+	bool saved;
+	{
+		const auto lock = Host::GetSettingsLock();
+		s_state.settings_file_busy.fetch_add(1, std::memory_order_acq_rel);
+		saved = s_state.base_settings->Save(&error);
+		s_state.settings_file_busy.fetch_sub(1, std::memory_order_acq_rel);
+	}
+	if (!saved)
+	{
 		ps5px_log("settings: cannot save %s: %s", s_state.base_settings->GetFileName().c_str(), error.GetDescription().c_str());
-	else
-		PS5Platform::MakePublic(s_state.base_settings->GetFileName().c_str(), false);
+		// Dirty again, so the next flush tries once more; the time is now, so a failing save is tried
+		// again after SETTINGS_SAVE_DELAY and not on every frame.
+		s_state.settings_dirty_time = Common::Timer::GetCurrentValue();
+		s_state.settings_dirty.store(true, std::memory_order_release);
+		return;
+	}
+	PS5Platform::MakePublic(s_state.base_settings->GetFileName().c_str(), false);
 }
 
 // The settings or the quick menu open (1) or closed (0): while they are open a change is not
@@ -526,14 +549,29 @@ extern "C" void ps5px_settings_flush(void)
 }
 
 // A crash: what was changed and not yet written, written by the crash report (ps5_crash.cpp), after
-// the report and the log are out. Without the settings' lock (the crashed thread may hold it) and
-// once; returns 1 when something was written.
+// the report and the log are out. Once; returns 1 when something was written. It never waits: if the
+// settings' lock is held (by the crashed thread, perhaps, which will never let it go) or this file is
+// reading or writing a settings file itself, nothing is written, rather than the title hanging on its
+// way out or a file being written twice at once.
+// What it cannot see: the writes of other settings files by PCSX2's own code (a game's settings, the
+// input profiles, secrets.ini) take INISettingsInterface's own lock, which is not reachable from
+// here, and a crash inside the allocator leaves its lock held for the allocations of the write.
 extern "C" int ps5px_settings_flush_at_crash(void)
 {
 	static std::atomic_bool s_done{false};
-	if (s_done.exchange(true) || !PS5Host::s_state.base_settings || !PS5Host::s_state.settings_dirty.exchange(false))
+	std::mutex* const settings_lock = PS5Host::s_state.settings_lock.load(std::memory_order_acquire);
+	if (s_done.exchange(true) || !settings_lock || !PS5Host::s_state.base_settings)
 		return 0;
-	return PS5Host::s_state.base_settings->Save(nullptr) ? 1 : 0;
+	if (PS5Host::s_state.settings_file_busy.load(std::memory_order_acquire) != 0 || !PS5Host::s_state.settings_dirty.load(std::memory_order_acquire))
+		return 0;
+	if (!settings_lock->try_lock())
+		return 0;
+	int written = 0;
+	// Checked again with the lock held: a write that began meanwhile is the host's.
+	if (PS5Host::s_state.settings_file_busy.load(std::memory_order_acquire) == 0 && PS5Host::s_state.settings_dirty.exchange(false))
+		written = PS5Host::s_state.base_settings->Save(nullptr) ? 1 : 0;
+	settings_lock->unlock();
+	return written;
 }
 
 bool PS5Host::LoadFonts()
@@ -560,6 +598,19 @@ bool PS5Host::LoadFonts()
 	latin.exclude_ranges = {};
 	latin.face_name = nullptr;
 	latin.is_emoji_font = false;
+
+	// The letters of Japanese, Chinese and Korean names and texts (a subset of Noto Sans CJK, SIL OFL;
+	// made by ps5/tools/make-cjk-font.py), behind Roboto so the Latin letters stay Roboto's: without
+	// them those letters are boxes. ImGui draws a glyph only when it is first shown, so the font costs
+	// its file's memory and nothing more until then. The interface does without it if the file is gone.
+	if (read("NotoSansCJK-Subset.otf", &s_state.font_cjk))
+	{
+		ImGuiManager::FontInfo& cjk = fonts.emplace_back();
+		cjk.data = s_state.font_cjk;
+		cjk.exclude_ranges = {};
+		cjk.face_name = nullptr;
+		cjk.is_emoji_font = false;
+	}
 
 	// The emoji of game titles and messages; the interface does without them if the file is gone.
 	if (read("Twemoji.Mozilla.ttf", &s_state.font_emoji))
@@ -614,6 +665,9 @@ bool PS5Host::InitializeConfig()
 	const bool settings_exist = FileSystem::FileExists(path.c_str());
 	ps5px_log("settings: %s%s", path.c_str(), settings_exist ? "" : " (first run)");
 
+	// The settings files are read and written below without the settings' lock: the crash report's
+	// last write keeps out until they are done (ps5px_settings_flush_at_crash).
+	s_state.settings_file_busy.fetch_add(1, std::memory_order_acq_rel);
 	s_state.base_settings = std::make_unique<INISettingsInterface>(std::move(path));
 	Host::Internal::SetBaseSettingsLayer(s_state.base_settings.get());
 
@@ -743,6 +797,13 @@ bool PS5Host::InitializeConfig()
 	Host::Internal::SetSecretsSettingsLayer(s_state.secrets_settings.get());
 	if (secrets_exist)
 		s_state.secrets_settings->Load();
+	s_state.settings_file_busy.fetch_sub(1, std::memory_order_acq_rel);
+	// The settings' lock itself, for the crash report's try_lock (Host has no call that gives it
+	// without taking it): taken and let go once, here, before any other thread uses it.
+	{
+		const auto lock = Host::GetSettingsLock();
+		s_state.settings_lock.store(lock.mutex(), std::memory_order_release);
+	}
 
 	VMManager::Internal::LoadStartupSettings();
 	return true;
@@ -1307,6 +1368,9 @@ void PS5Host::TestRunTick()
 						char counters[1024];
 						ps5px_counters_line(counters, sizeof(counters), window_seconds);
 						ps5px_log("test: window %u: %s", s_test.window_index, counters);
+						// How often the EE's event test ran and what for (R5900.cpp, PS5Counters::EEEvents).
+						ps5px_events_line(counters, sizeof(counters), window_seconds);
+						ps5px_log("test: window %u: %s", s_test.window_index, counters);
 					}
 					// Where the graphics thread waited for an image to draw the next frame into, and why (the
 					// driver's counts, Mesa patch 0022): a vblank is the display's pace, the GPU frame a present
@@ -1512,6 +1576,9 @@ void Host::OnVMDestroyed()
 			// draws none. At 6x they are hundreds of MB, which the next game would start with on top of
 			// its own. They go now. (Games played one after another slowed down and hitched; the memory
 			// lines say whether this was it. needs proper testing)
+			// The game's upscaled textures (Texture Upscaling, RTE) go too: they would fill the next
+			// game's budget.
+			Crux2RteGameClosed();
 			if (g_gs_device)
 			{
 				const u64 pooled = g_gs_device->GetPoolMemoryUsage();
@@ -1576,6 +1643,14 @@ void Host::OnGameChanged(const std::string& title, const std::string& elf_overri
 		ps5px_log("graphics: %gx resolution, blending %s, auto flush %d, rasterizer ordered view %s, texture barriers per draw %s",
 			gs.UpscaleMultiplier, blending[level], static_cast<int>(gs.UserHacks_AutoFlush), gs.HWROV ? "on" : "off",
 			gs.HWROVBarriersVK ? "on" : "off");
+		// What the EE's work costs, as this game has it: its clock, cycle skip, Graphics DMA Batching and Lean EE
+		// Code (the last two read by the recompiler's reset, iR5900.cpp, before the game's ELF loads).
+		static constexpr const char* rates[] = {"50%", "60%", "75%", "100%", "130%", "180%", "300%"};
+		static constexpr const char* skips[] = {"off", "mild", "moderate", "maximum"};
+		const Pcsx2Config::SpeedhackOptions& sh = EmuConfig.Speedhacks;
+		ps5px_log("emulation: EE cycle rate %s, cycle skip %s, graphics DMA batching %d cycles, lean EE code %s",
+			rates[std::clamp(sh.EECycleRate + 3, 0, 6)], skips[std::clamp(static_cast<int>(sh.EECycleSkip), 0, 3)], g_ps5_vif1_batch,
+			g_ps5_ee_lean ? "on" : "off");
 	}
 	// The game's native module, if one was made for its executable (on the emulation thread, as here).
 	PS5Native::GameChanged();

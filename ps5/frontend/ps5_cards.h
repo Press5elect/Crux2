@@ -90,6 +90,10 @@ Result Undo(const std::string& card, const std::string& undo);
 /// then lets the emulator open the cards.
 void SetWriteGuard(std::function<bool()> allowed);
 void WaitForWrites();
+/// Runs `work` (a read or a write of a card's file by someone other than this engine: the card
+/// sync) under the same guard: false, and `work` is not run, when `allowed` answers false. Keep
+/// `work` to the console's own drive: a game's start waits for it.
+bool Guarded(const std::function<bool()>& work);
 
 /// "7.1 MB", "120 KB".
 std::string Size(uint64_t bytes);

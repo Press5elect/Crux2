@@ -155,6 +155,24 @@ std::string PS5Extras::TexturePackFolder(const std::string& serial, const std::s
 	return own;
 }
 
+std::string PS5Extras::SavedTexturesFolder(const std::string& serial, int factor)
+{
+	const std::string sub = Path::Combine(Path::Combine("saved-textures", serial), "esr-" + std::to_string(factor) + "x");
+	std::string first;
+	if (PS5Platform::IsElevated())
+	{
+		for (const PS5Platform::Drive& drive : PS5Platform::Drives())
+		{
+			const std::string dir = Path::Combine(Path::Combine(drive.root, "Crux2"), sub);
+			if (FileSystem::DirectoryExists(dir.c_str()))
+				return dir;
+			if (first.empty())
+				first = dir;
+		}
+	}
+	return first.empty() ? Path::Combine(EmuFolders::DataRoot, sub) : first;
+}
+
 std::string PS5Extras::TexturePackZip(const std::string& serial, const std::string& own)
 {
 	if (FileSystem::FileExists(own.c_str()))

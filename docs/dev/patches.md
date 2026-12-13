@@ -25,6 +25,26 @@ ps5/tools/fetch-pcsx2.sh --export   # vendor/pcsx2's changes against the pin -> 
 overwrite yours if you both edited `vendor/pcsx2` from different states. Export once, from the one
 tree everyone edits.
 
+### Moving the pin over a save-state change
+
+PCSX2 raises `g_SaveVersion` (`pcsx2/SaveState.h`, a commit marked `[SAVEVERSION+]`) whenever what a
+state holds changes, and refuses every state of another version. `fetch-pcsx2.sh` keeps the version of
+the pin in `save_version=` and warns after a fetch or an export when PCSX2's is another;
+`check-sources.sh` says whether PCSX2's master saves states as the pin does. When a pin move crosses a
+change, the move adds its step, so older states keep loading (with Load Older Save States on):
+
+1. Read what the `[SAVEVERSION+]` commit changed in what is saved (a struct saved whole, a `Freeze` or
+   `sw.Do` added or removed, an enum's values).
+2. Where it is read, read the old layout for older versions: `IsLoading() && GetFullVersion() < ...` in a
+   `SaveStateBase` freeze, `sw.IsReading() && sw.GetVersion() < ...` in a `StateWrapper` one. Both carry the
+   loaded state's whole version. The steps so far are the list above `g_PS5OldestConvertedSaveVersion`.
+3. Add the step to that list and set `save_version=` to the new version.
+
+Crux2's own changes keep PCSX2's layout: anything Crux2 adds to a state goes in an optional entry of its own
+(`SavestateEntry_*` with `IsRequired()` false, like `PS5_sio2_transfer.bin` and the arcade entries), never
+inside PCSX2's parts. The one exception was SIO2's `transferBytes` (v1.0.26 to 2026-12-13), still read from
+those states.
+
 ### Checking the patch
 
 After an export, check that the patch applies to a fresh checkout at the pin (this is what CI and

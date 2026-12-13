@@ -126,6 +126,7 @@ std::string WhyNot(int error, const std::string& place);
 struct State
 {
 	bool busy = false;
+	bool restoring = false;           // a restore is replacing the memory cards now (not its saved states)
 	std::string doing;                // "Backing up: 3 of 12 files"; empty when idle
 	unsigned generation = 0;          // bumped whenever anything else here has changed
 	bool listed = false;              // `snapshots` is the answer for `listed_place`
@@ -138,6 +139,10 @@ State CurrentState();
 /// times the list of backups was read (a page showing it is made again when that moves).
 std::string Doing();
 unsigned ListsRead();
+/// Whether a restore is replacing the memory cards now: a game is not started then (it would open
+/// cards being replaced). Only the card phase: a restore stops for a game before the first card and
+/// after the last, so a game may start while its saved states are restored (the restore stops then).
+bool Restoring();
 
 /// Each returns false when a job is running already (nothing is started then). `done` is called
 /// on the job's thread, after the state says it is over; the list is read again by then.

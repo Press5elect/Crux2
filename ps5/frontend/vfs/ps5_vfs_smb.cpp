@@ -425,14 +425,33 @@ public:
         const int closed = smb2_close(m_context, handle);
         if (closed == 0)
         {
-          /* A rename does not take the place of a file that is there: that one goes first. */
-          (void)smb2_unlink(m_context, full.c_str());
+          /* A rename does not take the place of a file that is there: that one is moved aside, not
+           * deleted, so that a failed rename leaves it as it was. */
+          const std::string old = full + ".old";
+          /* A leftover of an earlier run is deleted only when the file is there: if the run ended
+           * between moving the file aside and naming the new one, the .old is the only copy and
+           * is put back. */
+          struct smb2_stat_64 there;
+          if (smb2_stat(m_context, full.c_str(), &there) == 0)
+            (void)smb2_unlink(m_context, old.c_str());
+          else
+            (void)smb2_rename(m_context, old.c_str(), full.c_str());
+          const bool aside = smb2_rename(m_context, full.c_str(), old.c_str()) == 0;
           const int renamed = smb2_rename(m_context, part.c_str(), full.c_str());
-          m_cache.Clear();
           if (renamed == 0)
+          {
+            if (aside)
+              (void)smb2_unlink(m_context, old.c_str());
+            m_cache.Clear();
             return true;
+          }
           Log("vfs: %s: cannot name \"%s\": %s", m_url.server.c_str(), full.c_str(), ErrorText().c_str());
-          (void)smb2_unlink(m_context, part.c_str());
+          if (aside)
+            (void)smb2_rename(m_context, old.c_str(), full.c_str());
+          /* After a lost connection the part is left (it is not known what the server holds). */
+          if (!ConnectionBroken(renamed))
+            (void)smb2_unlink(m_context, part.c_str());
+          m_cache.Clear();
           errno = ConnectionBroken(renamed) ? EIO : -renamed;
           return false;
         }
@@ -459,6 +478,12 @@ public:
       m_cache.Clear();
       errno = -result;
       return false;
+    }
+    /* Both attempts failed: the part goes if the connection is up (not known after a lost one). */
+    if (m_context)
+    {
+      (void)smb2_unlink(m_context, part.c_str());
+      m_cache.Clear();
     }
     errno = EIO;
     return false;
@@ -571,6 +596,11 @@ private:
       case EEXIST:
       case EINVAL:
       case ENAMETOOLONG:
+      case ENOSPC:
+      case EDQUOT:
+      case EROFS:
+      case EFBIG:
+      case ENOTEMPTY:
         return false;
       default:
         return true;

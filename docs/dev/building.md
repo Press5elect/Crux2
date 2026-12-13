@@ -21,11 +21,19 @@ archive, ps5vkctl, PCSX2 in `vendor/pcsx2`, this repository's SDK pin). It needs
 clang 18 or later, python3, glslangValidator, rsync, curl, zstd and make. The console's address
 goes in PS5_Vulkan's `.env` (`PS5_HOST=...`), which every console tool reads; never commit it.
 
+The link needs LLD 21 or later: the SDK's tools take the newest `llvm-config-NN` they find (23 down
+to 15; `LLVM_CONFIG` names another), and LLD 18 and 20 only warn "unknown -z value:
+nodynamic-undefined-weak" and make the core's weak references (a thread-local's `_ZTH...` init
+function) imports, which the native tool refuses: "no public SDK stub exports required symbol
+_ZTH10g_xmmtypes". On Ubuntu, apt.llvm.org's `llvm-toolchain-<release>-23` gives `clang-23 lld-23
+llvm-23` (the 2026-12-07 build was made with 23.1.8; set `PS5_CLANG=/usr/lib/llvm-23/bin/clang` too).
+
 ## The commands
 
 ```bash
 ps5/tools/bootstrap.sh --check          # what is there and what is missing
 ps5/tools/fetch-pcsx2.sh                # PCSX2 at the pin with ps5/patches/pcsx2/ps5.patch
+ps5/tools/fetch-rte.sh                  # RTE at the pin in vendor/rte (build.sh runs it; texture upscaling)
 ps5/tools/build-radv-crux2.sh           # RADV with ps5/patches/mesa-27 (long; after a Mesa patch change)
 ps5/tools/build.sh                      # libraries, link, sign, notices: dist/PPSA99249/
 PS5PX_VERSION=v1.0.19 ps5/tools/build.sh   # the version shown in the title (none by default)
@@ -66,13 +74,14 @@ Where each pin lives, and its value on this branch (the v1.0.18 tree plus b075fe
 
 | Source | Pinned in | Pin |
 | --- | --- | --- |
-| PCSX2 | `ps5/tools/fetch-pcsx2.sh` (`revision=`) | `8b37ff471f8f` (master of 2026-11-30, v2.9.206 plus the controller database; `840774630f7a` in v1.0.22 to v1.0.25) |
-| Payload SDK fork | `ps5/tools/setup-sdk.sh` (`sdk_revision=`) | `3345cde` (over upstream's v0.45 release; was `b5efad5`, over v0.42) |
+| PCSX2 | `ps5/tools/fetch-pcsx2.sh` (`revision=`) | `cf68d5193632` (master of 2026-12-10: SPU KON/KOFF, CDVD CLV/CAV timing; `8b37ff471f8f` in v1.0.26, `840774630f7a` in v1.0.22 to v1.0.25) |
+| Payload SDK fork | `ps5/tools/setup-sdk.sh` (`sdk_revision=`) | `88d6e41` (over upstream's v0.45 release; `3345cde` in v1.0.26, `b5efad5` over v0.42 before) |
 | PS5_Vulkan | `ps5/tools/bootstrap.sh` (`vulkan_revision=`); the checkout beside this repository is checked against it | `7f492b4` (v1.0.18 was built with `f410e67`) |
 | PS5 Mesa | PS5_Vulkan's `tools/build-radv.sh` (`mesa_revision=`) | `1ba9874` (at PS5_Vulkan `f410e67` and `ace98a9`) |
 | Mesa main (the 27.0-devel merge) | `ps5/patches/mesa-27/0012` | `0618bfe0ffb` (2026-10-31), **held** (`ps5/patches/mesa-27/HOLD`: the 2026-11-15 refresh hung the GPU) |
 | paraLLEl-GS, Granite, volk, Vulkan headers | `crux2recomp/ps5/tools/fetch-parallel-gs.sh` | `cc6184a`, `16e7395`, `47cddf7`, `11d6898` |
 | PS2Recomp | `crux2recomp/ps5/tools/fetch-ps2recomp.sh` (`revision=`) | `e563698` |
+| RTE (texture upscaling) | `ps5/tools/fetch-rte.sh` (`revision=`); not checked by `check-sources.sh` | `e3bcec4` (2026-12-07: 6x added; on RTE's main) |
 
 The reverted v1.0.19/v1.0.20 work had moved several of these (PCSX2 to v2.9.166, the SDK to
 `e105cf6`, PS5_Vulkan pinned at `ace98a9`, Mesa main to `6b41b56dea2`, PS2Recomp to `e563698`):
@@ -105,7 +114,9 @@ the console:
 
 1. `PS5PX_PGO=generate ps5/tools/build.sh` makes a profiling build (`build/ps5-pgo-generate`). LLVM's
    profile runtime is not in the SDK: `ps5/tools/build-profile-runtime.sh` builds it from
-   compiler-rt at the SDK clang's own release (the script reads the version; llvmorg-18.1.3 when it was written) with three stand-ins (no host name, no
+   compiler-rt at the SDK clang's own release (the script reads the version; llvmorg-18.1.3 when it was written;
+   a clang between releases, as apt.llvm.org's 23.1.8 of 2026-12-01 before its tag, gives its commit on
+   `release/<major>.x`, `07d1eed783f3` there, and that commit is taken) with three stand-ins (no host name, no
    `procctl`, `getpagesize` through `sysconf`); its counters are placed with the writable data
    (`link-title.sh`).
 2. On the console, play the games the build should be good at. When a game or Crux2 closes, the
@@ -114,9 +125,33 @@ the console:
 3. `ps5/tools/merge-profiles.sh <files or folders>` merges them into `ps5/pgo/crux2.profdata`
    (`PS5PX_PGO_EQUAL=1` with a folder per game weighs games alike); `PS5PX_PGO=use` compiles with it.
 
+A profile does not have to be made again at every pin move. LLVM matches it to each function by name and a
+hash of its control flow: a function that did not change keeps its counts, one that changed has them
+discarded and is optimised as if never run. `ps5/tools/pgo-staleness.py` measures how much of the profile
+that is: it compiles the hot parts of PCSX2 again as the PGO build does (`--all`: every file of the core and
+of `ps5/`), collects the discarded functions (`-Wbackend-plugin`) and weighs each by its counts in the
+profile (`llvm-profdata`), e.g. `pgo: 102 functions' counts discarded in 15 of 143 files (the hot parts):
+2.06% of the profile's counts`, with the heaviest listed. `build.sh` runs it after a PGO build whose PCSX2
+pin is not the one in `ps5/pgo/profile-pin.txt` (the pin the committed profile was made at; update it with a
+new profile); `PS5PX_PGO_REPORT=1` runs it after every PGO build, `=0` never. When a new profile is worth
+its console session is a judgement: nothing has yet measured what a given share costs in frame time, so
+look at which functions are listed (the main loops matter, start-up code does not). On 2026-12-13 (cf68d51 with the two bug-hunt rounds) it was 2.06%, 1.91% of it
+`_cpuEventTest_Shared` (`R5900.cpp`, changed by the rounds).
+
+BOLT (LLVM's post-link optimiser) was considered in place of PGO and not taken: it only lays out code
+(PGO also decides inlining and branch weights), its profile is tied to the exact binary (stale at every
+build, not only at pin moves), collecting one on the console needs Linux `perf` (not there) or a port of its
+instrumentation runtime, nobody has tried whether the console's loader takes a binary BOLT rewrote, and the
+hottest emulation code is the recompilers' output, which neither touches.
+
 `PS5PX_PGO_SPLIT=1` (cold splitting, cache-directed sort, a second round's counts) is off by
 default: measured on the console on 2026-10-12, it played worse than the first round's profile
-alone. The committed profile is `8d4da7d30b0b` (2026-11-24): six games played with the GS thread split on two
+alone. The committed profile is `b6efc751da44` (2026-12-11): a profiling build of the PCSX2 `cf68d51` sources
+(e2c421704c443e88) played on the console for 43 minutes, five PS2 games and one arcade game with Texture
+Upscaling on, merged with `8d4da7d30b0b` below. Measured on the PC with `-Wbackend-plugin` in 13 hot files
+(the GS renderer, texture cache, Vulkan device, VU interpreter, microVU, VIF unpack, EE recompiler): 771
+functions' counts were discarded as out of date with `8d4da7d30b0b`, none with the new profile.
+Before it, `8d4da7d30b0b` (2026-11-24): six games played with the GS thread split on two
 threads (G6, `ps5/pgo/runs-2026-11-24-g6`) merged with `280c0407b57f` below, so that what this round did not
 run keeps its counts. Before it, `280c0407b57f` (v1.0.23; named in every release's build table): six
 games played with MTVU on (2026-11-22, the v1.0.23 sources) merged with the four training rounds of

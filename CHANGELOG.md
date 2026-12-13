@@ -6,6 +6,123 @@ where Settings > Network > Updates > What's New reads it: keep the `## vX.Y.Z (d
 not shown). The full notes of each published release are in
 [`docs/releases/`](docs/releases/README.md).
 
+## v1.0.27 (2026-12-13)
+
+- Added: Load Older Save States (Settings > Games and saves > Save states, on): a save state
+  of an older build whose PCSX2 saved states another way (v1.0.8 to v1.0.25) is converted as it loads
+  instead of being refused.
+- Changed: an arcade transfer's count is saved in an entry of its own, so Crux2's save states keep
+  PCSX2's own layout; states of v1.0.26 and later still load.
+- Fixed: an automatic backup still copying the memory cards when a game starts no longer keeps a card
+  that the game wrote while it was copied half old, half new: such a card is read again, and the backup
+  is not kept if it keeps changing.
+- Fixed (a read-through of the code, two rounds): a backup being restored no longer replaces memory cards
+  while a game starts (the start is refused until it is over), and a restore works when the cards are on
+  another drive; a memory card or the share list written to a share or the console is never deleted before
+  its new copy is in place (SMB, FTP, the shares file); a share that is full says so instead of being
+  written twice; names from a share that would lead out of its folder are left out; a texture pack moved
+  to a drive is on it before its source goes; NIS sharpening is no longer turned off at every start; a
+  game's own settings opened from the texture packs in the quick menu are no longer lost; the quick
+  menu's rows show the running game's values; "Beside a 4:3 picture" set for one game is used; Home is
+  no longer blank after the disc chooser's Disc; hiding a disc set hides every disc; an update that came
+  during a game is installed after it; music comes back after being switched off and on while loading;
+  a PlayStation Move's trigger and buttons work without player 1's controller; a USB pad that refuses
+  rumble or cannot be opened no longer stalls or fills the log; the frame generation's coarsest search
+  level is no longer overwritten; paraLLEl-GS's pictures are freed when the renderer is made again; a
+  shader preset with an unused size smaller than four numbers no longer writes past its buffer; the
+  wait-loop skip leaves loops alone that walk a list; changing a card, the card sync and a restore no longer
+  run at once (a save could be lost), and the sync writes the console's cards as a game start expects; a new
+  update download no longer deletes what an unfinished one kept to put the old files back; a module fetched
+  from a share replaces the old one on exFAT; a crash on two threads at once gives one whole report, a
+  refused system call or a trap ends the title instead of leaving it without crash reports, and the crash's
+  settings save no longer waits on a lock; a texture freed after one draw is no longer read again (a crash
+  with hardware mipmapping); two stale render targets that overlap only each other are no longer both freed;
+  HDR shows the picture when its layers cannot be made; a VU block that ends after one instruction no
+  longer runs the next three; an arcade game's short SRAM file is no longer written over; and smaller fixes
+  (the full list: docs/dev/open-work.md).
+- Fixed: Japanese, Chinese and Korean letters in game names, descriptions and messages were drawn as boxes:
+  a subset of Noto Sans CJK (9 MB) sits behind the interface's fonts, in its text and bold faces.
+- Added: **Depth Feedback Mode** (Settings > Picture > Graphics, More; Auto by default, as in PCSX2): how the
+  renderer reads depth back for accurate alpha test and antialiasing (None, Auto, Depth, Depth as RT).
+- Fixed: the sandbox helper (USB drives) no longer leaves the console's root two references short at each
+  Crux2 exit, which after many exits could bring the console down (OGBox's fix, lost in the revert to v1.0.18).
+- Added: the boot log notes every Picture setting changed, from the settings or the quick menu, with
+  its section, new value and whether it is every game's or the game's own ("interface: picture setting: ...").
+- Added: **Graphics DMA Batching** (Settings > Emulation, 4096 cycles by default): the game's graphics
+  data sent back to back instead of one small packet at a time, its time charged after; for games that send
+  many small packets, above all overclocked. The boot log names the EE settings in effect at each game's start.
+- Added: **Texture Upscaling** (Settings > Picture > Graphics; off by default until a console has
+  shown it): the game's textures drawn again at 2x, 4x or 6x their size on the GPU by RTE (Runtime Texture
+  Enhancement, RTE by Press5elect), once each has stayed the same for a second, and shown in their place as a
+  texture pack's are. Three filters: Edge-Keeping (the default), FSR 1, and FSR 1 + Sharpening with its
+  strength. Up to 1 GB of graphics memory (2 GB at 6x), let go when the game closes. Textures from 4
+  texels a side are upscaled. Needs Texture Preloading at Full (the standard); texture pack replacements,
+  mipmapped textures and palette textures converted on the GPU are left as they are. It ran on a console
+  at 4x (two games, all three filters) and at 6x (five games, visibly sharper).
+- Added: two more **Texture Upscaling Filter** choices, as OGBox has them: **FSRCNN** (a small trained
+  network that redraws fine detail) and **Real-ESRGAN** (a larger trained network that redraws color and
+  detail and undoes blur and blocky compression). Real-ESRGAN shows each texture with Edge-Keeping first
+  and redraws it in the background, a few a second; FSRCNN does the same with **FSRCNN Loading** at
+  Edge-Keeping First (the default), and computes in 16-bit numbers with **FSRCNN Precision** at Half (the
+  default; the graphics device now offers 16-bit floats for it). Both are new to Crux2 and have not run
+  in it on a console; Edge-Keeping stays the default filter.
+- Added: **Keep Improved Textures** (Settings > Picture > Graphics, with Real-ESRGAN; off by default): the
+  textures Real-ESRGAN has redrawn are written to a USB drive (in `Crux2/saved-textures`, by game and size),
+  or to the title folder when no drive is in, and read back like a texture pack the next time the game
+  starts, so they are sharp from the start instead of being redrawn again, as OGBox's Save textures does.
+  A texture pack's textures come first. Not run on a console yet.
+- Fixed: Real-ESRGAN left many textures with Edge-Keeping's flatter image (a console log: after the first
+  minutes every redraw was dropped before it finished, because PCSX2 lets a texture go 30 frames after its
+  last use and makes it again when it is drawn). A redraw now goes on while the texture is away and is
+  shown when it comes back; textures up to 1024 x 1024 (was 512 x 512) are redrawn too, a few rows at a time
+  within the same 2 ms a frame. The first console run: 75 to 185 textures redrawn every 10 s, none
+  dropped. A network's first layer is now done a few rows at a time too (it took a 54 ms frame when the
+  first 1024 x 1024 textures began at the loading screen); that part not run on a console yet.
+- Changed: with Real-ESRGAN or FSRCNN, a large texture's first Edge-Keeping image is drawn a few rows a frame
+  within the same 2 ms instead of all in one frame; the game's own texture shows until it is done. Not
+  run on a console yet.
+- Fixed: Real-ESRGAN never learnt how long its work takes once all of it ran a few rows a frame (a
+  console log: it kept its starting guess, about twice the real cost, so it used about half of its 2 ms),
+  and the Edge-Keeping and FSRCNN costs swung from frame to frame; each is now learnt from many frames
+  added up. Not run on a console yet.
+- Fixed: a game's pinned picture preset in the quick menu wrote to the game's settings after they were
+  closed (found by the interface test).
+- Changed: the paraLLEl-GS renderer is at its newest commit (`e687f14`, with Granite `3b24327`), its
+  changes for the PS5 unchanged.
+- Changed: built on PCSX2 master of 2026-12-10 (`cf68d51`; 33 commits after v1.0.26's): the Vulkan
+  renderer no longer signals its spin semaphore when the spin queue is the graphics queue, the hardware
+  renderer keeps up to the last two draw transfers and grows a target on preload when its valid area ends
+  up larger, SPU2's key-on and key-off registers behave as the console's, the disc drive's CLV and CAV
+  rotation speeds and speed changes are timed as the drive's, texture replacement no longer leaks a file
+  when reading or writing one fails, and the game database and controller database are newer. The save
+  state format is unchanged.
+- Changed: the profile-guided optimisation profile was made again on the new sources: a 43-minute
+  profiling run on a console (five PS2 games and an arcade game) merged with the previous profile. With the
+  previous one, 771 of the most-run functions (graphics, the VU, VIF unpacking, the EE recompiler) were
+  built without their counts because their code had changed; with the new one, none are.
+- Changed: the payload SDK fork is at `88d6e41` (was `3345cde`): a committed unit of memory is filled before
+  any thread can see it (a race that could hand a thread stale memory), and the heap's allocator under names
+  of its own.
+- Added: **Disc seek speed** and **Disc read speed** (Settings > Emulation > Emulation; 1x by default,
+  after LWTS-Dev's pcsx2-performance): a disc image's seeks and reads up to 128x or uncapped, for shorter
+  loading. Disc images only. With CDVD verbose reads on, the log says how long the emulator waited for the
+  image at each read. Untested on a console.
+- Fixed: a division by a constant in the EE recompiler gave a wrong remainder when the result was
+  negative; SIF1 read VIF1's interrupt bit; sound written past the end of sound memory left stale samples
+  cached; a texture's height was taken from its width in one texture cache check; the texture copies'
+  sort was not a valid ordering (and the local memory preload now goes first); a full GIF FIFO made an
+  MFIFO wrap look complete; the x86 code emitter misencoded memory operands based on r12 and r13
+  (unused today). Found in LWTS-Dev's pcsx2-performance.
+- Fixed: a texture read back from the graphics card refreshed only the rows asked for, and its barrier
+  covered the wrong bytes, so another copy in the same buffer could be read stale; FXAA divided by zero
+  in a flat area and, under Vulkan, took its neighbours filtered (the picture's border took in what lies
+  outside it): they are exact pixels now. From LWTS-Dev's pcsx2-performance. Untested on a console.
+- Changed: the EE recompiler's code is a little shorter, with the same results: a division by a constant
+  1, -1 or (unsigned) a power of two needs no division and other constants none of the checks; ANDI 0xFF
+  and 0xFFFF are one instruction; a load or store address from a register is one LEA; a LUI that repeats a
+  register's constant is skipped. From LWTS-Dev's pcsx2-performance. Runs on a console; Settings > Emulation >
+  Advanced > Lean EE Code (on) turns it off, to compare a game's EE usage both ways.
+
 ## v1.0.26 (2026-12-01)
 
 - Added: **Arcade games** (Namco System 246, System 256 and Super System 256), with PCSX2x6's code: an

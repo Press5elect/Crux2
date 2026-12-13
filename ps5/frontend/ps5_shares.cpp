@@ -110,6 +110,15 @@ bool readShares(const std::string &file, ShareFile &out, std::string *error)
 {
 	out = ShareFile{};
 	FILE *f = std::fopen(file.c_str(), "r");
+	if (!f && errno == ENOENT) {
+		/* the last write ended between moving the file aside and naming the new one */
+		const std::string old = file + ".old";
+		if (std::rename(old.c_str(), file.c_str()) == 0) {
+			f = std::fopen(file.c_str(), "r");
+		} else {
+			errno = ENOENT;
+		}
+	}
 	if (!f) {
 		if (error) {
 			*error = std::strerror(errno);
@@ -238,17 +247,50 @@ bool writeShares(const std::string &file, const ShareFile &in, std::string *erro
 	const bool ok = std::fwrite(text.data(), 1, text.size(), f) == text.size();
 	const bool closed = std::fclose(f) == 0;
 	/* never renamed onto the old file (on exFAT a rename onto a file can report success and keep
-	   the old one): the old one goes first, and the new one is looked at in its place */
-	struct stat st{};
-	const bool placed = ok && closed && (std::remove(file.c_str()) == 0 || errno == ENOENT) && std::rename(tmp.c_str(), file.c_str()) == 0;
-	if (!placed || stat(tmp.c_str(), &st) == 0 || stat(file.c_str(), &st) != 0 || static_cast<size_t>(st.st_size) != text.size()) {
-		if (error) {
-			*error = placed ? std::string("the file was not put in its place") : std::string(std::strerror(errno));
+	   the old one): the old one is moved aside to .old, the new one renamed into its place and
+	   looked at there; .old goes only then, and comes back if anything went wrong */
+	const std::string old = file + ".old";
+	int why = (ok && closed) ? 0 : errno;
+	bool placed = false;
+	bool aside = false;
+	if (ok && closed) {
+		/* a leftover .old goes only when the file is there; if the last run ended between moving
+		   the file aside and naming the new one, .old is the only copy and is put back */
+		struct stat there{};
+		if (stat(file.c_str(), &there) == 0) {
+			std::remove(old.c_str());
+		} else {
+			std::rename(old.c_str(), file.c_str());
 		}
-		std::remove(tmp.c_str());
-		return false;
+		if (std::rename(file.c_str(), old.c_str()) == 0) {
+			aside = true;
+		} else if (errno != ENOENT) {
+			why = errno;
+		}
+		if (why == 0) {
+			if (std::rename(tmp.c_str(), file.c_str()) == 0) {
+				placed = true;
+			} else {
+				why = errno;
+			}
+		}
 	}
-	return true;
+	struct stat st{};
+	if (placed && stat(tmp.c_str(), &st) != 0 && stat(file.c_str(), &st) == 0 && static_cast<size_t>(st.st_size) == text.size()) {
+		if (aside) {
+			std::remove(old.c_str());
+		}
+		return true;
+	}
+	if (aside) {
+		std::remove(file.c_str());
+		std::rename(old.c_str(), file.c_str());
+	}
+	if (error) {
+		*error = placed ? std::string("the file was not put in its place") : std::string(std::strerror(why));
+	}
+	std::remove(tmp.c_str());
+	return false;
 }
 
 std::string shareAddress(const Share &s)

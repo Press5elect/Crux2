@@ -42,6 +42,8 @@ namespace PS5UsbPads
 		};
 #endif
 
+		constexpr double OPEN_RETRY_SECONDS = 5.0; // between tries to open a device that failed to open
+
 		double NowSeconds()
 		{
 			return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -187,12 +189,33 @@ namespace PS5UsbPads
 				Release(i);
 		}
 
+		// A device that could not be opened is forgotten once it leaves the bus or opens (it is tried again every few seconds meanwhile).
+		for (size_t f = 0; f < m_failed_open.size();)
+		{
+			bool present = false;
+			for (const DeviceInfo& d : devices)
+				present = present || d.id == m_failed_open[f].id;
+			if (present)
+				f++;
+			else
+				m_failed_open.erase(m_failed_open.begin() + static_cast<std::ptrdiff_t>(f));
+		}
+
 		// Pads that came: each takes the first free slot.
 		for (const DeviceInfo& d : devices)
 		{
 			bool known = false;
 			for (const Open& o : m_open)
 				known = known || (o.used && o.id == d.id);
+			const double now = NowSeconds();
+			FailedOpen* failed = nullptr;
+			for (FailedOpen& f : m_failed_open)
+			{
+				if (f.id == d.id)
+					failed = &f;
+			}
+			if (failed && now < failed->retry_at)
+				known = true;
 			if (known)
 				continue;
 
@@ -216,8 +239,20 @@ namespace PS5UsbPads
 			const int handle = m_transport->Open(d);
 			if (handle < 0)
 			{
-				USBPAD_LOG("usb pads: %04x:%04x could not be opened (%d)", d.vendor, d.product, handle);
+				if (failed)
+					failed->retry_at = now + OPEN_RETRY_SECONDS; // (only the first failure is logged)
+				else
+				{
+					USBPAD_LOG("usb pads: %04x:%04x could not be opened (%d); trying again every %.0f s", d.vendor, d.product, handle,
+						OPEN_RETRY_SECONDS);
+					m_failed_open.push_back({d.id, now + OPEN_RETRY_SECONDS});
+				}
 				continue;
+			}
+			if (failed)
+			{
+				USBPAD_LOG("usb pads: %04x:%04x opened after an earlier failure", d.vendor, d.product);
+				m_failed_open.erase(m_failed_open.begin() + (failed - m_failed_open.data()));
 			}
 			if (protocol == PS5UsbPadLogic::Protocol::DualShock3 && !WakeDualShock3(*m_transport, handle, d.interface_number))
 				USBPAD_LOG("usb pads: the DualShock 3 did not take the request that starts its reports; reading it anyway");
@@ -304,24 +339,39 @@ namespace PS5UsbPads
 					m_slots[i].state = mapped;
 				rumble = m_rumble[i];
 			}
-			if (o.protocol == PS5UsbPadLogic::Protocol::XInput && rumble != o.rumble_sent)
+			// (A write that failed is tried again when the wanted value changes or after a moment, not each
+			// round: a failing write can take a good while to give up.)
+			const bool retry_due = rumble != o.rumble_tried || now_s >= o.rumble_retry_at;
+			if (o.protocol == PS5UsbPadLogic::Protocol::XInput && rumble != o.rumble_sent && retry_due)
 			{
 				const auto report = PS5UsbPadLogic::XInputRumbleReport(rumble[0], rumble[1]);
 				if (m_transport->Write(o.handle, report.data(), static_cast<uint32_t>(report.size())))
+				{
 					o.rumble_sent = rumble;
+				}
+				else
+				{
+					o.rumble_tried = rumble;
+					o.rumble_retry_at = now_s + WRITE_RETRY_SECONDS;
+				}
 			}
 			// A DualShock 3: its player's light once (it blinks all four until told), and the rumble.
-			if (o.protocol == PS5UsbPadLogic::Protocol::DualShock3 && (!o.output_sent || rumble != o.rumble_sent))
+			if (o.protocol == PS5UsbPadLogic::Protocol::DualShock3 && (!o.output_sent || (rumble != o.rumble_sent && retry_due)))
 			{
 				if (SendDualShock3Output(*m_transport, o.handle, o.interface_number, rumble[0], rumble[1], i + 1))
 				{
 					o.rumble_sent = rumble;
 					o.output_sent = true;
 				}
-				else if (!o.output_sent)
+				else
 				{
-					o.output_sent = true; // (tried once: not every report is taken)
-					USBPAD_LOG("usb pads: the DualShock 3 did not take its light and rumble report");
+					o.rumble_tried = rumble;
+					o.rumble_retry_at = now_s + WRITE_RETRY_SECONDS;
+					if (!o.output_sent)
+					{
+						o.output_sent = true; // (tried once: not every report is taken)
+						USBPAD_LOG("usb pads: the DualShock 3 did not take its light and rumble report");
+					}
 				}
 			}
 		}

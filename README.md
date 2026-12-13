@@ -474,6 +474,14 @@ copying the image does, with a progress bar, and the NAS is not needed again. A 
 connection that was idle is connected to again the next time anything is asked of the share.
 Memory cards, save states and settings are never on the share: they stay on the console.
 
+**Shorter loading** (new, untested on a console). Settings > Emulation > Emulation > **Disc seek
+speed** and **Disc read speed** make a disc image faster than the PS2's drive: 2x to 128x, or
+Uncapped. Seeks are most of a loading screen's wait, so Disc seek speed does the most; reads stay
+bound by the PS2's own transfer time (about 2x at most). Both are 1x by default and are best set
+for one game at a time: a game that times itself by its loading can break. A disc in the drive and
+CD audio keep the drive's timing. On a share, a faster disc means the game waits for the share
+instead; with **CDVD verbose reads** on, the log says how long that was at each read.
+
 *New:* the shares are woken when Crux2 starts. A game on a share that does not answer waits for
 it, with a count on the screen, and a read stuck for 2 seconds while a game runs is said on the
 screen (the picture keeps being shown meanwhile).
@@ -769,6 +777,39 @@ says what it does: `picture: downsampled (Sharp) from 3840x2688 to 2880x2160`, `
 there is one, otherwise at the picture's own size. It is sharper than FXAA; it does not add
 samples, so it cannot replace a higher internal resolution. Neither has run on a console yet.
 
+### Texture upscaling (new)
+
+Settings > Picture > Graphics > **Texture Upscaling**: **Off** (the default), **2x**, **4x** or **6x**. The
+game's textures are drawn again at that size on the GPU, once each has stayed the same for a second,
+and shown in their place as a texture pack's are: sharper writing, edges and patterns on surfaces
+seen up close, with nothing of the game changed. It is RTE (Runtime Texture Enhancement, RTE by
+Press5elect, `vendor/rte`), the engine OGBox's texture upscaling uses. **Texture Upscaling Filter**:
+**Edge-Keeping** (sharp edges without halos), **FSR 1** (AMD's edge-adaptive upscale) or **FSR 1 +
+Sharpening**, with **Texture Upscaling Sharpening** (Low, Medium, High); **FSRCNN**, a small trained
+network that redraws fine detail; or **Real-ESRGAN**, a larger trained network that redraws color and
+detail and undoes blur and blocky compression (textures over 1024 x 1024 keep Edge-Keeping's). Real-ESRGAN
+shows each texture with Edge-Keeping at once and redraws it in the background, one at a time within
+2 ms of graphics time a frame (a large texture a few rows at a time), a few textures a second.
+**Keep Improved Textures** (off by default) writes what Real-ESRGAN redrew to a USB drive
+(`Crux2/saved-textures/<serial>/esr-<size>x`), or to the title folder's `saved-textures` when no drive
+is in, and reads it back like a texture pack at the game's next start, so those textures are sharp
+from the start; a texture pack's own textures come first, and the boot log's `saved textures:` lines
+say how many were written and read. **FSRCNN Loading**: **Edge-Keeping First** (the
+default) does the same for FSRCNN; **All at Once** draws each with FSRCNN straight away, which can hold
+the picture back while an area loads. **FSRCNN Precision**: **Half** (the default) computes in 16-bit
+numbers, faster, colors at most 3 in 255 from **Full**'s. FSRCNN and Real-ESRGAN are new to Crux2 and
+have not run in it on a console yet (OGBox runs both on the same engine). 6x suits a game drawn at about
+six times its resolution (4K): a 256-texel texture becomes 1536; a texture whose 6x would pass 2048
+texels gets 4x. Textures of 4 texels a side and more are upscaled (strips of 1 or 2 texels are not).
+It uses up to 1 GB of graphics memory (2 GB at 6x), let go when the game closes, and the textures PCSX2
+keeps by their contents, so it needs Texture Preloading at Full (the standard). Left as they are: a texture pack's textures (a pack wins), mipmapped textures, palette
+textures converted on the GPU, and what the game draws into its own textures. Where a game samples a
+texture through PCSX2's shader-side sampling (some palette and region-clamped draws), the larger
+texture adds little. The boot log says what it does: `rte: texture upscaling 2x, edge-keeping filter`,
+then every ten seconds how many images were made and how much memory and GPU time they take (with
+FSRCNN or Real-ESRGAN, a second line: how many were redrawn and the network's cost). It ran on a
+console at 4x (two games, all three filters) and at 6x (five games, visibly sharper than 4x).
+
 ### Frame generation
 
 Settings > Picture > Frame generation > **Frame Generation** (off by default) makes pictures between the game's
@@ -850,6 +891,10 @@ Settings > Games and saves > Save states:
   is, is kept, and **Undo the last load** in the quick menu brings it back.
 - **Save State for Rest Mode** (on): the game's state is saved when you open the PS5 menu and every five
   minutes, so you can go on after the console went to rest mode.
+- **Load Older Save States** (on): a save state made by an older Crux2 whose PCSX2 saved
+  states another way (v1.0.8 to v1.0.25) is converted as it loads, instead of being refused. A converted
+  state can behave differently from the original: save to the memory card soon after loading one.
+  States made by v1.0.26 and later load without it.
 
 ### Texture packs
 
@@ -1051,6 +1096,7 @@ Crux2, and changing it for your own use, need nothing: the licence does not let 
 | What the recomp kit's Windows converter (`recomp/bin/windows-x64`) is built with: ELFIO, toml11, fmt, rabbitizer, nlohmann/json; libdwarf; mingw-w64's runtime and GCC's libstdc++ | their authors | MIT; LGPL-2.1; the mingw-w64 licences and the GCC Runtime Library Exception |
 | MihawkGen (frame generation) | Mihawk | GPL-3.0-or-later |
 | AMD FidelityFX (FSR 1, FSR 3 optical flow); NVIDIA Image Scaling | Advanced Micro Devices; NVIDIA | MIT |
+| RTE (texture upscaling; its FSR 1 EASU and RCAS are AMD's, MIT; FSRCNN's trained weights, Apache-2.0 (Saafke, FSRCNN_Tensorflow); Real-ESRGAN's trained weights, BSD-3-Clause (Xintao Wang); its xBRZ port, GPL-3.0 (Zenju)) | Press5elect (RTE, with OGBox's edge-keeping filter) | GPL-3.0-or-later, with the attribution terms of its `NOTICE` |
 | libvpx (the startup video's decoder) | The WebM Project authors | BSD-3-Clause |
 | Move Management's loopback input protocol and reference client (the payload itself is not in the package) | REXCRAFT88 and the Move Management contributors | GPL-3.0 |
 | Project Porpoise's aim fusion, for the PlayStation Move light gun | Ruben (Project Porpoise) | GPL-3.0-or-later |
@@ -1059,6 +1105,7 @@ Crux2, and changing it for your own use, need nothing: the licence does not let 
 | The libraries PCSX2 bundles and depends on (Dear ImGui, fmt, libchdr, LZMA SDK, libzip, rcheevos, SoundTouch, Zydis, FreeType, libpng, libjpeg-turbo, libwebp, zstd, LZ4, shaderc, glslang, SPIRV-Tools, PlutoSVG, rapidyaml and others) | their authors | their own; all compatible with GPL-3.0 (`licenses/`) |
 | Fonts (Roboto, Twemoji, Font Awesome Free, PromptFont) | Google; Twitter and Mozilla; Fonticons; Shinmera | Apache-2.0; CC-BY-4.0; SIL OFL 1.1 |
 | Roboto Bold (the interface's headings) | The Roboto Project Authors | SIL OFL 1.1 |
+| Noto Sans CJK JP, a subset (Japanese, Chinese and Korean letters) | Adobe | SIL OFL 1.1 |
 | Saira ExtraBold (the letters of the title's name) | The Saira Project Authors (Omnibus-Type) | SIL OFL 1.1 |
 | The start-up sound (`resources/sounds/silicon-boot.wav`) | supplied by me for this title; it is mine to pass on with it | the title's own |
 | The startup video (`resources/intro/`, made from `ps5/art/intro/src`) | Press5elect | GPL-3.0-or-later |

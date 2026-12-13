@@ -451,9 +451,11 @@ namespace PS5ComputeFX
 			m_divergenceSet[picture] = StaticSet(kScdDivergence);
 			if (!m_pyramidSet[picture] || !m_histogramSet[picture] || !m_divergenceSet[picture])
 				return false;
-			Bind pyramid[7];
-			for (uint32_t level = 0; level < 7; level++)
-				pyramid[level] = {m_luma[picture][level < m_levels ? level : m_levels - 1].view, G};
+			// The pyramid pass always writes six levels below the first, so every binding gets its
+			// own level (the ones past m_levels are made only for it; nothing reads them).
+			Bind pyramid[kMaxLevels];
+			for (uint32_t level = 0; level < kMaxLevels; level++)
+				pyramid[level] = {m_luma[picture][level].view, G};
 			WriteSet(m_device, m_pyramidSet[picture], kPassSpecs[kLumaPyramid].bindings, 0, pyramid, m_linear);
 			const Bind histogram[2] = {{m_luma[picture][0].view, G}, {m_histogram[picture].view, G}};
 			WriteSet(m_device, m_histogramSet[picture], kPassSpecs[kScdHistogram].bindings, 0, histogram, m_linear);
@@ -583,7 +585,10 @@ namespace PS5ComputeFX
 		bool ok = true;
 		for (uint32_t picture = 0; picture < 2; picture++)
 		{
-			for (uint32_t level = 0; level < m_levels; level++)
+			// All seven luma levels, even when fewer are searched: the pyramid pass writes six levels
+			// below the first whatever the count, and a shared level would be overwritten by a coarser
+			// one. The padded size is a multiple of 64, so the seventh level is at least 1x1.
+			for (uint32_t level = 0; level < kMaxLevels; level++)
 				ok = ok && MakeImage(m_luma[picture][level], m_lumaPadWidth >> level, m_lumaPadHeight >> level, VK_FORMAT_R32_UINT, rw);
 			ok = ok && MakeImage(m_flowFinal[picture], m_fieldWidth, m_fieldHeight, VK_FORMAT_R16G16B16A16_SINT, rw | debug);
 			ok = ok && MakeImage(m_field[picture], m_fieldWidth, m_fieldHeight, VK_FORMAT_R16G16B16A16_SFLOAT, rw | debug);

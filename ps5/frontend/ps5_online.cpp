@@ -62,6 +62,12 @@ namespace
 		return result;
 	}
 
+	/// The most a picture may be (a cover is a few hundred KiB): a bigger answer is taken for a failed
+	/// one, and answered as 413 so nothing is retried or written. (The size is known only once the
+	/// answer is whole: the downloader gives the body at its end.)
+	constexpr size_t MAX_PICTURE_BYTES = size_t(16) << 20;
+	constexpr s32 STATUS_TOO_LARGE = 413;
+
 	const char* StatusText(s32 status)
 	{
 		return status == HTTPDownloader::HTTP_STATUS_TIMEOUT ? "no answer in time" :
@@ -171,6 +177,11 @@ namespace
 				[one](s32 status, const std::string&, HTTPDownloader::Request::Data data) {
 					one->status = status;
 					one->body = std::move(data);
+					if (one->body.size() > MAX_PICTURE_BYTES)
+					{
+						one->body.clear();
+						one->status = STATUS_TOO_LARGE;
+					}
 					one->arrived = true;
 				},
 				m_progress);
@@ -812,6 +823,11 @@ int FetchForDisc(const std::string& serial, const std::string& title, const std:
 			{
 				base = PLAIN;
 				status = Get(http.get(), std::string(base) + PS5Cheats::EncodePath(name), &body);
+			}
+			if (body.size() > MAX_PICTURE_BYTES)
+			{
+				body.clear();
+				status = STATUS_TOO_LARGE;
 			}
 			const std::string link = (status == 200) ? LinkTarget(body.data(), body.size()) : std::string();
 			if (link.empty())

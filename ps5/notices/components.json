@@ -983,6 +983,23 @@
 			}
 		},
 		{
+			"id": "noto-sans-cjk-subset",
+			"name": "Noto Sans CJK JP Regular, a subset (the letters of Japanese, Chinese and Korean names and texts)",
+			"licence": "SIL OFL 1.1",
+			"copyright": "Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'",
+			"modifications": "a subset: the letters Shift-JIS, GB 2312, Big5 and KS X 1001 can write, kana and CJK punctuation, made by ps5/tools/make-cjk-font.py from the fonts-noto-cjk package's NotoSansCJK-Regular.ttc (Ubuntu 1:20230817+repack1-3, face 0); no outline changed, the Latin letters and the rest left out, the character map rewritten as a full-range one (format 12)",
+			"texts": {
+				"OFL-1.1.txt": "ps5/licenses/OFL-1.1.txt"
+			},
+			"artifacts": [
+				"resources/fonts/NotoSansCJK-Subset.otf"
+			],
+			"source": {
+				"url": "https://github.com/notofonts/noto-cjk",
+				"revision": "Noto Sans CJK Version 2.004"
+			}
+		},
+		{
 			"id": "startup-sound",
 			"name": "The start-up sound (the music under the start-up pictures)",
 			"licence": "the title's own: passed on with this title by its author",
@@ -1129,6 +1146,26 @@
 			"source": {
 				"url": "https://github.com/mihawk-99/PS5_MihawkGen",
 				"revision": "c57232a9f16bcb6df5fe07c9bb631518f2b1cc0e"
+			}
+		},
+		{
+			"id": "rte",
+			"name": "RTE (Runtime Texture Enhancement): texture upscaling's images drawn by compute shaders on the GS's own Vulkan device (Settings: Texture upscaling, off unless chosen): OGBox's edge-directed filter, AMD FidelityFX Super Resolution 1.0's EASU and RCAS for textures, FSRCNN with FSRCNN_Tensorflow's trained models, Real-ESRGAN's compact network with its released weights realesr-general-x4v3, and xBRZ 1.8 ported to a compute shader (in the shaders compiled in; Crux2 does not offer it) (vendor/rte, by ps5/tools/fetch-rte.sh; compiled into the title)",
+			"licence": "GPL-3.0-or-later, with the attribution terms of its NOTICE (GPL-3.0 section 7(b): keep \"RTE by Press5elect\", and \"OGBox by Press5elect\" for the parts made from OGBox); its EASU and RCAS: MIT (AMD); FSRCNN's model weights: Apache-2.0 (Saafke, FSRCNN_Tensorflow); Real-ESRGAN's model weights: BSD-3-Clause (Xintao Wang, Real-ESRGAN); its xBRZ port: GPL-3.0 (Zenju, xBRZ)",
+			"copyright": "Copyright (C) 2026 Press5elect (RTE by Press5elect); EASU and RCAS: Copyright (c) 2021 Advanced Micro Devices, Inc. All rights reserved.; FSRCNN's model weights: Saafke (github.com/Saafke/FSRCNN_Tensorflow), Apache License 2.0; Real-ESRGAN's model weights: Copyright (c) 2021, Xintao Wang (github.com/xinntao/Real-ESRGAN), BSD 3-Clause License; xBRZ: Copyright (C) Zenju (zenju AT gmx DOT de), GNU General Public License version 3",
+			"modifications": "none: used as it is; Crux2 calls it from GS/Renderers/HW/GSTextureCache_RTE.cpp",
+			"texts": {
+				"RTE-NOTICE.txt": "vendor/rte/NOTICE",
+				"RTE-FidelityFX-FSR-LICENSE.txt": "vendor/rte/licenses/FidelityFX-FSR-LICENSE.txt",
+				"RTE-FSRCNN_Tensorflow-LICENSE.txt": "vendor/rte/licenses/FSRCNN_Tensorflow-LICENSE.txt",
+				"RTE-Real-ESRGAN-LICENSE.txt": "vendor/rte/licenses/Real-ESRGAN-LICENSE.txt"
+			},
+			"artifacts": [
+				"eboot.bin"
+			],
+			"source": {
+				"url": "https://github.com/Press5elect/RTE",
+				"revision": "@rte"
 			}
 		},
 		{

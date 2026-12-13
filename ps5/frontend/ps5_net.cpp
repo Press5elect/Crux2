@@ -113,6 +113,18 @@ namespace PS5Net
 			return (a[0] | a[1] | a[2] | a[3]) == 0;
 		}
 
+		// How many bytes of a socket address can be copied into a structure of `most` bytes: the
+		// address's own length where the system gives one (BSD), else all of it.
+		size_t SockaddrBytes(const sockaddr* address, size_t most)
+		{
+#if defined(__FreeBSD__)
+			return std::min<size_t>(most, static_cast<unsigned char>(address->sa_len));
+#else
+			(void)address;
+			return most;
+#endif
+		}
+
 		long long MillisecondsSince(Clock::time_point start)
 		{
 			return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start).count();
@@ -156,12 +168,15 @@ namespace PS5Net
 				if (head.sa_family == AF_INET && !found->has_address)
 				{
 					sockaddr_in address;
-					std::memcpy(&address, entry->ifa_addr, sizeof(address));
+					std::memset(&address, 0, sizeof(address));
+					std::memcpy(&address, entry->ifa_addr, SockaddrBytes(entry->ifa_addr, sizeof(address)));
 					std::memcpy(found->address, &address.sin_addr, 4);
 					found->has_address = !IsZero(found->address);
 					if (entry->ifa_netmask)
 					{
-						std::memcpy(&address, entry->ifa_netmask, sizeof(address));
+						// (A netmask can be shorter than a sockaddr_in: its length says how much of it is there.)
+						std::memset(&address, 0, sizeof(address));
+						std::memcpy(&address, entry->ifa_netmask, SockaddrBytes(entry->ifa_netmask, sizeof(address)));
 						std::memcpy(found->mask, &address.sin_addr, 4);
 					}
 				}
@@ -169,6 +184,7 @@ namespace PS5Net
 				else if (head.sa_family == AF_LINK)
 				{
 					sockaddr_dl link;
+					std::memset(&link, 0, sizeof(link));
 					std::memcpy(&link, entry->ifa_addr, std::min<size_t>(sizeof(link), static_cast<unsigned char>(entry->ifa_addr->sa_len)));
 					if (link.sdl_alen == 6 && static_cast<size_t>(link.sdl_nlen) + 6 <= sizeof(link.sdl_data))
 					{

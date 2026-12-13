@@ -730,14 +730,24 @@ std::vector<QuickView> quickViews;
 bool quickRead = false;
 int quickNow = -1; // the one that is on; -1: none
 int quickSortBefore = 0, quickViewBefore = 0;
+// A quick view was on since all games were last shown: "All games again" brings back the order and the
+// view of before it (also after the list was changed by hand), and a quick view put on meanwhile keeps them.
+bool quickRestorePending = false;
 constexpr int MOST_QUICK = 8;
 
 std::string packQuick(const QuickView& q)
 {
 	const Narrow& n = q.narrow;
 	const int bits = (n.states ? 1 : 0) | (n.cheats ? 2 : 0) | (n.textures ? 4 : 0);
-	// (An empty part would be lost when the line is parted again: a dot stands for it.)
-	const auto part = [](const std::string& text) { return text.empty() ? std::string(".") : keptName(text); };
+	// (An empty part would be lost when the line is parted again: a dot stands for it, as every version
+	// wrote, so an older build reads the line the same. A text that is only a dot is written after a
+	// mark that cannot be typed; an older build reads that as the text.)
+	const auto part = [](const std::string& text) {
+		if (text.empty())
+			return std::string(".");
+		const std::string kept = keptName(text);
+		return kept == "." ? std::string("\x01.") : kept;
+	};
 	return joinBar({part(q.name), std::to_string(q.sort), std::to_string(q.view), std::to_string(n.show), std::to_string(n.region),
 		std::to_string(n.played), std::to_string(n.runs), std::to_string(bits), part(n.collection), part(n.search)});
 }
@@ -748,7 +758,16 @@ bool unpackQuick(const std::string& line, QuickView* q)
 	if (parts.size() != 10)
 		return false;
 	const auto number = [&](size_t i, int lo, int hi) { return std::clamp(std::atoi(parts[i].c_str()), lo, hi); };
-	const auto word = [&](size_t i) { return parts[i] == "." ? std::string() : parts[i]; };
+	// (A lone dot is an empty part; the mark and a dot after it are a text that is only a dot. The mark
+	// alone, which a few test builds wrote for an empty part, reads as empty too.)
+	const auto word = [&](size_t i) {
+		const std::string& p = parts[i];
+		if (p == "." || p == "\x01")
+			return std::string();
+		if (p == "\x01.")
+			return std::string(".");
+		return p;
+	};
 	q->name = word(0);
 	q->sort = number(1, 0, 4);
 	q->view = number(2, -1, ViewCount - 1);
@@ -813,7 +832,7 @@ void applyQuick(int index)
 	readQuickViews();
 	if (index >= static_cast<int>(quickViews.size()))
 		index = -1;
-	if (quickNow < 0 && index >= 0)
+	if (quickNow < 0 && index >= 0 && !quickRestorePending)
 	{
 		quickSortBefore = options().sort;
 		quickViewBefore = options().view;
@@ -821,12 +840,13 @@ void applyQuick(int index)
 	if (index < 0)
 	{
 		nar = Narrow();
-		if (quickNow >= 0)
+		if (quickNow >= 0 || quickRestorePending)
 		{
 			options().sort = quickSortBefore;
 			options().view = quickViewBefore;
 		}
 		quickNow = -1;
+		quickRestorePending = false;
 		saveOptions();
 		toast("All games again.", 2.f);
 		return;
@@ -841,12 +861,17 @@ void applyQuick(int index)
 		options().view = q.view;
 	saveOptions();
 	quickNow = index;
+	quickRestorePending = true;
 	toast(std::string(ICON_FA_BOLT "   ") + q.name, 2.f);
 }
 
-// The list was narrowed or ordered by hand: it is no quick view's any more.
+// The list was narrowed or ordered by hand: it is no quick view's any more. The order and the view
+// stay as they are (a filter added does not move the list about); "All games again" brings back
+// those of before the quick view (quickRestorePending).
 void quickLeft()
 {
+	if (quickNow >= 0)
+		quickRestorePending = true;
 	quickNow = -1;
 }
 
@@ -938,6 +963,10 @@ size_t listsKey(bool selectDisc)
 		key = key * 31 + std::hash<std::string>()(insertedPath);
 	key = key * 31 + nar.key();
 	key = key * 31 + static_cast<size_t>(options().sort);
+	// (The "All" shelf is called after the quick view that is on.)
+	key = key * 31 + static_cast<size_t>(quickNow + 1);
+	if (quickNow >= 0 && quickNow < static_cast<int>(quickViews.size()))
+		key = key * 31 + std::hash<std::string>()(quickViews[static_cast<size_t>(quickNow)].name);
 	return key;
 }
 
@@ -1235,8 +1264,21 @@ void buildShelves(bool selectDisc)
 			}
 		}
 	}
+	// The same shelf, wherever it is now (shelves come and go as the list is narrowed).
+	const std::string shelfName = (lib.shelf >= 0 && lib.shelf < static_cast<int>(lib.shelves.size())) ? lib.shelves[static_cast<size_t>(lib.shelf)].name : std::string();
 	lib.shelves = std::move(shelves);
 	lib.shelf = std::clamp(lib.shelf, 0, std::max(0, static_cast<int>(lib.shelves.size()) - 1));
+	if (!shelfName.empty())
+	{
+		for (size_t i = 0; i < lib.shelves.size(); i++)
+		{
+			if (lib.shelves[i].name == shelfName)
+			{
+				lib.shelf = static_cast<int>(i);
+				break;
+			}
+		}
+	}
 }
 
 // --------------------------------------------------------------- starting
@@ -1552,7 +1594,7 @@ void lookUp(const Game& g, bool selectDisc)
 	{
 		ownSettingsChanged();
 		f.own = true;
-		for (const Page& page : settingsPagesNow(true))
+		for (const Page& page : settingsPagesNow(true, g.info))
 		{
 			if (page.name == "Patches" || page.name == "Cheats")
 				continue;
@@ -1704,11 +1746,25 @@ void nextDisc(Game& g)
 void hideOrList(Game& g)
 {
 	const GameInfo info = g.info;
+	// (A set's discs are all of them hidden or listed, as they are all of them favourites or not.)
+	std::vector<GameInfo> discs;
+	if (const std::vector<size_t>* set = setDiscs(g))
+	{
+		for (size_t disc : *set)
+			discs.push_back(games[disc].info);
+	}
+	else
+		discs.push_back(info);
 	if (info.hidden)
 	{
+		for (const GameInfo& disc : discs)
+		{
+			if (Game* other = gameByPath(disc.path))
+				other->info.hidden = false;
+			be->setHidden(disc, false);
+		}
 		g.info.hidden = false;
 		libraryGeneration++;
-		be->setHidden(info, false);
 		lib.details = false;
 		toast("It is listed again.", 3.f);
 		return;
@@ -1716,10 +1772,11 @@ void hideOrList(Game& g)
 	confirm("Hide " + g.title + "?",
 		"It is not listed any more; nothing of it is deleted.\nTo see it again: Square in the library, Show, Hidden games; More > List it again "
 		"on its page brings it back.",
-		[info](bool yes) {
+		[discs](bool yes) {
 			if (!yes)
 				return;
-			be->setHidden(info, true);
+			for (const GameInfo& disc : discs)
+				be->setHidden(disc, true);
 			lib.details = false;
 			toast("Hidden. Square > Show > Hidden games has it.", 5.f);
 		},
@@ -3968,7 +4025,14 @@ void quickViewsMenu()
 					}
 				}
 				quickViews.push_back(q);
+				// (Nothing was changed to get to it: the order and view "before" are the ones it keeps.)
+				if (quickNow < 0 && !quickRestorePending)
+				{
+					quickSortBefore = q.sort;
+					quickViewBefore = q.view;
+				}
 				quickNow = static_cast<int>(quickViews.size()) - 1;
+				quickRestorePending = true;
 				writeQuickViews();
 				toast("Kept as \"" + q.name + "\": R3 comes to it.", 4.f);
 			}, 24);
@@ -4140,12 +4204,12 @@ std::vector<Chip> chipsNow(bool selectDisc)
 	return chips;
 }
 
-void chooseChip(const Chip& chip)
+void chooseChip(const Chip& chip, bool keep = true)
 {
 	switch (chip.kind)
 	{
 		case ChipPlace:
-			switchSource(chip.place);
+			switchSource(chip.place, keep);
 			break;
 		case ChipFavourites:
 			quickLeft();
@@ -4733,7 +4797,22 @@ const DiscState& discNow()
 void libraryScreen(bool selectDisc)
 {
 	ImDrawList* dl = beginScreen("##bp-library", true);
+	// The chooser of a disc moves the library from place to place: the place it was in comes back when
+	// the chooser is not drawn any more (Home, for one, is blank on the Disc tab's place).
+	static int sourceBefore = -1;
+	static int chooserFrame = -10;
+	if (sourceBefore >= 0 && (!selectDisc || frameNow > chooserFrame + 1))
+	{
+		switchSource(sourceBefore, false);
+		sourceBefore = -1;
+	}
 	chooseSource();
+	if (selectDisc)
+	{
+		if (sourceBefore < 0)
+			sourceBefore = lib.source;
+		chooserFrame = frameNow;
+	}
 	refreshGames();
 	// Home is this screen's too: bp_home.cpp has it.
 	if (!selectDisc && tab == TabHome)
@@ -4835,7 +4914,7 @@ void libraryScreen(bool selectDisc)
 			if (in.down || in.back)
 				chipFocus = -1;
 			else if (in.accept)
-				chooseChip(chips[static_cast<size_t>(chipFocus)]);
+				chooseChip(chips[static_cast<size_t>(chipFocus)], !selectDisc); // (the chooser's places are not the library's)
 		}
 		else if (v == Shelves && !lib.shelves.empty())
 		{
@@ -4928,8 +5007,10 @@ void libraryScreen(bool selectDisc)
 		// The touch pad goes through the views.
 		if (in.touch && lib.source != DiscDrive)
 		{
+			// (It goes on from the view that is shown, a quick view's too.)
+			const int viewShown = std::clamp(options().view, 0, static_cast<int>(ViewCount) - 1);
 			quickLeft();
-			options().view = (std::clamp(options().view, 0, static_cast<int>(ViewCount) - 1) + 1) % ViewCount;
+			options().view = (viewShown + 1) % ViewCount;
 			saveOptions();
 			toast(std::string("View: ") + viewNames[options().view], 1.6f);
 		}
@@ -4974,7 +5055,7 @@ void libraryScreen(bool selectDisc)
 			{
 				const int n = static_cast<int>(sources.size());
 				const int at = static_cast<int>(std::find(sources.begin(), sources.end(), lib.source) - sources.begin()) + (in.r1 ? 1 : -1);
-				switchSource(sources[static_cast<size_t>((at + n) % n)]);
+				switchSource(sources[static_cast<size_t>((at + n) % n)], false); // (the chooser's places are not the library's)
 				// It comes in from the side the button points to, also when it went round.
 				entranceSide(in.r1 ? 1.f : -1.f);
 			}

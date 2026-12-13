@@ -12,13 +12,13 @@
 #                                             patch) back to ps5.patch
 set -euo pipefail
 pgs_url=https://github.com/Arntzen-Software/parallel-gs.git
-pgs_revision=cc6184af7e0c03da603045ca371ffa5dae9b0655
+pgs_revision=e687f142dfdbe5ce43539528a45496023f74fa2d
 granite_url=https://github.com/Themaister/Granite.git
-granite_revision=16e7395f6a4858c1783dbf6f521f90b9d5f82ac5
+granite_revision=3b24327a2ab3613b97c8a84c67952aa4907206a1
 volk_url=https://github.com/zeux/volk.git
 volk_revision=47cddf7ed97b94118a08aacb548a411188e016cc
 headers_url=https://github.com/KhronosGroup/Vulkan-Headers.git
-headers_revision=11d6898377797e07dbd543aaaa367e4465074597
+headers_revision=6802bb4733b63ed5efd3adb308a6c885ef180ea1
 ps5=$(cd "$(dirname "$0")/.." && pwd)
 root=$(dirname "$ps5")
 tree="$root/vendor/parallel-gs"
@@ -59,7 +59,9 @@ checkout "$volk_url" "$volk_revision" "$tree/Granite/third_party/volk"
 checkout "$headers_url" "$headers_revision" "$tree/Granite/third_party/khronos/vulkan-headers"
 # def-jam-vendetta-recomp's changes (paraLLEl-GS's files), committed so that --export writes only ours
 git -C "$tree" apply "$vendetta"
-git -C "$tree" -c user.name=crux2 -c user.email=crux2@local commit --quiet -am "def-jam-vendetta-recomp's changes"
+# (its new files too: --export then leaves them out of ps5.patch)
+git -C "$tree" add -A gs
+git -C "$tree" -c user.name=crux2 -c user.email=crux2@local commit --quiet -m "def-jam-vendetta-recomp's changes"
 if [[ -f $patch ]]; then
 	# (Granite's part goes to Granite's own tree)
 	python3 - "$patch" "$tree" <<'EOF'

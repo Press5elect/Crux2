@@ -70,15 +70,35 @@ bool PosixFiles::List(const std::string& folder, std::vector<Entry>* out)
 	DIR* const dir = opendir(folder.c_str());
 	if (dir == nullptr)
 		return false;
-	while (const dirent* d = readdir(dir))
+	for (;;)
 	{
+		// readdir returns NULL at the end and on an error: errno tells them apart.
+		errno = 0;
+		const dirent* d = readdir(dir);
+		if (d == nullptr)
+		{
+			const int err = errno;
+			closedir(dir);
+			if (err != 0)
+				out->clear(); // a partial list is not a list
+			return err == 0;
+		}
 		if (std::strcmp(d->d_name, ".") == 0 || std::strcmp(d->d_name, "..") == 0)
 			continue;
 		Entry e;
 		e.name = d->d_name;
 		struct stat st;
 		if (stat(Join(folder, e.name).c_str(), &st) != 0)
+		{
+			// Gone since readdir (ENOENT) is skipped; any other failure means the list is not complete.
+			if (errno != ENOENT)
+			{
+				closedir(dir);
+				out->clear();
+				return false;
+			}
 			continue;
+		}
 		e.folder = S_ISDIR(st.st_mode);
 		e.size = e.folder ? 0 : static_cast<uint64_t>(st.st_size);
 		out->push_back(std::move(e));
@@ -178,6 +198,12 @@ bool PosixFiles::CopyFile(const std::string& from, const std::string& to, uint64
 			moved(static_cast<uint64_t>(got));
 	}
 	close(in);
+	// The data must reach the drive before the file is renamed into place: a failed fsync is a failed copy.
+	if (ok && fsync(out) != 0)
+	{
+		*error = "cannot write " + to + ": " + std::strerror(errno);
+		ok = false;
+	}
 	if (close(out) != 0 && ok)
 	{
 		*error = "cannot write " + to + ": " + std::strerror(errno);

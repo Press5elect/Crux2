@@ -11,6 +11,16 @@ item is done or something new is learned; delete what no longer applies.
   anything from it is in the tree.
 - b075fe1 and the work after it are Unreleased ([`CHANGELOG.md`](../../CHANGELOG.md)). **Nothing of
   it has run on a console**; the host tests and the interface crawl pass.
+- After v1.0.26 (2026-12-07, Unreleased): PCSX2's pin moved to master `8f1e37b` (17 commits, `ps5.patch`
+  applied without a conflict), then on 2026-12-11 to `cf68d51` (16 more; the one conflict, `VUops.cpp`, is
+  upstream's interpreter sticky-flag fix, which Crux2's accurate VU flags already do: Crux2's side kept) and the SDK's to `88d6e41`; texture upscaling by RTE (below). PS2Recomp is
+  left at `e563698`: its upstream's next commit (`ccc1655`, one commit of 14,000 lines) conflicts with
+  def-jam-vendetta-recomp's patch in 16 files, so `check-sources.sh` reports it behind until that patch is
+  rebased (crux2recomp's own job). None of it has run on a console. On 2026-12-12 upstream was 26 commits
+  ahead (`a25c97a`) and the patch conflicted in 18 files (93 places): still held, built with
+  `PS5PX_ALLOW_STALE=1`. paraLLEl-GS moved that day to `e687f14` (Granite `3b24327`): both patches applied
+  as they were; `fetch-parallel-gs.sh` now commits def-jam-vendetta-recomp's new files too, so `--export`
+  no longer copies them into `ps5.patch`.
 - The pins were moved on 2026-11-15 (PCSX2 master after v2.9.179, PS5_Vulkan
   `7f492b4`, the SDK `3345cde` with upstream v0.45's C++ runtime, PS2Recomp `e563698`); `check-sources.sh`
   reports every source current. None of it has run on a console. Save states from before don't load.
@@ -125,15 +135,15 @@ item is done or something new is learned; delete what no longer applies.
 
 ## To do (the owner's list)
 
-- **Restore the sandbox helper's reference-count fix** (`fd0a129`, 2026-11-05, from OGBox 0.0.2).
-  The helper for USB drives (`ps5/elevation/payload/main.cpp`) writes the console's root vnode into
-  the title's `fd_rdir` and `fd_jdir` without references: every elevated run's exit releases two it
-  never took, and after many exits with USB drives on the console can go down. The fix was undone
-  by the revert to v1.0.18 (`883c832`) and is in neither v1.0.19 nor v1.0.20. It still applies
-  cleanly (`git diff fd0a129^ fd0a129 | git apply --check`): three files, the helper, its
-  `protocol.hpp` (protocol version 2, `ok_unbalanced`) and `ps5_platform.cpp`; keep v1.0.19's
-  "asked again for a few seconds" retry in `ps5_platform.cpp`. Kernel-side code that cannot be
-  tested on a PC: a test build for the owner before any release.
+- **The sandbox helper's reference-count fix: restored (2026-12-12), to check on a console.**
+  `fd0a129` (from OGBox 0.0.2, which still ships the same code) applied again: the helper trades its own
+  counted references on the console's root with the title's on the sandbox, so neither exit releases
+  references it never took (protocol version 2, `ok_unbalanced` when the helper's root is not the
+  console's). The released v1.0.19's retry (`elevation.cpp`: up to 16 connection attempts) is kept as it
+  was. Built and checked on the PC only (the helper's ELF check, host tests, release
+  check). On a console: the boot log's elevation line says `granted` (not `granted the old way`); USB
+  drives and shares as before; many quits and restarts of Crux2 with a USB drive in, without the console
+  going down.
 - The profiler's sync-wait statistics (`b51d391`: `ps5_sync_stats.h`, hooks in PCSX2's `MTGS.cpp`,
   `MTVU.cpp` and `Memory.cpp`, about 94 lines) were not brought back either; the owner left them
   out on 2026-11-16.
@@ -309,7 +319,7 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
 - `profile` runs sample the split's DRAW thread ("GS draw") as `drawing`; before, only the thread that
   reads the packets was sampled with the split on.
 
-## Out of graphics memory at 8x (2026-11-28): under investigation
+## Out of graphics memory at 8x (2026-11-28): Mesa patch 0024 in, to check on a console
 
 - The owner's log of SLUS-21613 at 8x (B5.6): at scene changes the texture cache made 67-138 full-size
   5120x3584 targets in 10 s (5-10 GB; the allocations are an inlined `Target::ResizeTexture` in
@@ -418,10 +428,329 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
 - Not done: a Big Picture page for the JVS bindings (they are in `[JVS]`; the defaults are written once), the
   drum (Taiko) sensors have no default buttons, the touch panel games' touch.
 
-## Known problems
+## Texture upscaling by RTE (2026-12-07): 4x and 6x shown on a console
 
-- PCSX2 `f17c4c8` shows **Depth Feedback Mode** (`EmuCore/GS` `DepthFeedbackMode`: None, Auto, Depth,
-  Depth as RT) in its own menu; Crux2's settings have no row for it yet (the core has the setting).
+- FSRCNN and Real-ESRGAN (2026-12-12, RTE `4f39051`; not run on a console in Crux2): Texture Upscaling Filter
+  gains FSRCNN (3) and Real-ESRGAN (4); new FSRCNN Precision (`TextureUpscaleFp16`, Half by default) and
+  FSRCNN Loading (`TextureUpscaleSpread`, Edge-Keeping First by default), OGBox's defaults from its console
+  runs (builds IM, IN, IO). The spreading is RTE's own now (`Config::spread` in `TextureScheduler`, made for
+  this): the edge filter's image first, the network's in its place in frames that make no new image, within
+  2 ms of GPU time a frame by RTE's learnt costs; Real-ESRGAN one network at a time over several frames
+  (sources up to 512 x 512; larger keep the edge filter's). The upgraded image comes through the same
+  eviction hook (`hooks.evicted` shows the entry's own texture, its next draw takes the new image), and
+  `canMake` is asked before each network step, so PCSX2's render pass is ended first. Both keep alpha from
+  the edge filter, so `alpha_minmax` stays true. PCSX2's device enables `shaderFloat16` through
+  `VK_KHR_shader_float16_int8` where offered (`GSDeviceVK::PS5Float16`; PCSX2 asks for Vulkan 1.1);
+  nothing of PCSX2's uses it. The 10 s line adds the measured frames' GPU total and longest, and with
+  spreading a second line (redone, could not be, networks, the learnt cost).
+- Checked on the PC: RTE's scheduler test (the order, the budget, a network let go when its texture
+  changes, a refused one) and its backend test on lavapipe (Mesa main): FSRCNN and Real-ESRGAN spread at 4x
+  end as the same images as made at once, against the references (all 8 suites; gcc, clang `-Werror`, the
+  sanitizers); the title builds (identity `fbac5c558c03fbf8`); host tests, the crawl and the inventory (the two
+  new rows and the filter's two new choices blessed); the release check (288 files).
+- To check on a console: FSRCNN and Real-ESRGAN at 4x and 6x (the `rte:` lines: `redone by`, the network's
+  ns, `let go`); no flicker when an image is replaced; frame times while an area loads against Edge-Keeping;
+  `rte: ... FSRCNN yes, in half precision` in the caps line; a save state and a game change with a network
+  in flight.
+- Flat textures with Real-ESRGAN (2026-12-12, the owner's boot log of build 71cc5f763f037d44, SLUS-21423 at
+  6x and 4x): about half the textures redone in the first minutes, then every network let go (`networks N
+  begun, N let go`, 0 redone) while 200-600 textures a window came back `reused`: PCSX2's hash cache drops
+  an entry unused for 30 frames and makes it again (a new RTE object), and RTE let a network go when its
+  object went. Also 34 textures of 1024 x 1024 and 43 of 512 x 726 were over Real-ESRGAN's 512 x 512 and
+  kept the edge filter's image, and the learnt cost swung from 13 to 1946 ns (tiny steps measured with the
+  game's work before them). RTE `7a0f59e`: a network belongs to its edge-filter image (kept while that is;
+  the last layer and the image wait for an object of its texels, let go after 600 frames without one);
+  layers in row bands with `vkCmdDispatchBase` (sources up to 1024 x 1024, 256 MiB of activations, one
+  network at a time); the cost learnt only from steps of 256 Ki layer texels and more. Checked on the PC:
+  RTE's tests on lavapipe with validation (a banded network gives the same bytes as one recording; a
+  network outlives its object in the scheduler test). On the console (2026-12-12, the owner's boot log of
+  build 4bdd373ae11c1df6, SLUS-21423 at 6x, 4x upscaling): 75 to 185 redone a 10 s window, 0 let go while
+  playing, the cost steady at 11.9 to 12.6 ns, 1% low 59.3 a second. Left: one RTE frame of 54.6 ms (a
+  present of 450 ms) when the first two 1024 x 1024 networks began at the loading screen (the build before
+  had the same, 40 to 43 ms): the first layer was recorded whole in netBegin, and the edge filter's
+  4096 x 4096 image is made in one go too. RTE `a28ca56`: `netOpen`, the first layer in netWork's bands
+  (the scheduler counts 34 layers). Checked on the PC (lavapipe, validation: 0 messages, the same bytes as
+  one recording). Not run on a console. RTE `c719d1f`: the edge filter's first image in row bands too
+  when its cost is over `spreadMs` (`partOpen`, `partWork`, then `make` with the part for the other
+  levels; one at a time; the game's texture shown till then; let go after 600 frames without an object
+  of its texels); the 10 s log has `rte: N large images begun in row bands (N let go); the edge filter N
+  ns a texel`. Checked on the PC: every level the same bytes as one recording for EdgeLanczos2, Lanczos3,
+  Easu and Xbrz, validation 0 messages, the scheduler test. Not run on a console: how long a large
+  texture shows the game's own image (4096 x 4096 at 4 ns a texel: about 34 frames, half a second) is
+  to be seen.
+  The owner's boot log of that build (2026-12-12, c09336daa912867f): the loading screen's RTE frame 1.83 ms
+  (was 54.6), 7 large images in bands, none let go; Real-ESRGAN 81 to 174 redone a window; 1% low 59.3,
+  0.1% low 41.2 a second. But the layer's cost was never learnt (-1.0 all run: no frame of bands reached
+  256 Ki layer texels), so Real-ESRGAN kept the 25 ns guess (about twice the 12 learnt before), and the
+  edge filter's cost swung from 0.2 to 38 ns, FSRCNN's from 4 to 114. RTE `630e615`: costs learnt from the
+  sums of frames (1 Mi texels each). Checked on the PC (both learnt from sums of small frames in the
+  backend test). Not run on a console.
+- Keep Improved Textures (2026-12-12, `TextureKeepImproved`, off by default, OGBox's build IP): each
+  Real-ESRGAN image's level 0 is copied to a host buffer in the frame that made it, handed to
+  `GSTextureReplacements::SaveImproved` once the frame's fence passed (`PS5DeferCleanup`), and written as a
+  PNG under PCSX2's replacement name on the replacement worker thread (`.part`, then renamed), once a name;
+  `PS5Extras::SavedTexturesFolder` picks the folder (a USB drive holding it, else the first drive, else
+  the title folder; never a share). At the game's start the folder is read after the pack (a name in both
+  is the pack's) and, without a pack, precached; replacements are not RTE's, so they are shown as they
+  are. Replacement loading's gates go through `GSTextureReplacements::Loading` (Load textures, or this).
+  Checked on the PC: it builds; nothing of it runs here. To check on a console: Real-ESRGAN at 4x with it
+  on, a minute of play, then the game again: `saved textures: ... N there, N of them read`, the textures
+  sharp at once, fewer `networks begun`; the files on the USB drive.
+- The quick menu's pinned actions for a game (2026-12-12): the picture presets wrote the game's own values
+  after `closeOwn()` (the crawl, after the rows of 2026-12-11 and 12 moved its walk); a game's action now
+  runs with them open. Crawl and host tests pass.
+- Not done: xBRZ is not offered (PCSX2 has no point-filtered-texture
+  signal at the hash cache, and OGBox's run found little for it).
+
+- Second console run (test build 661fe26f29e30179, five games at 6x, Edge-Keeping): visibly sharper than 4x
+  (the owner). Held 658-2047 MiB; one game (SLUS-21351) filled the 2 GB budget and evicted 1-33 images every
+  10 s. Every game's images were let go at its close ("let go with the game"), the next started at 0. The
+  remaining "failed" equal the "too small or large" count (0-3 every 10 s): size, as suspected. GPU 0.01-2.17 ms.
+  Open: in SLUS-21351, automatic quality stepped down 9x -> 7x (speed 83%, graphics chip 100%) while RTE made
+  about 140 images in each of two 10 s windows; whether RTE caused it needs the game with upscaling Off. The
+  largest free run of direct memory fell from 7.6 to 5.4 GB after that game and came back to 6.4 GB (RTE makes
+  one allocation an image, about 1000 there): a sub-allocator if it keeps falling over long sessions. The
+  default stays Off: the owner's preference (enhancements are the user's choice) against rule 7's 2026-11-28
+  decision, asked 2026-12-07.
+
+- First console run (test build 74303bbe6bf0f660, 2026-12-07, two games at 4x): images made and shown (up to 61
+  and 133 at once), all three filters and changing them while a game ran, GPU 0.01-0.86 ms in a 10 s report,
+  244 and 591 MiB held, nothing evicted, a clean exit. Found: the second game started with the first's 160 MiB
+  (RTE was not let go between games), the log doubled RTE's own `rte: rte:`, and 2-27 "failed" every 10 s in
+  one game, most likely textures under RTE's 16-texel floor (the game made 8 x 8 ones). Not known: how it looked,
+  and the frame rate against Off (no run without it to compare).
+- Next test build (661fe26f29e30179): 6x (RTE `e3bcec4`: level 0 and two halvings, 6x, 3x and 1.5x, none the
+  game's size; 2 GB budget; a texture over 2048 at 6x gets 4x), a 4-texel floor (`minSide`), RTE let go when a
+  game closes (`Crux2RteGameClosed`, beside the pool purge), the doubled prefix gone, and a count of new textures
+  too small or large in the 10 s line. RTE's tests on lavapipe: 6x against the CPU references (largest
+  difference 1); its plan against OGBox's for 619080 cases, 0 differ (2x and 4x unchanged). Lavapipe from the
+  distribution (Mesa 25.0) fails 16 of the BC block comparisons before and after the change (README: none on
+  Mesa main).
+
+- RTE (Runtime Texture Enhancement, `vendor/rte` by `ps5/tools/fetch-rte.sh`, pinned at `e3bcec4`, now `4f39051`) on the hash
+  cache: `GS/Renderers/HW/GSTextureCache_RTE.cpp` in the patch, following RTE's audit of Crux2
+  (`docs/phase0-audit.md` sections 4 and 7 in RTE). Settings > Picture > Graphics > Texture Upscaling (Off, 2x,
+  4x, 6x; `[EmuCore/GS] TextureUpscale`), its filter (`TextureUpscaleFilter`: Edge-Keeping, FSR 1, FSR 1 +
+  Sharpening) and sharpening (`TextureUpscaleSharpness`). Off by default until a console shows it (rule 7).
+- How: an entry the hash cache makes for its own RGBA8 texture of one level becomes an RTE object (its key the
+  HashCacheKey folded to 64 bits); each draw that samples it touches it (`GSRendererHW`, after `LookupSource`,
+  with CLAMP's WMS/WMT as RTE's clamp bits); at VSync, before the present, RTE records the due images into the
+  frame's command buffer after its draws (the render pass ended only on a frame that makes one), and a touched
+  entry whose image is ready shows it through a `GSTextureVK::Adopt` wrapper, as `InjectHashCacheTexture` swaps
+  a pack's texture in (`m_src.SwapTexture`). The entry keeps its own texture (`rte_native`); RTE's budget
+  evicting an image, the entry leaving the hash cache, a pack's texture arriving or the setting changing puts
+  it back first. RTE's retired objects go through `GSDeviceVK::PS5DeferCleanup` (the frame's fence); turning
+  it off or changing the filter submits and waits once, then RTE frees what it holds.
+- Left out on purpose: mipmapped entries (RTE puts its larger levels above the game's level 0, which PCSX2's
+  explicit LOD would read as the game's level 1), paltex (UNorm8) entries, packs' textures, targets and
+  depth (no hash entries), paraLLEl-GS (no texture cache), Lanczos-3 (it can overshoot the entry's
+  `alpha_minmax`, which PCSX2's alpha test optimisations trust; Edge-Keeping and EASU clamp to the nearest
+  texels).
+- Checked on the PC: the title compiles and links with RTE; the inventory (three new rows, nothing lost) and
+  the words check. Not checked anywhere: RTE's GPU work on PCSX2's device.
+- To check on a console: the boot log's `rte:` lines (the device's caps, then every ten seconds images made,
+  memory, GPU ms); textures visibly sharper in a 2D-heavy game and a 3D one at 2x and 4x; no wrong textures,
+  flicker or missing ones as images arrive (a second after a texture first shows) and when the 1 GB budget
+  evicts; frame rate against Off; turning it off and on, and changing the filter, while a game runs; a game
+  with a texture pack (the pack wins); a save state loaded (the hash cache is emptied: RTE's entries go with
+  it); draws through PCSX2's shader-side sampling (palette, region clamp), where the larger texture can
+  shift the mip level chosen.
+## From LWTS-Dev's pcsx2-performance (2026-12-10): fixes and disc speed built, untested on a console
+
+- Taken: the EE recompiler's constant DIV (HI was 0xFFFFFFFF for a negative quotient), SIF1's TIE bit,
+  SPU2's sample cache after a wrapped DMA write, `1 << TW` for a height in `GSTextureCache.cpp`, the
+  texture copies' sort (a strict weak ordering, the preload first), the GIF FIFO-full return (accepted
+  and charged apart), the emitter's r12/r13 bases, the Vulkan readback's barrier offset and invalidated range
+  (every copy since the last Map), FXAA's flat-area exit and exact neighbour texels under Vulkan. Disc seek and read speed (`DiscSeekRate`,
+  `DiscReadRate`, 1x by default) with the host wait logged under `CdvdVerboseReads`.
+- The EE recompiler's small changes (same results, shorter code): `recDivideByConstant` for DIV, DIVU, DIV1 and
+  DIVU1 with a constant divisor (checked against the division path for 4.4 million cases on the PC), ANDI 0xFF/0xFFFF
+  as MOVZX and 32-bit otherwise, `recAddressToArg1` (an LEA for loads and, Crux2's addition, stores), the repeated LUI
+  skipped, INC for a one-cycle block. Not taken: the text pointer at `fpuRegs.fpr[0]` (shorter cycle and FPU
+  accesses, longer GPR ones: measure the code size first) and the 400-600% cycle scaling.
+  All behind `[EmuCore/CPU/Recompiler] PS5LeanEECode` (on; read at each recompiler reset, logged as
+  `EE: lean code on/off`).
+- The owner's `profile all` run of SLUS-21423 (2026-12-11, build 46a41f91, the city): the emulation thread on a
+  processor 96-98% of the time at 77-100% speed. Of it: EE blocks 30-33%, `recEventTest` itself 25% (the event
+  test with the hardware it inlines: offsets +0xf72, +0xd56, +0x3e7, +0xb38 to disassemble on that build),
+  `vifCode_DirectHL` 17% (PATH2 GS data copied to the GS thread, 6% of it in a system copy), the SPU2 mix 5%,
+  microVU0 2-3%, IOP blocks 3%. The EE recompiler's share is the game's code: the shorter encodings cannot
+  account for the load. To find: what in `recEventTest` costs a quarter of the thread.
+- `recEventTest` read on a rebuild of that build (clang 23.1.8 07d1eed783f3, the same sources, PGO profile and RTE; only
+  RADV's archive differs, so offsets move by a few bytes): both `recEventTest`s (iR5900.cpp's and iR3000A.cpp's, 67 KB
+  each) are `_cpuEventTest_Shared` with the DMA handlers inlined. The hot offsets are VIF1's DMA: the chain tag's read
+  (`dmaGetAddr`, `vif1SetupTransfer`'s TTE copy), VIF1_STAT/FQC from D1_QWC, the GIF unit's path checks, and
+  `TESTINT`'s rescheduling of interrupts not yet due (stores to `cpuRegs.nextEventCycle`). Spread thin over the
+  function: the event test runs very often, each time a little VIF1 work. Not wasted bookkeeping; no exact change
+  removes it. What decides the fix is how often it runs and why: the `events:` line (2026-12-11), printed with each
+  test window (a `profile all` run): event tests a second, those that ran no handler, ran the IOP, updated the
+  counters, asked for the next one in 48 cycles for the IOP, scans run again at once, and the busiest handlers.
+- The owner's run with the `events:` line (build 1f1891c8, SLUS-21423 at 180%, the city): 1.4-1.8 million event
+  tests a second, 1.2-1.6 million of them running the IOP; VIF1's handler 2.8-3.5 million times a second (99.9% of
+  all handlers), with as many scans run again at once (each tag's setup, under 4 cycles); the IOP's 48-cycle
+  reschedules a few hundred, the counters 33 thousand. One event test for each VIF1 chain tag, about every 200 EE
+  cycles.
+- **Graphics DMA Batching** (`[EmuCore/Speedhacks] PS5Vif1Batch`: off, 256, 1024, 4096 EE cycles; 4096 by default
+  since the owner's run of build d977d2db: SLUS-21423 at each size from the smallest up, four other games at 4096,
+  nothing wrong seen): `PS5Vif1Schedule` (Vif1_Dma.cpp) takes the place of vif1Interrupt's two plain
+  `CPU_INT(DMAC_VIF1, g_vif1Cycles)`: while a scan's debt plus the tag's cycles stays under the limit, the cycles go
+  into the debt and the next tag runs in the same scan (CPU_INT's under-4-cycles path); past it, the next VIF1 event
+  is scheduled for the tag's cycles plus the debt. The debt is cleared at each scan's start: a batch that the scan
+  ended (the DMA's end, a stall, a GIF path wait scheduled by its own CPU_INT) is not charged, so such a DMA ends up
+  to the limit early. VU waits, GIF path waits and stalls keep their timing. To check: the `events:` line's event
+  tests and VIF1 handlers a second, the EE %, and the game's look, at each size.
+  In that run SLUS-21423's first two runs (the smallest sizes) fell behind for a few seconds (a `slow:` line at
+  85%, EE 100%); the last two (1024, 4096) held full speed (100% on average, 1% low 59.7 fps). The boot log did not
+  say which size each run had: the boot log's `emulation:` line at each game's start now names the EE cycle rate,
+  cycle skip, batching and Lean EE Code. Still unmeasured: how much EE time it saves (a `profile all` run's
+  `events:` lines, Off against 4096).
+- To check on a console: FXAA on (edges, the picture's border); a game that reads the GS back (readbacks
+  in the boot log's perf lines); a game's loading at 32x seek against 1x; one game that streams while playing,
+  from a share, with the wait in the log; a PS2 game at 1x as before.
+- Left for later: the fork's `GetMemUsage` (format size and mipmaps counted; Crux2's memory budgets
+  would need measuring again), the texture fetch before the ROV interlock (behind a default-off setting,
+  measured at 6x), the "cached" disc speed on Crux2's disc cache with a budget (not the fork's whole-image
+  allocation), the IOP RAM shrink (about 120 MB if the shared mapping is committed: read the boot log's
+  memory lines first; every IOP DMA must wrap), VU1 clock and fast graphics DMA.
+- Not taken: the fork's ordered alpha test (Crux2's ROV already covers it), its NVIDIA-only barriers, the
+  adaptive texture cache, EE above 300%, the disc worker delay HLE, the CHD reader rewrite, its save state
+  record.
+
+## Code read-through for bugs (2026-12-13): two rounds fixed, untested on a console
+
+Nine areas read by separate readers (network, `bp_pcsx2.cpp`, host and platform, input and audio,
+PCSX2 core patch, settings and quick menu, storage and shares, graphics port, library and drawing);
+each finding checked against the code before it was fixed. Checked on the PC: host tests, the
+interface crawl and inventory, the shots run, the compute-effect and shader-preset tests, the build.
+
+Fixed, to check on a console:
+- Storage: a restore refuses a game start while it runs, and a restore's row refuses while a game is
+  starting (`PS5Backup::Restoring`); a card put aside is copied when it is on another drive (EXDEV);
+  a backup missing a memory card file fails instead of finishing as whole; SMB and FTP `StoreFrom`
+  move the old file aside to `.old` instead of deleting it first, and put it back if the rename fails;
+  SMB takes ENOSPC/EDQUOT/EROFS/EFBIG/ENOTEMPTY as the server's answer, not a lost connection; share
+  listings drop names that are empty, `.`, `..` or hold `/`, `\` or control characters; `writeShares`
+  moves the old file aside before renaming; extracted pack files unlink the target before the rename;
+  `PosixFiles::List` fails on readdir/stat errors; pack copies are fsynced before the rename; the
+  disc-image encoders wait for their workers before freeing codec state.
+- PCSX2 core: CASMode clamp includes NIS; `RenamePath` no longer unlinks `new_path` when a rename that
+  succeeded fails its size check; `OpenCFileTryIgnoreCase` fills `Error` on its retry; the two-block
+  wait-loop detection rejects a loop whose load writes a register the iteration read (a list walk).
+- Interface: the quick menu hands the game's Own layer to the settings instead of closing it; the pages
+  cache key includes the game and the quick menu builds pages for the running game; GreyBars per game
+  is read for the running game (`greyBarsNow`; it opens the game's own settings once a run to read it)
+  and a PS5UI combo reloads the options; the fingerprint after a pinned action is taken with Own open;
+  changed OneGame rows use `gameHasOwn`; arcade games counted on their own; focus kept by id on a
+  rebuild; the disc chooser restores the library's place; shelf focus kept by name; leaving a quick
+  view by hand restores its sort (changed in round 2); the quick view in the shelves key; a quick view's
+  empty part marked (changed in round 2); hide applies to every disc of a set; the wallpaper index is checked.
+- `bp_pcsx2.cpp`: an update ready during a game installs after it; `--exit-after-game` uses `quit()`;
+  failed reads (texture-pack switch, cheats) no longer overwrite the file; a thin wallpaper scales to
+  at least one pixel; disc art is asked for only when it is fetched.
+- Host and network: `ReadWantsUSB` and `ReadLogAlways` read the data folder's ini (before elevation
+  only `/data/crux2` can be seen); a failed settings save is retried after the delay; `ps5px_notify`
+  uses a local buffer; covers over 16 MiB are dropped (the size is known only once received); the
+  update download checks its limit and its cancel while it arrives; the pack list is cached only when
+  it holds packs; the recommendations stamp is written after a good fetch; a waiting web connection
+  that hung up is closed.
+- Input and audio: music turned off releases it even while a track loads; the game mix-in tail is set
+  once; the Move's trigger and buttons are given with no controller 1; a failed USB rumble write waits
+  0.25 s before the next try; a USB pad that cannot be opened is not tried again while plugged in; a
+  failed `scePadRead` closes the handle.
+- Graphics: all seven luma levels are made (the pyramid pass writes all of them); paraLLEl-GS's
+  picture textures go back to the device on a device rebuild; shader presets: inactive members of the
+  wrong type get no semantic, and writes stay within the bound-checked size; the final pass's layers
+  are transitioned from their real layout (a write-after-read wait), not from Undefined.
+
+Round 2 (the round-1 changes reviewed, and the parts round 1 did not read), fixed, to check on a console:
+- Round 1's own changes: the running game's GreyBars is read from its INI alone (`ownBoolOf`), not by
+  opening its settings (no hitch at a game's start); `Restoring()` covers only the card phase, and the
+  restore's stop also sees a start that is asked for (`PS5BootPending`); leaving a quick view by hand keeps
+  its sort, "All games again" restores the one before; quick views write "." for an empty part again
+  (older builds read them), "\x01." for a lone "."; a USB pad that failed to open is tried every 5 s;
+  a leftover `.old` is put back when its file is missing (SMB, FTP, shares file); extracted pack files
+  move the old one aside; the update download's limit says 413 ("larger than an update can be");
+  `RenamePath` puts the aside back when neither path is there.
+- Memory cards and updates: one busy state for changing a card, the card sync and a restore; the sync's
+  console-side reads and writes go through `PS5Cards::Guarded` (the write guard a game start waits on);
+  exporting a card goes through the same checks and uses the place list that was shown; a download is
+  refused while `.update/journal` waits for `Recover()`.
+- Modules, fixes, network: a native module is written with `WriteWholeFile`, compared by its bytes and
+  loaded again when its file changed (a game with a module on a share reads it over the network at each
+  start); the module loader checks every range it reads; a refused game-fix line keeps the file fetched
+  before; `WriteOver` fails on fsync/close errors; interface addresses are copied by `sa_len`.
+- Crash handling: SIGSYS and SIGTRAP are raised again after the report so the title ends; the report is
+  claimed atomically, a second thread waits up to 10 s; the sampling handler keeps errno; the crash's
+  settings save gives up if the settings lock or a save is in progress (`settings_file_busy`). Left: PCSX2's
+  own INI writes take `s_ini_load_save_mutex`, which the crash save cannot test, and a crash in the
+  allocator can still hang that save.
+- PCSX2 core: soft dot-product fusion stops at the instructions analysed (blocks of one instruction);
+  ACSRAM keeps its lock after a short read and closes its file; VU0 soft COP2 ops run under the soft MXCSR
+  when the EE rounding is not the default (nothing changes at the default), and the add lane repair
+  kernel restores the soft value; ACRAM bank pointers are saved in arcade states (older ones still load).
+- GS and presets: a temporary source leaves `m_mip_sources` when it is deleted (a use after free);
+  `PS5FreeStaleTargets` asks again before each free; `PS5FinalEnd` draws the picture the SDR way and
+  turns HDR off when its layers' framebuffers are missing; the preset preprocessor counts `?:` depth and
+  limits a macro's replacement.
+- Smaller: the intro video's rows at the header's width; a screenshot never overwrites the 99th name of
+  a second; a keyboard whose reads fail three times is opened again; the GS counters line clamps.
+
+After the rounds, from a boot log (2026-12-13): an automatic backup begun when a game closed was still
+copying the cards (61 files, 503 MB to a share) when the next game started and opened its card. The cards are
+one set, so the stop is not honoured between them, and nothing saw a card written meanwhile. Each card is now
+read again when its size or time changed while it was read; still changing after three reads, the backup is not
+kept. Built and host-tested; the case itself (a game writing its card during the copy) is not in the host
+tests, and nothing of it has run on a console.
+
+Left, with the reason:
+- Sio2 `transferBytes`: resolved on 2026-12-13 (see "Save states across PCSX2 versions" below).
+- VIF1 batch debt dropped at the end of a chain (up to 4096 cycles early): a timing change that needs
+  a console to judge.
+- Cover fetches fall back to plain HTTP after any failure: the downloader reports TLS, DNS and connect
+  failures alike (-1).
+- NFS and FTP hold the share's lock for a whole transfer (SMB was fixed earlier): NFS can copy SMB's
+  unlock; FTP needs a second connection.
+- SMB/NFS reconnect throttle fails reads of open files for 15 s; `SetInUse` is one shared flag; USB
+  pads: a transient Learn failure cached as "not a pad", licensed third-party pads detached from the
+  console's service; the mic test's playback opens a second output port; card sync writes outside
+  the card write guard; the clock if the TSC goes back; the crash flush lock: all need a console.
+- `ps5_ps2_ftp.cpp` active-mode accept, `StoreFrom` on FTP when RNTO over a file is refused and the
+  connection drops between steps, Content-Range totals and recursive JSON in the pack fetch: low.
+- Round 2, left: the PS5HostSys code region's hole after `ps5_exec_free` (exit only); arcade images in
+  the game list cache (re-scan fixes it); `markSoftNonExtended` after an overflowing soft result and the
+  soft MADDA/MSUBA U flag (interpreter and recompiler agree); `CreateDisplaySurface` not asking which
+  displays a plane supports (one plane on the console); the exported card's place chosen by index from
+  the last list shown.
+
+## Save states across PCSX2 versions, and the PGO report (2026-12-13)
+
+- **Load Older Save States** (`[EmuCore] PS5ConvertOldStates`, on): states of version 9A59 to 9A5C (Crux2
+  v1.0.8 to v1.0.25) are converted as they load instead of refused. The steps, each one upstream
+  `[SAVEVERSION+]` change read from upstream's history: the pad type numbers moved up one when DualShock1
+  came in (9A5A); the CD-ROM's new `TransferRemaining` took unused bytes and is worked out on every load
+  anyway (9A5B); `VURegs::nextBlockCycles` s64 to s32 (9A5C); the FPU's 32 control registers to `fcr31`
+  (9A5D). Upstream's other changes from 9A59 to cf68d51 were checked for what they save (SPU2's KeyOn/KeyOff
+  renamed, same size and use); Crux2's own patches of v1.0.8 to v1.0.25 save nothing of their own (the VU
+  `accflag` is left out on the PS5). On the console (build `9b9d88f2a7abca9a`): a v1.0.25
+  state (9A5C: the FPU step) loaded and played in SLUS-20827 (a 5.8-minute session, closed cleanly), so the
+  setting is on by default (the owner's decision of 2026-11-28). Each conversion is now written to the boot log
+  (`save state: converting one of version ...`); the message went only to PCSX2's console before. Still to see:
+  a state of v1.0.21 or before (9A59), which goes through all four steps (the pad, CD-ROM and VU ones untried).
+- **`transferBytes` out of SIO2's part**: from v1.0.26 Crux2 saved it inside the SIO2 part, so upstream's states
+  of the same version and Crux2's failed to load in each other (found by the save-layout audit of `ps5.patch`).
+  It is now `PS5_sio2_transfer.bin`, an optional entry; a v1.0.26-or-later state (9A5D, "Unknown" as its build,
+  no such entry) is still read with it inline. An untagged upstream build's 9A5D state is the one case read
+  wrongly (it fails to load, at the next marker). To test: a state of v1.0.26 or later loads; a new state loads.
+- **The audit's other findings**, no change needed: paraLLEl-GS states load only with paraLLEl-GS on (each side
+  refuses the other's cleanly); the arcade entries are optional and ignored by upstream; a non-PS5 build of
+  the patched tree would save the VU `accflag` (dead code today: the host tests do not compile it).
+- **Pin moves**: `fetch-pcsx2.sh` warns when the pin's `g_SaveVersion` is not its `save_version=`, and
+  `check-sources.sh` says whether PCSX2's master saves states as the pin does (both 9A5D today).
+- **PGO**: `ps5/tools/pgo-staleness.py` and the build's report after a pin move ([`building.md`](building.md)).
+  Today 2.06% of the profile's counts are discarded, 1.91% in `_cpuEventTest_Shared`; a new profile at the
+  next console session brings it back to 0.
+
+## Known problems
 
 - paraLLEl-GS is slower than PCSX2's renderer in the heaviest game tested, and its picture is
   softer by design.
@@ -431,14 +760,23 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
 
 ## Partial or not ported
 
-- From the reverted v1.0.20 work (LRPS2/ARMSX2 studies), never ported: target widening for a
-  constant Z, and LRPS2's native taps for an indexed read of a scaled target. The rest of that work
-  is in history (2bf2d08 and before) and would have to be brought back.
-- From the reverted v1.0.19 work: Settings > Debug > Logs, network shares in Settings > Folders,
-  the boot log writer thread, the safety save in memory, the USB headset, CJK names: all out of
-  the tree now (`settings-text.yaml` is back, made again from the code: the interface revamp's
-  phase 1, [`settings-inventory.md`](settings-inventory.md)). b075fe1's boot log in memory overlaps with the
-  v1.0.19 log settings; reconcile before restoring either.
+- The reverted v1.0.19/v1.0.20 work of 2026-11-06 to 11-09 (not the published v1.0.19 and v1.0.20 of
+  2026-11-15/16), checked against the code on 2026-12-12:
+  - Done again in the releases: network shares in Settings > Folders (v1.0.19); the boot log kept in
+    memory, Settings > Log, written when something goes wrong or on request (in place of Settings >
+    Debug > Logs and the log writer thread); SMAA in the Anti-Aliasing row; the USB headset (the
+    microphones row: the controller's microphone or a headset); the sandbox helper's retry
+    (`elevation.cpp`) and, on 2026-12-12, its reference-count fix (above).
+  - Not needed: the five-minute safety save in memory: auto-save is off by default ([PS5]
+    AutoSaveMinutes) and saves only when set.
+  - Left out: the profiler's sync-wait statistics (the owner, 2026-11-16, above); the study work's
+    Expert switches, all off (measured EE cycles, aged-target write-back, constant-Z fills, auto-flush
+    all, the shadow-volume counter, GPU palette from target, the +4 event test): gone with the revert,
+    none shown to help on a console; target widening for a constant Z and LRPS2's native taps were
+    never finished there. All in history (2bf2d08 and before).
+  - CJK names: added again on 2026-12-12 (Noto Sans CJK JP 2.004, a subset made by
+    `ps5/tools/make-cjk-font.py`, behind Roboto in the text and bold faces). To check on a console:
+    a game with a Japanese name or description shows its letters, and the start takes no longer.
 - The interface revamp: phases 1 to 4 are in (1: the inventory, the no-loss test,
   `settings-text.yaml`; 2: every setting's words, PCSX2's word for word where it has the setting and
   in its voice elsewhere; 3: the settings' home, the eight areas, the search and the performance
@@ -464,8 +802,9 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
 
 ## Found while integrating the Porpoise ports
 
-- `ps5/tests/ps2ftp/run-ps2ftp-tests.sh` (not part of run-host-tests.sh) fails 4 of 13 checks on the
-  PC, the same before and after the networking changes: not looked into.
+- `ps5/tests/ps2ftp/run-ps2ftp-tests.sh` (not part of run-host-tests.sh; needs pyftpdlib) failed 4 of 13
+  checks on the PC when the networking changes came in. Run again on 2026-12-12 (pyftpdlib 2.x): 15
+  checks, 0 failed, in passive and active-only mode.
 - Before the Light gun choice, nothing in the interface plugged a GunCon 2 in, and
   `PS5InputSource::SetGunCon2Defaults` had no caller: the light gun worked only through a hand-edited
   ini. The choice now does both; check on the console that a light-gun game sees the gun.
@@ -488,7 +827,11 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
   piece, slow pieces restarted): untested on the console. Whether the Internet Archive throttles per
   connection or per address shows in the boot log's `texture packs:` lines every 5 s; up to N+3
   pieces (52 MiB at 10) are held in memory. `Download connections` = 1 is the old single stream.
-- CI skips the download's end-to-end test: its apt line lacks `libcurl4-openssl-dev libarchive-dev`.
-- `ps5/tests/bigpicture/run-bigpicture-tests.sh <dir> shots` reports 21 failed checks (quick menu,
-  skin, screen saver) with or without the download bar: not looked into (the crawl passes).
+- CI runs the download's end-to-end test since 2026-12-12 (`libcurl4-openssl-dev libarchive-dev` added to
+  its apt line; 36 checks pass on the PC).
+- `ps5/tests/bigpicture/run-bigpicture-tests.sh <dir> shots` passes again (2026-12-12; it had come down
+  to 3 failed checks, all the preview's): the disc's More menu has four rows now and the script still
+  went down to a seventh; and the made-up download moved on only while a screen drew its bar, which
+  the texture pack manager does not (it shows a row), so its two downloads never ended. The download
+  goes on each frame now, as the console's does on its own thread.
 

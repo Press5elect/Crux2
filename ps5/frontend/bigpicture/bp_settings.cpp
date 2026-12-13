@@ -731,6 +731,20 @@ bool changeable(const Option& o)
 	return o.kind != Option::Heading && o.kind != Option::Info;
 }
 
+// Whether the interface's options (loadOptions) are read again after the row changes: the front end's
+// rows, and a combined row with a part of the front end's (Beside a 4:3 picture's [PS5UI] GreyBars).
+static bool readsOptions(const Option& o)
+{
+	if (o.flags & Option::Front)
+		return true;
+	for (const Option::Part& part : o.parts)
+	{
+		if (part.section == "PS5UI")
+			return true;
+	}
+	return false;
+}
+
 bool isSetting(const Option& o)
 {
 	return o.kind != Option::Heading && o.kind != Option::Info && o.kind != Option::Action;
@@ -928,7 +942,7 @@ void change(Option& o, int dir, int repeats)
 			return;
 	}
 	noteChanged(o);
-	if (o.flags & Option::Front)
+	if (readsOptions(o))
 		loadOptions();
 }
 
@@ -959,7 +973,7 @@ void activate(Option& o)
 				// Few choices: the next one, round and round.
 				setChoice(o, (std::max(choiceNow(o), -1) + 1) % std::max(n, 1));
 				noteChanged(o);
-				if (o.flags & Option::Front)
+				if (readsOptions(o))
 					loadOptions();
 				break;
 			}
@@ -979,7 +993,7 @@ void activate(Option& o)
 				else
 					setChoice(copy, chosen - offset);
 				noteChanged(copy);
-				if (copy.flags & Option::Front)
+				if (readsOptions(copy))
 					loadOptions();
 			});
 			break;
@@ -1005,7 +1019,7 @@ void reset(Option& o)
 		clearOwn(o);
 		noteChanged(o);
 	}
-	if (o.flags & Option::Front)
+	if (readsOptions(o))
 		loadOptions();
 }
 
@@ -1078,6 +1092,7 @@ void noteChanged(const Option& o)
 	st.dirty = true;
 	if (!isSetting(o))
 		return;
+	logSettingChange(o, valueText(o), st.forGame);
 	std::vector<std::string> list = recent();
 	const std::string id = settingsIdOf(o);
 	std::erase(list, id);
@@ -1171,7 +1186,10 @@ void refreshChanged()
 		if (!isSetting(o) || o.kind == Option::Bind)
 			return st.forGame && o.kind == Option::Bind && hasOwn(o);
 		if (st.forGame)
-			return (o.flags & Option::OneGame) ? (o.kind == Option::Bool && be->getBool(Own, sec(o), key(o)).value_or(false)) : hasOwn(o);
+			// (A game's own row: changed when the game has a value of it, whatever its kind; a patch or
+			// cheat, when it is on.)
+			return (o.flags & Option::OneGame) ? ((o.kind == Option::Bool && be->getBool(Own, sec(o), key(o)).value_or(false)) || gameHasOwn(o)) :
+												 hasOwn(o);
 		return differsFromDefault(o);
 	};
 	for (Item& it : st.all)
@@ -1424,7 +1442,7 @@ void pinnedActivate(PinnedRow& row)
 			return;
 		setChoice(o, (std::max(choiceNow(o), -1) + 1) % n);
 		noteChanged(o);
-		if (o.flags & Option::Front)
+		if (readsOptions(o))
 			loadOptions();
 		return;
 	}
@@ -2152,7 +2170,46 @@ void settingsScreen()
 	// The flat ground (over the paused game, nearly opaque).
 	dl->AddRectFilled(V(0, 0), V(W, H), alpha(p.ground, running.valid ? 0.95f : 0.90f));
 	if (stale())
+	{
+		// (On an area's page: the same section and row again where they are, by name and id, as
+		// areaScreen() finds them; the rows of the new pages may be other ones at the same places.)
+		std::string sectionName, rowId;
+		const bool onArea = (st.view == View::Area && st.area >= 0 && st.area < static_cast<int>(st.areas.size()));
+		if (onArea)
+		{
+			const Area& a = st.areas[static_cast<size_t>(st.area)];
+			if (st.section >= 0 && st.section < static_cast<int>(a.sections.size()))
+			{
+				const Section& s = a.sections[static_cast<size_t>(st.section)];
+				sectionName = s.name;
+				if (st.row >= 0 && st.row < static_cast<int>(s.rows.size()))
+					rowId = settingsIdOf(s.rows[static_cast<size_t>(st.row)].o);
+			}
+		}
+		const int areaWas = st.area;
+		const bool rows = st.inRows;
 		rebuild();
+		if (onArea && areaWas < static_cast<int>(st.areas.size()))
+		{
+			st.area = areaWas;
+			const Area& a = st.areas[static_cast<size_t>(st.area)];
+			if (a.sections.empty())
+			{
+				st.view = View::Home;
+			}
+			else
+			{
+				int s = std::clamp(st.section, 0, static_cast<int>(a.sections.size()) - 1);
+				for (size_t i = 0; i < a.sections.size(); i++)
+				{
+					if (a.sections[i].name == sectionName)
+						s = static_cast<int>(i);
+				}
+				goTo(st.area, s, rowId);
+				st.inRows = rows;
+			}
+		}
+	}
 	else if (st.dirty || frameNow - st.changedAt > 30)
 		refreshChanged();
 	// Opened for one of its pages (the quick menu's Cheats and Patches): that page, and into it.

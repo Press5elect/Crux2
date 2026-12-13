@@ -360,6 +360,9 @@ public:
 	/// Whether Crux2 turns accurate floating point (FPU and VU0) on for this game by default.
 	virtual bool softFloatGame(const std::string& serial) { return false; }
 	virtual void closeGame() = 0;
+	/// One value of a game's own settings, read from its file alone (nothing else of the game is loaded,
+	/// and what is open as the Own layer is left as it is). Nothing when the game has none of its own.
+	virtual std::optional<bool> ownBoolOf(const GameInfo& game, const char* section, const char* key) = 0;
 	virtual std::optional<bool> getBool(int layer, const char* section, const char* key) = 0;
 	virtual std::optional<int> getInt(int layer, const char* section, const char* key) = 0;
 	virtual std::optional<float> getFloat(int layer, const char* section, const char* key) = 0;

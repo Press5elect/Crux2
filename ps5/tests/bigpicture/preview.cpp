@@ -821,14 +821,23 @@ public:
 		}
 		if (download.title.empty())
 			return download;
+		return download;
+	}
+	// A frame of the download: it goes on whether or not a screen shows its bar, as the console's
+	// does on its own thread (the texture pack manager shows it as a row, not as the bar).
+	void downloadTick()
+	{
+		if (download.title.empty())
+			return;
+		if (download.got >= download.total)
+		{
+			download = DownloadBar(); // (whole for a frame, then gone)
+			return;
+		}
 		download.got = std::min(download.total, download.got + (3u << 20));
 		download.speed = 42.5e6;
 		download.connections = 10;
 		download.secondsLeft = static_cast<double>(download.total - download.got) / download.speed;
-		const DownloadBar now = download;
-		if (download.got >= download.total)
-			download = DownloadBar();
-		return now;
 	}
 	std::string shownFolder(const char* which) override
 	{
@@ -1029,6 +1038,7 @@ public:
 		values[1].clear();
 		pages++;
 	}
+	std::optional<bool> ownBoolOf(const bp::GameInfo&, const char*, const char*) override { return std::nullopt; }
 	const std::string* find(int layer, const char* section, const char* key)
 	{
 		g_check.expect(layer == 0 || (layer == 1 && gameOpen), "a game's own value is asked for only while that game is open");
@@ -2319,6 +2329,7 @@ public:
 	}
 	void packsTick()
 	{
+		downloadTick();
 		if (collectionAt > 0 && --collectionAt == 0)
 			packsGen++;
 		if (measureLeft > 0 && --measureLeft == 0)
@@ -2620,9 +2631,9 @@ void remakeContext()
 
 bool loadFonts(const std::string& folder)
 {
-	static std::vector<unsigned char> files[4];
-	const char* names[4] = {"Roboto-Regular.ttf", "Roboto-Bold.ttf", "fa-solid-900.ttf", "Saira-ExtraBold.ttf"};
-	for (int i = 0; i < 4; i++)
+	static std::vector<unsigned char> files[5];
+	const char* names[5] = {"Roboto-Regular.ttf", "Roboto-Bold.ttf", "fa-solid-900.ttf", "Saira-ExtraBold.ttf", "NotoSansCJK-Subset.otf"};
+	for (int i = 0; i < 5; i++)
 	{
 		const std::string path = folder + "/" + names[i];
 		FILE* f = std::fopen(path.c_str(), "rb");
@@ -2649,6 +2660,11 @@ bool loadFonts(const std::string& folder)
 		ImFontConfig cfg;
 		cfg.FontDataOwnedByAtlas = false;
 		fonts[i] = io.Fonts->AddFontFromMemoryTTF(files[i].data(), static_cast<int>(files[i].size()), 15.f, &cfg, nullptr);
+		// Behind it, the letters of Japanese, Chinese and Korean names (ps5_host.cpp; both faces).
+		ImFontConfig cjk;
+		cjk.MergeMode = true;
+		cjk.FontDataOwnedByAtlas = false;
+		io.Fonts->AddFontFromMemoryTTF(files[4].data(), static_cast<int>(files[4].size()), 15.f, &cjk, nullptr);
 		static const ImWchar exclude[] = {0x1, 0xdfff, 0xf900, 0x10ffff, 0, 0};
 		ImFontConfig icons;
 		icons.MergeMode = true;
@@ -2835,10 +2851,10 @@ void shots(Harness& h)
 	h.shot("01c-disc-tab");
 	h.press(P::Triangle, 40);
 	h.shot("01d-disc-details");
-	// The disc's page has its image to make (More, Square: its seventh row); so does Square on the tab.
+	// The disc's page has its image to make (More, Square: its last row, Up from the first); so does
+	// Square on the tab.
 	h.press(P::Square, 20);
-	for (int i = 0; i < 6; i++)
-		h.press(P::Down, 4);
+	h.press(P::Up, 4);
 	h.wait(10);
 	h.shot("01d2-disc-details-image");
 	h.press(P::Cross, 20);

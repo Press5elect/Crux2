@@ -33,6 +33,7 @@ Grep the boot log for the prefix of the feature in question.
 | `display:`, `wsi/videoout:` | The output mode chosen (`display: 3840x2160 at 119.88 Hz`, or why not), VRR, HDR10 framebuffers |
 | `radv/ps5:` | Driver details, e.g. `GFX10.1 hardware workarounds on/off` |
 | `picture:`, `framegen:`, `pacing:` | FSR 1's sizes, frame generation's state and figures (every 10 s, Unreleased), pacing |
+| `interface: picture setting:` | Each Picture setting changed in the settings or the quick menu: section, row, new value, every game's or the game's own, and its key (Unreleased) |
 | `test:` | A test run's windows: frame rate, speed, the game's own rate, gaps over 40 ms, short audio writes, frames queued; EE/GS/VU/GPU and draw counts |
 | `slow:` | A game under full speed for 2 s: threads, GPU, what a frame drew |
 | `profile:` | The sampling profiler's windows ([below](#test-runs)) |

@@ -74,6 +74,20 @@ report PCSX2 "$(pin_of "$ps5/tools/fetch-pcsx2.sh" revision)" "$(head_of https:/
 tag=$(timeout 60 git ls-remote --tags --refs https://github.com/PCSX2/pcsx2.git 'v2.*' 2> /dev/null |
     awk '{sub("refs/tags/","",$2); print $2}' | sort -V | tail -1)
 [[ -n $tag ]] && info PCSX2 "newest release tag $tag"
+# Whether master saves states another way than the pin (fetch-pcsx2.sh's save_version): moving the pin
+# then needs a conversion step (pcsx2/SaveState.h), or older states stop loading.
+pin_save=$(sed -n 's/^save_version=\([0-9A-Fa-f]\{4\}\).*/\1/p' "$ps5/tools/fetch-pcsx2.sh" | head -1)
+if dir=$(fetched pcsx2 https://github.com/PCSX2/pcsx2.git); then
+    master_save=$(timeout 120 git -C "$dir" show FETCH_HEAD:pcsx2/SaveState.h 2> /dev/null |
+        sed -n 's/.*g_SaveVersion = (0x\([0-9A-Fa-f]\{4\}\) << 16).*/\1/p' | head -1)
+    if [[ -z $master_save ]]; then
+        info PCSX2 "master's save state version could not be read"
+    elif [[ ${master_save^^} == "${pin_save^^}" ]]; then
+        info PCSX2 "save states: master and the pin both $master_save (old states keep loading)"
+    else
+        info PCSX2 "SAVE STATES: master is $master_save, the pin $pin_save: a pin move needs a conversion step (SaveState.h)"
+    fi
+fi
 
 mesa_base=$(sed -n 's/.*main at `\([0-9a-f]\{7,\}\)`.*/\1/p' "$ps5/patches/mesa-27/README.md" | head -1)
 mesa_main=$(head_of https://gitlab.freedesktop.org/mesa/mesa.git refs/heads/main)
