@@ -7,12 +7,11 @@ to do next. Rewrite it in place at the next handover.
 
 ## State
 
-- The work branch, pushed, ahead of `main`. The last release is
+- The work branch, ahead of `main`; the save-state and PGO work below is committed but not pushed. The last release is
   v1.0.26 (2026-12-01). Everything since is under Unreleased in [`CHANGELOG.md`](../../CHANGELOG.md).
 - PCSX2 at the pin `cf68d51` plus `ps5/patches/pcsx2/ps5.patch`, which applies to a fresh checkout at
   the pin. RADV from Mesa `f8990a0` (`radv-crux2`), RTE `630e615`.
-- Last build: identity `7f2395cdbd8d7fb2` (developer build), commit `a03ebc3`. Nothing in the last three
-  commits has run on a console.
+- Last build: identity `9b9d88f2a7abca9a` (developer build). Nothing since `62bdb71` has run on a console.
 
 ## The last work
 
@@ -27,6 +26,15 @@ to do next. Rewrite it in place at the next handover.
    copying the cards (61 files, 503 MB to a share) when the next game opened its card. A card whose
    size or time changed while it was read is now read again; still changing after three reads, the
    backup is not kept.
+4. **Save states across PCSX2 versions, and PGO after a pin move.** Load Older Save States (off,
+   experimental) converts states of 9A59-9A5C (v1.0.8 to v1.0.25) as they load, one step per upstream
+   `[SAVEVERSION+]` change. A save-layout audit of `ps5.patch` found that Crux2 saved SIO2's
+   `transferBytes` inside PCSX2's part since v1.0.26 (upstream's states and Crux2's then failed to load in
+   each other): it is now an optional entry of its own, and v1.0.26-and-later states are still read.
+   `fetch-pcsx2.sh` warns when a pin moves over a save-state change, `check-sources.sh` compares master's
+   version, and `ps5/tools/pgo-staleness.py` (run by `build.sh` after a pin move) says how much of the
+   profile is discarded (2.06% today). BOLT was considered and not taken (`building.md`). Details and the
+   test plan: [`open-work.md`](open-work.md), "Save states across PCSX2 versions".
 
 What each round fixed, area by area, and what was left with the reason, is in
 [`open-work.md`](open-work.md), "Code read-through for bugs (2026-12-13)".
@@ -38,7 +46,7 @@ the log write could deadlock a crash handler that logs (taken out; the comment s
 updater's new 413 answer had no message; a restore could begin in the moment a game start was
 asked for but not yet running (`PS5BootPending`).
 
-## Checked on the PC (build `0f2bb9cdd90a2b5d`, and again for `7f2395cdbd8d7fb2`)
+## Checked on the PC (build `0f2bb9cdd90a2b5d`, again for `7f2395cdbd8d7fb2` and `9b9d88f2a7abca9a`)
 
 - Build without new warnings; `stage-notices.py --check` passes (289 files).
 - Host tests: all passed (with both backup suites).
@@ -46,6 +54,10 @@ asked for but not yet running (`PS5BootPending`).
   shots 0 failed.
 - Shader presets, downloads (36 checks), compute effects (337 checks, on the PC's driver), card sync
   (21 checks), game fixes: all passed.
+- For `9b9d88f2a7abca9a`: host tests, crawl 0 failed (two runs), inventory nothing lost (757 rows),
+  settings text 0 problems, release check, the PGO report end to end, the pin-move warning against a
+  tree at another version. The state conversion itself cannot run on the PC (PCSX2's core is not
+  built for it).
 - Not run: the libsmb2 VFS suite and `run-vfs-tests.sh` (no `LIBSMB2_PREFIX` on this machine). The
   torn-card case of the last fix is not in the host tests.
 
@@ -63,6 +75,9 @@ asked for but not yet running (`PS5BootPending`).
 9. A forced crash: the report is written and the title closes.
 10. Close a game whose card changed and start another at once: the backup finishes, or says the card
     was being written.
+11. Save states: one made by v1.0.26 or later, and a new one, load (a PS2 game and an arcade game). With
+    Load Older Save States off, a v1.0.22-v1.0.25 state is refused with a message naming the setting; on,
+    it loads and plays; the same for a v1.0.21-or-earlier state.
 
 ## Observations from the last boot log (build `0f2bb9cdd90a2b5d`)
 
@@ -78,7 +93,10 @@ asked for but not yet running (`PS5BootPending`).
 
 ## Next
 
-- The console results of the list above; take out whatever shows no benefit or does harm.
+- The console results of the list above; take out whatever shows no benefit or does harm. If old states
+  convert well, Load Older Save States becomes on by default (the owner's decision of 2026-11-28).
+- A new PGO profile at the next console session (the report then reads 0%), and `ps5/pgo/profile-pin.txt`
+  updated with it.
 - The items left in [`open-work.md`](open-work.md) that need a console (VIF1 batch debt, the reconnect
   throttle, USB pad edge cases, the crash save's PCSX2 lock).
 - Before a release: `ps5/tools/check-sources.sh` and move any pin that is behind, then the release

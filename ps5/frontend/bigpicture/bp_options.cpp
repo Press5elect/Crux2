@@ -1397,6 +1397,10 @@ Page advancedPage(int layer)
 	rows.push_back(toggle("Undo for a loaded state",
 		"Keeps the game's current state before you load a save state, so you can undo the load from the quick menu.", "PS5",
 		"UndoLoad", true, A));
+	rows.push_back(toggle("Load Older Save States",
+		"Loads a save state that an older build saved in an earlier format, converting it as it loads. A converted state "
+			"can behave differently from the original: save to the memory card soon after loading one.",
+		CORE, "PS5ConvertOldStates", false, A));
 	addRows(rows, be->extraRows("saves", layer));
 	rows.push_back(list("Compression method", "Sets the compression algorithm for savestate.", CORE, "SavestateCompressionType", 2, {"Uncompressed", "Deflate64", "Zstandard"}, 0, A | f));
 	rows.push_back(list("Compression level", "Sets the compression level for savestate.", CORE, "SavestateCompressionRatio", 1, {"Low (fast)", "Medium", "High", "Very high (slow)"}, 0, A | f));

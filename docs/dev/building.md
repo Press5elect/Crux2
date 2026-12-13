@@ -125,6 +125,25 @@ the console:
 3. `ps5/tools/merge-profiles.sh <files or folders>` merges them into `ps5/pgo/crux2.profdata`
    (`PS5PX_PGO_EQUAL=1` with a folder per game weighs games alike); `PS5PX_PGO=use` compiles with it.
 
+A profile does not have to be made again at every pin move. LLVM matches it to each function by name and a
+hash of its control flow: a function that did not change keeps its counts, one that changed has them
+discarded and is optimised as if never run. `ps5/tools/pgo-staleness.py` measures how much of the profile
+that is: it compiles the hot parts of PCSX2 again as the PGO build does (`--all`: every file of the core and
+of `ps5/`), collects the discarded functions (`-Wbackend-plugin`) and weighs each by its counts in the
+profile (`llvm-profdata`), e.g. `pgo: 102 functions' counts discarded in 15 of 143 files (the hot parts):
+2.06% of the profile's counts`, with the heaviest listed. `build.sh` runs it after a PGO build whose PCSX2
+pin is not the one in `ps5/pgo/profile-pin.txt` (the pin the committed profile was made at; update it with a
+new profile); `PS5PX_PGO_REPORT=1` runs it after every PGO build, `=0` never. When a new profile is worth
+its console session is a judgement: nothing has yet measured what a given share costs in frame time, so
+look at which functions are listed (the main loops matter, start-up code does not). On 2026-12-13 (cf68d51 with the two bug-hunt rounds) it was 2.06%, 1.91% of it
+`_cpuEventTest_Shared` (`R5900.cpp`, changed by the rounds).
+
+BOLT (LLVM's post-link optimiser) was considered in place of PGO and not taken: it only lays out code
+(PGO also decides inlining and branch weights), its profile is tied to the exact binary (stale at every
+build, not only at pin moves), collecting one on the console needs Linux `perf` (not there) or a port of its
+instrumentation runtime, nobody has tried whether the console's loader takes a binary BOLT rewrote, and the
+hottest emulation code is the recompilers' output, which neither touches.
+
 `PS5PX_PGO_SPLIT=1` (cold splitting, cache-directed sort, a second round's counts) is off by
 default: measured on the console on 2026-10-12, it played worse than the first round's profile
 alone. The committed profile is `b6efc751da44` (2026-12-11): a profiling build of the PCSX2 `cf68d51` sources

@@ -703,8 +703,7 @@ kept. Built and host-tested; the case itself (a game writing its card during the
 tests, and nothing of it has run on a console.
 
 Left, with the reason:
-- Sio2 `transferBytes` in save states with `g_SaveVersion` unchanged: removing it or bumping the
-  version would stop v1.0.26's states loading; a state from another build at this version can misread.
+- Sio2 `transferBytes`: resolved on 2026-12-13 (see "Save states across PCSX2 versions" below).
 - VIF1 batch debt dropped at the end of a chain (up to 4096 cycles early): a timing change that needs
   a console to judge.
 - Cover fetches fall back to plain HTTP after any failure: the downloader reports TLS, DNS and connect
@@ -722,6 +721,32 @@ Left, with the reason:
   soft MADDA/MSUBA U flag (interpreter and recompiler agree); `CreateDisplaySurface` not asking which
   displays a plane supports (one plane on the console); the exported card's place chosen by index from
   the last list shown.
+
+## Save states across PCSX2 versions, and the PGO report (2026-12-13): untested on a console
+
+- **Load Older Save States** (`[EmuCore] PS5ConvertOldStates`, off): states of version 9A59 to 9A5C (Crux2
+  v1.0.8 to v1.0.25) are converted as they load instead of refused. The steps, each one upstream
+  `[SAVEVERSION+]` change read from upstream's history: the pad type numbers moved up one when DualShock1
+  came in (9A5A); the CD-ROM's new `TransferRemaining` took unused bytes and is worked out on every load
+  anyway (9A5B); `VURegs::nextBlockCycles` s64 to s32 (9A5C); the FPU's 32 control registers to `fcr31`
+  (9A5D). Upstream's other changes from 9A59 to cf68d51 were checked for what they save (SPU2's KeyOn/KeyOff
+  renamed, same size and use); Crux2's own patches of v1.0.8 to v1.0.25 save nothing of their own (the VU
+  `accflag` is left out on the PS5). Off by default because no converted state has been loaded on a console:
+  to test, a state of v1.0.22-v1.0.25 (9A5C) and one of v1.0.21 or before (9A59), each in a PS2 game, with the
+  setting off (the refusal names it) and on (it loads and plays).
+- **`transferBytes` out of SIO2's part**: from v1.0.26 Crux2 saved it inside the SIO2 part, so upstream's states
+  of the same version and Crux2's failed to load in each other (found by the save-layout audit of `ps5.patch`).
+  It is now `PS5_sio2_transfer.bin`, an optional entry; a v1.0.26-or-later state (9A5D, "Unknown" as its build,
+  no such entry) is still read with it inline. An untagged upstream build's 9A5D state is the one case read
+  wrongly (it fails to load, at the next marker). To test: a state of v1.0.26 or later loads; a new state loads.
+- **The audit's other findings**, no change needed: paraLLEl-GS states load only with paraLLEl-GS on (each side
+  refuses the other's cleanly); the arcade entries are optional and ignored by upstream; a non-PS5 build of
+  the patched tree would save the VU `accflag` (dead code today: the host tests do not compile it).
+- **Pin moves**: `fetch-pcsx2.sh` warns when the pin's `g_SaveVersion` is not its `save_version=`, and
+  `check-sources.sh` says whether PCSX2's master saves states as the pin does (both 9A5D today).
+- **PGO**: `ps5/tools/pgo-staleness.py` and the build's report after a pin move ([`building.md`](building.md)).
+  Today 2.06% of the profile's counts are discarded, 1.91% in `_cpuEventTest_Shared`; a new profile at the
+  next console session brings it back to 0.
 
 ## Known problems
 

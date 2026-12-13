@@ -891,6 +891,10 @@ Settings > Games and saves > Save states:
   is, is kept, and **Undo the last load** in the quick menu brings it back.
 - **Save State for Rest Mode** (on): the game's state is saved when you open the PS5 menu and every five
   minutes, so you can go on after the console went to rest mode.
+- **Load Older Save States** (off, experimental): a save state made by an older Crux2 whose PCSX2 saved
+  states another way (v1.0.8 to v1.0.25) is converted as it loads, instead of being refused. A converted
+  state can behave differently from the original: save to the memory card soon after loading one.
+  States made by v1.0.26 and later load without it.
 
 ### Texture packs
 

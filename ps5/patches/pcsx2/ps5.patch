@@ -26113,7 +26113,7 @@ index 2c31175..f804b79 100644
  	}
  }
 diff --git a/pcsx2/SIO/Pad/Pad.cpp b/pcsx2/SIO/Pad/Pad.cpp
-index 3f83c43..817243c 100644
+index 3f83c43..68566a3 100644
 --- a/pcsx2/SIO/Pad/Pad.cpp
 +++ b/pcsx2/SIO/Pad/Pad.cpp
 @@ -14,6 +14,9 @@
@@ -26173,6 +26173,18 @@ index 3f83c43..817243c 100644
  	// PCSX2 Controller Settings - Hotkeys
  
  	// PCSX2 Controller Settings - Hotkeys - General
+@@ -609,6 +639,11 @@ bool Pad::Freeze(StateWrapper& sw)
+ 			if (sw.HasError())
+ 				return false;
+ 
++			// Crux2: before 9A5A ControllerType had no DualShock1 after NotConnected: the types from 1 on were
++			// one lower.
++			if (sw.GetVersion() < ((0x9A5Au << 16) | 0x0000u) && statePadType != ControllerType::NotConnected)
++				statePadType = static_cast<ControllerType>(static_cast<u8>(statePadType) + 1);
++
+ 			if (!currentPad)
+ 			{
+ 				pxAssertMsg(false, fmt::format("Pad::Freeze (on read) Existing Pad {0} was nullptr", unifiedSlot).c_str());
 diff --git a/pcsx2/SIO/Sio.cpp b/pcsx2/SIO/Sio.cpp
 index 19fa503..6dd9706 100644
 --- a/pcsx2/SIO/Sio.cpp
@@ -26196,7 +26208,7 @@ index 19fa503..6dd9706 100644
  		}
  	}
 diff --git a/pcsx2/SIO/Sio2.cpp b/pcsx2/SIO/Sio2.cpp
-index ed79008..6f48e16 100644
+index ed79008..e8069a4 100644
 --- a/pcsx2/SIO/Sio2.cpp
 +++ b/pcsx2/SIO/Sio2.cpp
 @@ -13,6 +13,9 @@
@@ -26267,16 +26279,33 @@ index ed79008..6f48e16 100644
  
  	// We have received as many command bytes as we expect, and...
  	//
-@@ -512,6 +547,7 @@ bool Sio2::DoState(StateWrapper& sw)
+@@ -488,6 +523,8 @@ u8 Sio2::Read()
+ 	return ret;
+ }
+ 
++bool g_ps5_sio2_inline_transfer = false;
++
+ bool Sio2::DoState(StateWrapper& sw)
+ {
+ 	if (!sw.DoMarker("Sio2"))
+@@ -512,6 +549,15 @@ bool Sio2::DoState(StateWrapper& sw)
  	sw.Do(&processedLength);
  	sw.Do(&dmaBlockSize);
  	sw.Do(&queueComplete);
-+	sw.Do(&transferBytes);
++	// Crux2: transferBytes (arcade only) is saved in an optional entry of its own, PS5_sio2_transfer.bin
++	// (SaveState.cpp), so a state keeps upstream PCSX2's layout and loads in either. Crux2 v1.0.26 up to this
++	// change wrote it here; such a state is told apart when it is loaded (g_ps5_sio2_inline_transfer).
++	if (sw.IsReading())
++	{
++		transferBytes = 0; // (a state without it: a new command's start)
++		if (g_ps5_sio2_inline_transfer)
++			sw.Do(&transferBytes);
++	}
  
  	sw.Do(&g_Sio2FifoIn);
  	sw.Do(&g_Sio2FifoOut);
 diff --git a/pcsx2/SIO/Sio2.h b/pcsx2/SIO/Sio2.h
-index f3657aa..e00c668 100644
+index f3657aa..54a7947 100644
 --- a/pcsx2/SIO/Sio2.h
 +++ b/pcsx2/SIO/Sio2.h
 @@ -40,6 +40,7 @@ public:
@@ -26296,10 +26325,14 @@ index f3657aa..e00c668 100644
  	void Memcard();
  
  	void Write(u8 data);
-@@ -68,3 +71,4 @@ public:
+@@ -68,3 +71,8 @@ public:
  extern std::deque<u8> g_Sio2FifoIn;
  extern std::deque<u8> g_Sio2FifoOut;
  extern Sio2 g_Sio2;
++
++// Crux2: set while a state is loaded whose SIO2 part holds transferBytes inline (Crux2 v1.0.26 up to the
++// change that moved it to PS5_sio2_transfer.bin); every other state, upstream's included, has it not.
++extern bool g_ps5_sio2_inline_transfer;
 +extern void sio2DelayedInterrupt();
 diff --git a/pcsx2/SIO/SioTypes.h b/pcsx2/SIO/SioTypes.h
 index 7ce6fff..e278392 100644
@@ -26433,7 +26466,7 @@ index 2c7a5f8..ccacc33 100644
  
  // --------------------------------------------------------------------------------------
 diff --git a/pcsx2/SaveState.cpp b/pcsx2/SaveState.cpp
-index 239737c..74e88da 100644
+index 239737c..4f3cefb 100644
 --- a/pcsx2/SaveState.cpp
 +++ b/pcsx2/SaveState.cpp
 @@ -25,6 +25,10 @@
@@ -26447,7 +26480,61 @@ index 239737c..74e88da 100644
  #include "StateWrapper.h"
  #include "USB/USB.h"
  #include "VMManager.h"
-@@ -540,6 +544,60 @@ public:
+@@ -186,7 +190,24 @@ bool SaveStateBase::FreezeInternals(Error* error)
+ 
+ 	Freeze(cpuRegs);		// cpu regs + COP0
+ 	Freeze(psxRegs);		// iop regs
+-	Freeze(fpuRegs);
++	if (IsLoading() && m_version < ((0x9A5Du << 16) | 0x0000u))
++	{
++		// Crux2: before 9A5D fpuRegisters held 32 control registers, of which only fcr31 existed.
++		struct LegacyFpuRegisters
++		{
++			FPRreg fpr[32];
++			u32 fprc[32];
++			FPRreg ACC;
++			u32 ACCflag;
++		} legacy;
++		Freeze(legacy);
++		std::memcpy(fpuRegs.fpr, legacy.fpr, sizeof(fpuRegs.fpr));
++		fpuRegs.fcr31 = legacy.fprc[31];
++		fpuRegs.ACC = legacy.ACC;
++		fpuRegs.ACCflag = legacy.ACCflag;
++	}
++	else
++		Freeze(fpuRegs);
+ 	Freeze(tlb);			// tlbs
+ 	Freeze(cachedTlbs);		// cached tlbs
+ 	Freeze(AllowParams1);	//OSDConfig written (Fast Boot)
+@@ -249,7 +270,7 @@ bool SaveStateBase::FreezeInternals(Error* error)
+ 
+ 		StateWrapper sw(IsSaving() ? static_cast<StateWrapper::IStream*>(&save_stream.value()) :
+ 									 static_cast<StateWrapper::IStream*>(&load_stream.value()),
+-			IsSaving() ? StateWrapper::Mode::Write : StateWrapper::Mode::Read, g_SaveVersion);
++			IsSaving() ? StateWrapper::Mode::Write : StateWrapper::Mode::Read, IsSaving() ? g_SaveVersion : m_version);
+ 
+ 		okay = okay && g_Sio0.DoState(sw);
+ 		okay = okay && g_Sio2.DoState(sw);
+@@ -418,6 +439,9 @@ static bool SysState_ComponentFreezeOut(SaveStateBase& writer, SysState_Componen
+ 	return true;
+ }
+ 
++// Crux2: the version of the state being loaded, for the StateWrapper parts read from their own entries.
++static u32 s_ps5_loading_version = g_SaveVersion;
++
+ static bool SysState_ComponentFreezeInNew(zip_file_t* zf, const char* name, bool(*do_state_func)(StateWrapper&))
+ {
+ 	// TODO: We could decompress on the fly here for a little bit more speed.
+@@ -430,7 +454,7 @@ static bool SysState_ComponentFreezeInNew(zip_file_t* zf, const char* name, bool
+ 	}
+ 
+ 	StateWrapper::ReadOnlyMemoryStream stream(data.empty() ? nullptr : data.data(), data.size());
+-	StateWrapper sw(&stream, StateWrapper::Mode::Read, g_SaveVersion);
++	StateWrapper sw(&stream, StateWrapper::Mode::Read, s_ps5_loading_version);
+ 
+ 	return do_state_func(sw);
+ }
+@@ -540,6 +564,73 @@ public:
  	uint GetDataSize() const override { return Ps2MemSize::ExposedIopRam; }
  };
  
@@ -26505,10 +26592,23 @@ index 239737c..74e88da 100644
 +	uint GetDataSize() const override { return g_arcade_active ? sizeof(ACJV::coin) : 0; }
 +};
 +
++// Crux2: SIO2's transferBytes (an arcade transfer's byte count, for its serial time), out of the SIO2
++// part so that a state keeps upstream PCSX2's layout. Optional: without it (upstream's states, older
++// ones) the count is as the SIO2 part left it.
++class SavestateEntry_Sio2Transfer final : public MemorySavestateEntry
++{
++public:
++	const char* GetFilename() const override { return "PS5_sio2_transfer.bin"; }
++	u8* GetDataPtr() const override { return reinterpret_cast<u8*>(&g_Sio2.transferBytes); }
++	uint GetDataSize() const override { return sizeof(g_Sio2.transferBytes); }
++	bool IsRequired() const override { return false; }
++	bool FreezeIn(zip_file_t* zf) const override { return !zf || MemorySavestateEntry::FreezeIn(zf); }
++};
++
  class SavestateEntry_HwRegs final : public MemorySavestateEntry
  {
  public:
-@@ -696,6 +754,10 @@ class SaveStateEntry_Achievements final : public BaseSavestateEntry
+@@ -696,6 +787,11 @@ class SaveStateEntry_Achievements final : public BaseSavestateEntry
  static const std::unique_ptr<BaseSavestateEntry> SavestateEntries[] = {
  	std::unique_ptr<BaseSavestateEntry>(new SavestateEntry_EmotionMemory),
  	std::unique_ptr<BaseSavestateEntry>(new SavestateEntry_IopMemory),
@@ -26516,9 +26616,141 @@ index 239737c..74e88da 100644
 +	std::unique_ptr<BaseSavestateEntry>(new SavestateEntry_ACRAMBanks),
 +	std::unique_ptr<BaseSavestateEntry>(new SavestateEntry_ACSRAM),
 +	std::unique_ptr<BaseSavestateEntry>(new SavestateEntry_JVSSTATE),
++	std::unique_ptr<BaseSavestateEntry>(new SavestateEntry_Sio2Transfer),
  	std::unique_ptr<BaseSavestateEntry>(new SavestateEntry_HwRegs),
  	std::unique_ptr<BaseSavestateEntry>(new SavestateEntry_IopHwRegs),
  	std::unique_ptr<BaseSavestateEntry>(new SavestateEntry_Scratchpad),
+@@ -1081,7 +1177,7 @@ bool SaveState_ReadScreenshot(const std::string& filename, u32* out_width, u32*
+ 	return SaveState_ReadScreenshot(zf.get(), out_width, out_height, out_pixels);
+ }
+ 
+-static bool CheckVersion(const std::string& filename, zip_t* zf, Error* error)
++static bool CheckVersion(const std::string& filename, zip_t* zf, Error* error, u32* loaded_version, std::string* version_text)
+ {
+ 	u32 savever;
+ 
+@@ -1097,13 +1193,31 @@ static bool CheckVersion(const std::string& filename, zip_t* zf, Error* error)
+ 		version_string[STATE_PCSX2_VERSION_SIZE - 1] = 0;
+ 	else
+ 		StringUtil::Strlcpy(version_string, "Unknown", std::size(version_string));
++	*version_text = version_string;
+ 
+ 	// Major version mismatch.  Means we can't load this savestate at all.  Support for it
+ 	// was removed entirely.
+ 	// check for a "minor" version incompatibility; which happens if the savestate being loaded is a newer version
+ 	// than the emulator recognizes.  99% chance that trying to load it will just corrupt emulation or crash.
++	// Crux2: an older state that a step of g_PS5OldestConvertedSaveVersion's list converts is loaded when
++	// [EmuCore] PS5ConvertOldStates is on (experimental, off by default); with it off the refusal says so.
++	const bool convertible = savever >= g_PS5OldestConvertedSaveVersion && (savever >> 16) < (g_SaveVersion >> 16) &&
++	                         (savever & 0xffff) == 0;
++	if (convertible && Host::GetBoolSettingValue("EmuCore", "PS5ConvertOldStates", false))
++	{
++		Console.WriteLn("Crux2: converting a save state of version %08x (%s) to %08x.", savever, version_string, g_SaveVersion);
++		*loaded_version = savever;
++		return true;
++	}
+ 	if (savever > g_SaveVersion || (savever >> 16) != (g_SaveVersion >> 16))
+ 	{
++		if (convertible)
++		{
++			Error::SetString(error, fmt::format("This save state was made by an older build ({0}, state version {1:08x}). Turn on "
++			                                    "\"Load Older Save States\" (Settings, save states) to load it converted.",
++			                                    version_string, savever));
++			return false;
++		}
+ 		std::string current_emulator_version = BuildVersion::GitTag;
+ 		if (current_emulator_version.empty())
+ 		{
+@@ -1117,6 +1231,7 @@ static bool CheckVersion(const std::string& filename, zip_t* zf, Error* error)
+ 		return false;
+ 	}
+ 
++	*loaded_version = savever;
+ 	return true;
+ }
+ 
+@@ -1137,7 +1252,7 @@ static zip_int64_t CheckFileExistsInState(zip_t* zf, const char* name, bool requ
+ 	return index;
+ }
+ 
+-static bool LoadInternalStructuresState(zip_t* zf, s64 index, Error* error)
++static bool LoadInternalStructuresState(zip_t* zf, s64 index, Error* error, u32 version)
+ {
+ 	zip_stat_t zst;
+ 	if (zip_stat_index(zf, index, 0, &zst) != 0 || zst.size > std::numeric_limits<int>::max())
+@@ -1153,6 +1268,7 @@ static bool LoadInternalStructuresState(zip_t* zf, s64 index, Error* error)
+ 		return false;
+ 
+ 	memLoadingState state(buffer);
++	state.SetVersion(version);
+ 	if (!state.FreezeBios())
+ 		return false;
+ 	
+@@ -1178,8 +1294,22 @@ bool SaveState_UnzipFromDisk(const std::string& filename, Error* error)
+ 	}
+ 
+ 	// look for version and screenshot information in the zip stream:
+-	if (!CheckVersion(filename, zf.get(), error))
++	u32 loaded_version = g_SaveVersion;
++	std::string version_text;
++	if (!CheckVersion(filename, zf.get(), error, &loaded_version, &version_text))
+ 		return false;
++	// (Every part read below reads with this version, and the next load starts from today's again.)
++	struct LoadingVersion
++	{
++		explicit LoadingVersion(u32 version) { s_ps5_loading_version = version; }
++		~LoadingVersion() { s_ps5_loading_version = g_SaveVersion; g_ps5_sio2_inline_transfer = false; }
++	} loading_version(loaded_version);
++	// A state of Crux2 v1.0.26 up to the move of transferBytes: version 9A5D or later, no PS5_sio2_transfer.bin,
++	// and "Unknown" for the build that made it (Crux2 builds are not tagged PCSX2 commits; upstream's releases and
++	// nightlies write their tag, v2.x.y, and saved it nowhere). (An untagged upstream build's 9A5D state is the one
++	// case read wrongly: its load then fails at the next marker.)
++	g_ps5_sio2_inline_transfer = loaded_version >= ((0x9A5Du << 16) | 0x0000u) && version_text == "Unknown" &&
++	                             zip_name_locate(zf.get(), "PS5_sio2_transfer.bin", 0) < 0;
+ 
+ 	// check that all parts are included
+ 	const s64 internal_index = CheckFileExistsInState(zf.get(), EntryFilename_InternalStructures, true);
+@@ -1205,7 +1335,7 @@ bool SaveState_UnzipFromDisk(const std::string& filename, Error* error)
+ 
+ 	PreLoadPrep();
+ 
+-	if (!LoadInternalStructuresState(zf.get(), internal_index, error))
++	if (!LoadInternalStructuresState(zf.get(), internal_index, error, loaded_version))
+ 	{
+ 		if (!error->IsValid())
+ 			Error::SetString(error, "Save state corruption in internal structures.");
+diff --git a/pcsx2/SaveState.h b/pcsx2/SaveState.h
+index 7a8181a..22268b2 100644
+--- a/pcsx2/SaveState.h
++++ b/pcsx2/SaveState.h
+@@ -28,6 +28,16 @@ enum class FreezeAction
+ 
+ static const u32 g_SaveVersion = (0x9A5D << 16) | 0x0000;
+ 
++// Crux2: the oldest version a state is converted from when [EmuCore] PS5ConvertOldStates is on (off by default).
++// Each step since is one upstream [SAVEVERSION+] change, converted where it is read:
++//   9A59 -> 9A5A  Pad::ControllerType gained DualShock1 after NotConnected (Pad.cpp: types from 1 on move up one)
++//   9A5A -> 9A5B  cdrStruct::TransferRemaining took 4 of Unused's bytes (cdrFreeze works it out on every load)
++//   9A5B -> 9A5C  VURegs::nextBlockCycles s64 -> s32 (VUmicroMem.cpp)
++//   9A5C -> 9A5D  fpuRegisters::fprc[32] -> fcr31 (SaveState.cpp); no older state has Crux2's Sio2 transferBytes
++//                 (now in its own optional entry, PS5_sio2_transfer.bin: Sio2.cpp)
++// A pin move whose PCSX2 raises g_SaveVersion adds its step here (ps5/tools/fetch-pcsx2.sh warns).
++static const u32 g_PS5OldestConvertedSaveVersion = (0x9A59u << 16) | 0x0000u;
++
+ 
+ // the freezing data between submodules and core
+ // an interesting thing to note is that this dates back from before plugin
+@@ -94,6 +104,10 @@ public:
+ 		return (m_version & 0xffff);
+ 	}
+ 
++	// Crux2: the version of the state being loaded (set before FreezeBios when a state is loaded).
++	void SetVersion(u32 version) { m_version = version; }
++	u32 GetFullVersion() const { return m_version; }
++
+ 	bool FreezeBios();
+ 	bool FreezeInternals(Error* error);
+ 
 diff --git a/pcsx2/Sif1.cpp b/pcsx2/Sif1.cpp
 index 7f7309a..16b88c4 100644
 --- a/pcsx2/Sif1.cpp
@@ -28243,7 +28475,7 @@ index c223398..3ed7d60 100644
 +	VU->statusflag = (VU->statusflag & 0xFC0) | newflag;
 +}
 diff --git a/pcsx2/VUmicroMem.cpp b/pcsx2/VUmicroMem.cpp
-index 800f0ad..7b2db80 100644
+index 800f0ad..00f1bb7 100644
 --- a/pcsx2/VUmicroMem.cpp
 +++ b/pcsx2/VUmicroMem.cpp
 @@ -32,6 +32,7 @@ void vuMemReset()
@@ -28262,7 +28494,7 @@ index 800f0ad..7b2db80 100644
  	std::memset(VU1.VF, 0, sizeof(VU1.VF));
  	std::memset(VU1.VI, 0, sizeof(VU1.VI));
  	VU1.VF[0].f.x = 0.0f;
-@@ -82,6 +84,15 @@ bool SaveStateBase::vuMicroFreeze()
+@@ -82,8 +84,25 @@ bool SaveStateBase::vuMicroFreeze()
  	Freeze(VU0.micro_statusflags);
  	Freeze(VU0.macflag);
  	Freeze(VU0.statusflag);
@@ -28276,9 +28508,20 @@ index 800f0ad..7b2db80 100644
 +	Freeze(VU0.accflag);
 +#endif
  	Freeze(VU0.clipflag);
- 	Freeze(VU0.nextBlockCycles);
+-	Freeze(VU0.nextBlockCycles);
++	if (IsLoading() && GetFullVersion() < ((0x9A5Cu << 16) | 0x0000u))
++	{
++		// Crux2: before 9A5C nextBlockCycles was an s64 (an offset all the same).
++		s64 legacy = 0;
++		Freeze(legacy);
++		VU0.nextBlockCycles = static_cast<s32>(legacy);
++	}
++	else
++		Freeze(VU0.nextBlockCycles);
  	Freeze(VU0.VIBackupCycles);
-@@ -121,6 +132,12 @@ bool SaveStateBase::vuMicroFreeze()
+ 	Freeze(VU0.VIOldValue);
+ 	Freeze(VU0.VIRegNumber);
+@@ -121,8 +140,22 @@ bool SaveStateBase::vuMicroFreeze()
  	Freeze(VU1.micro_statusflags);
  	Freeze(VU1.macflag);
  	Freeze(VU1.statusflag);
@@ -28289,8 +28532,19 @@ index 800f0ad..7b2db80 100644
 +	Freeze(VU1.accflag);
 +#endif
  	Freeze(VU1.clipflag);
- 	Freeze(VU1.nextBlockCycles);
+-	Freeze(VU1.nextBlockCycles);
++	if (IsLoading() && GetFullVersion() < ((0x9A5Cu << 16) | 0x0000u))
++	{
++		// Crux2: before 9A5C nextBlockCycles was an s64 (an offset all the same).
++		s64 legacy = 0;
++		Freeze(legacy);
++		VU1.nextBlockCycles = static_cast<s32>(legacy);
++	}
++	else
++		Freeze(VU1.nextBlockCycles);
  	Freeze(VU1.xgkickaddr);
+ 	Freeze(VU1.xgkickdiff);
+ 	Freeze(VU1.xgkicksizeremaining);
 diff --git a/pcsx2/VUops.cpp b/pcsx2/VUops.cpp
 index da08e9f..bc71e9c 100644
 --- a/pcsx2/VUops.cpp

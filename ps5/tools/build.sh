@@ -233,3 +233,14 @@ echo "build identity: $identity"
 "$ninja" -C "$build" pcsx2-ps5
 [[ ${1:-} == --compile ]] && exit 0
 bash "$ps5/tools/link-title.sh" "$build" "$vulkan" "$sdk"
+
+# How much of the profile the sources still use, after a pin move (ps5/pgo/profile-pin.txt names the pin
+# the profile was made at): the functions whose counts are discarded, weighed by their counts.
+# PS5PX_PGO_REPORT=1 reports after every PGO build, =0 never.
+if [[ $pgo == use && ${PS5PX_PGO_REPORT:-} != 0 ]]; then
+    profile_pin=$(grep -v '^#' "$ps5/pgo/profile-pin.txt" 2> /dev/null | head -1)
+    if [[ ${PS5PX_PGO_REPORT:-} == 1 || ( -n $profile_pin && $profile_pin != "$pcsx2_revision"* ) ]]; then
+        echo "==> the profile was made at PCSX2 ${profile_pin:0:12}, this build is at ${pcsx2_revision:0:12}: how much of it still applies"
+        python3 "$ps5/tools/pgo-staleness.py" --build "$build" --list 8 || echo "pgo-staleness: the report failed (the build is fine)" >&2
+    fi
+fi
