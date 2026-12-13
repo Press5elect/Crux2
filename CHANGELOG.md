@@ -6,7 +6,7 @@ where Settings > Network > Updates > What's New reads it: keep the `## vX.Y.Z (d
 not shown). The full notes of each published release are in
 [`docs/releases/`](docs/releases/README.md).
 
-## Unreleased
+## v1.0.27 (2026-12-13)
 
 - Added: Load Older Save States (Settings > Games and saves > Save states, on): a save state
   of an older build whose PCSX2 saved states another way (v1.0.8 to v1.0.25) is converted as it loads
