@@ -6,6 +6,7 @@ stays at the repository's root because the build copies it into the title folder
 
 | Release | Published | Notes | Main points |
 | --- | --- | --- | --- |
+| v1.0.27 | pending | [`v1.0.27.md`](v1.0.27.md) | Texture upscaling on the GPU (RTE: Edge-Keeping, FSR 1, FSRCNN, Real-ESRGAN); older save states converted; two rounds of bug fixes; PCSX2 master of 2026-12-10 |
 | v1.0.26 | pending | [`v1.0.26.md`](v1.0.26.md) | Arcade games (Namco System 246/256, PCSX2x6's code) with a setup guide; PCSX2 master of 2026-11-30 |
 | v1.0.25 | pending | [`v1.0.25.md`](v1.0.25.md) | Graphics memory at 8x no longer runs out (driver frees what the GPU is done with; memory from the top); audio output on its own thread; VU1 state on its own cache lines; fast writes to console storage |
 | v1.0.24 | pending | [`v1.0.24.md`](v1.0.24.md) | The GS thread split in two (reading and drawing), on by default; per-game graphics switches read at each game's start; profile trained again |

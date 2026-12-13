@@ -7,13 +7,14 @@ to do next. Rewrite it in place at the next handover.
 
 ## State
 
-- The work branch, ahead of `main`; the save-state and PGO work below is pushed, and Load Older Save States
-  on by default is committed after it. The last release is
-  v1.0.26 (2026-12-01). Everything since is under Unreleased in [`CHANGELOG.md`](../../CHANGELOG.md).
+- The work branch; everything below is in v1.0.27 (`## v1.0.27 (2026-12-13)` in
+  [`CHANGELOG.md`](../../CHANGELOG.md)), squash-merged to main. The last published release is v1.0.26 (2026-12-01).
 - PCSX2 at the pin `cf68d51` plus `ps5/patches/pcsx2/ps5.patch`, which applies to a fresh checkout at
   the pin. RADV from Mesa `f8990a0` (`radv-crux2`), RTE `630e615`.
-- Last build: identity `b242e66331528bee` (developer build). Of the work since `62bdb71`, only build
-  `9b9d88f2a7abca9a` has run on a console: a v1.0.25 save state loaded and played (SLUS-20827, 5.8 minutes).
+- Last build: release v1.0.27 (identity `ccafa7ff4fb48f3e`, build 169, commit `66b2594`), prepared
+  2026-12-13: `dist/release-v1.0.27/`, notes in [`../releases/v1.0.27.md`](../releases/v1.0.27.md); the tag
+  and the GitHub release wait for the owner. The release ZIP has not run on a console; build
+  `9b9d88f2a7abca9a` of the same work did (a v1.0.25 save state loaded and played).
 
 ## The last work
 
