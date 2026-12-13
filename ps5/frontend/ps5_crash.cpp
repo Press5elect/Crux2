@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cerrno>
 #include <cstdarg>
 #include <cstdlib>
 #include <mutex>
@@ -36,7 +37,7 @@
 
 extern "C" int sceKernelDebugOutText(int channel, const char* text);
 extern "C" int sceKernelUsleep(unsigned microseconds);
-// The settings not yet written (ps5_host.cpp): once, without the settings' lock.
+// The settings not yet written (ps5_host.cpp): once, and only if the settings' lock is free.
 extern "C" int ps5px_settings_flush_at_crash(void);
 
 // The first byte of the program's image (the linker script places it).
@@ -44,7 +45,10 @@ extern "C" const char __executable_start[] __attribute__((weak));
 
 namespace {
 
-volatile sig_atomic_t s_in_crash = 0;
+// The thread writing the crash report (0: none). Claimed with one atomic exchange, so two threads
+// that fault at once cannot both write a report.
+std::atomic<uintptr_t> s_crash_owner{0};
+static_assert(std::atomic<uintptr_t>::is_always_lock_free, "the crash report's claim must not take a lock");
 char s_dump_directory[192] = "";
 
 const char* SignalName(int signal)
@@ -111,6 +115,18 @@ void RestoreDefault(int signal)
   (void)sigaction(signal, &sa, nullptr);
 }
 
+// Back to the console, which closes the title with its own error screen. For a fault, returning
+// re-executes the faulting instruction with the default action in place. A trap (the instruction
+// pointer is past the int3) and a refused system call (it returns ENOSYS once the handler is done)
+// do not happen again by themselves: the signal is sent once more, and it is delivered with the
+// default action as soon as the handler returns (it is blocked until then).
+void HandBack(int signal)
+{
+  RestoreDefault(signal);
+  if (signal == SIGTRAP || signal == SIGSYS)
+    (void)raise(signal);
+}
+
 void InstallFor(int signal)
 {
   struct sigaction sa;
@@ -161,6 +177,8 @@ void SampleSignalHandler(int, siginfo_t*, void* ctx)
   const ucontext_t* const context = static_cast<const ucontext_t*>(ctx);
   if (!context)
     return;
+  // The interrupted code's errno, given back on the way out: write() below may change it.
+  const int saved_errno = errno;
   const mcontext_t& mc = context->uc_mcontext;
   Line("  -- thread %p:", reinterpret_cast<void*>(pthread_self()));
   Address("rip", static_cast<uintptr_t>(mc.mc_rip));
@@ -180,6 +198,7 @@ void SampleSignalHandler(int, siginfo_t*, void* ctx)
       found++;
     }
   }
+  errno = saved_errno;
 }
 
 // If the emulator's log stops growing, where are the threads? This is what turns a silent hang
@@ -388,14 +407,25 @@ void CrashHandler::WriteDumpForCaller()
 
 void CrashHandler::CrashSignalHandler(int signal, siginfo_t* siginfo, void* ctx)
 {
-  // A second fault (in another thread, or while this report walks a broken stack): the console
-  // takes it from here.
-  if (s_in_crash)
+  const uintptr_t self = reinterpret_cast<uintptr_t>(pthread_self());
+  uintptr_t owner = 0;
+  if (!s_crash_owner.compare_exchange_strong(owner, self, std::memory_order_acq_rel))
   {
-    RestoreDefault(signal);
+    // A second fault while this thread writes its report (walking a broken stack, say): the
+    // console takes it from here.
+    if (owner == self)
+    {
+      HandBack(signal);
+      return;
+    }
+    // Another thread faulted while the first one's report is being written: this one waits, so
+    // that report is finished before the console closes the title. Should that never happen
+    // (the first report stuck), after 10 s this fault goes to the console as it is.
+    for (int waited = 0; waited < 100; waited++)
+      sceKernelUsleep(100000);
+    HandBack(signal);
     return;
   }
-  s_in_crash = 1;
 
   const ucontext_t* const context = static_cast<const ucontext_t*>(ctx);
   Line("==== Crux2 stopped: %s ====", SignalName(signal));
@@ -454,7 +484,6 @@ void CrashHandler::CrashSignalHandler(int signal, siginfo_t* siginfo, void* ctx)
   if (ps5px_settings_flush_at_crash())
     Line("(the settings changed in the menus were written)");
 
-  // Back to the console: returning re-executes the faulting instruction with the default action
-  // in place, and the console closes the title with its own error screen.
-  RestoreDefault(signal);
+  // Back to the console (HandBack), which closes the title with its own error screen.
+  HandBack(signal);
 }

@@ -1038,6 +1038,7 @@ public:
 		values[1].clear();
 		pages++;
 	}
+	std::optional<bool> ownBoolOf(const bp::GameInfo&, const char*, const char*) override { return std::nullopt; }
 	const std::string* find(int layer, const char* section, const char* key)
 	{
 		g_check.expect(layer == 0 || (layer == 1 && gameOpen), "a game's own value is asked for only while that game is open");

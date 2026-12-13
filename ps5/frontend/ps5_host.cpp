@@ -227,6 +227,12 @@ namespace PS5Host
 			// (From OGBox 0.0.7) While the settings or the quick menu are open, changes are kept in
 			// memory and written when they close (ps5px_settings_hold, ps5px_settings_flush).
 			std::atomic_bool settings_held{false};
+			// For the crash report's last write of the settings (ps5px_settings_flush_at_crash), which
+			// gives up rather than wait: the settings' lock (Host::GetSettingsLock's mutex, taken there
+			// with try_lock) and how many of this file's own reads and writes of the settings files are
+			// under way.
+			std::atomic<std::mutex*> settings_lock{nullptr};
+			std::atomic_int settings_file_busy{0};
 
 			// The game list scan: started, replaced and joined by the emulation thread alone (requests
 			// from other threads are queued to it), so none of this needs a lock. A request made
@@ -512,7 +518,9 @@ void PS5Host::SaveSettingsIfDue(bool force)
 	bool saved;
 	{
 		const auto lock = Host::GetSettingsLock();
+		s_state.settings_file_busy.fetch_add(1, std::memory_order_acq_rel);
 		saved = s_state.base_settings->Save(&error);
+		s_state.settings_file_busy.fetch_sub(1, std::memory_order_acq_rel);
 	}
 	if (!saved)
 	{
@@ -541,14 +549,29 @@ extern "C" void ps5px_settings_flush(void)
 }
 
 // A crash: what was changed and not yet written, written by the crash report (ps5_crash.cpp), after
-// the report and the log are out. Without the settings' lock (the crashed thread may hold it) and
-// once; returns 1 when something was written.
+// the report and the log are out. Once; returns 1 when something was written. It never waits: if the
+// settings' lock is held (by the crashed thread, perhaps, which will never let it go) or this file is
+// reading or writing a settings file itself, nothing is written, rather than the title hanging on its
+// way out or a file being written twice at once.
+// What it cannot see: the writes of other settings files by PCSX2's own code (a game's settings, the
+// input profiles, secrets.ini) take INISettingsInterface's own lock, which is not reachable from
+// here, and a crash inside the allocator leaves its lock held for the allocations of the write.
 extern "C" int ps5px_settings_flush_at_crash(void)
 {
 	static std::atomic_bool s_done{false};
-	if (s_done.exchange(true) || !PS5Host::s_state.base_settings || !PS5Host::s_state.settings_dirty.exchange(false))
+	std::mutex* const settings_lock = PS5Host::s_state.settings_lock.load(std::memory_order_acquire);
+	if (s_done.exchange(true) || !settings_lock || !PS5Host::s_state.base_settings)
 		return 0;
-	return PS5Host::s_state.base_settings->Save(nullptr) ? 1 : 0;
+	if (PS5Host::s_state.settings_file_busy.load(std::memory_order_acquire) != 0 || !PS5Host::s_state.settings_dirty.load(std::memory_order_acquire))
+		return 0;
+	if (!settings_lock->try_lock())
+		return 0;
+	int written = 0;
+	// Checked again with the lock held: a write that began meanwhile is the host's.
+	if (PS5Host::s_state.settings_file_busy.load(std::memory_order_acquire) == 0 && PS5Host::s_state.settings_dirty.exchange(false))
+		written = PS5Host::s_state.base_settings->Save(nullptr) ? 1 : 0;
+	settings_lock->unlock();
+	return written;
 }
 
 bool PS5Host::LoadFonts()
@@ -642,6 +665,9 @@ bool PS5Host::InitializeConfig()
 	const bool settings_exist = FileSystem::FileExists(path.c_str());
 	ps5px_log("settings: %s%s", path.c_str(), settings_exist ? "" : " (first run)");
 
+	// The settings files are read and written below without the settings' lock: the crash report's
+	// last write keeps out until they are done (ps5px_settings_flush_at_crash).
+	s_state.settings_file_busy.fetch_add(1, std::memory_order_acq_rel);
 	s_state.base_settings = std::make_unique<INISettingsInterface>(std::move(path));
 	Host::Internal::SetBaseSettingsLayer(s_state.base_settings.get());
 
@@ -771,6 +797,13 @@ bool PS5Host::InitializeConfig()
 	Host::Internal::SetSecretsSettingsLayer(s_state.secrets_settings.get());
 	if (secrets_exist)
 		s_state.secrets_settings->Load();
+	s_state.settings_file_busy.fetch_sub(1, std::memory_order_acq_rel);
+	// The settings' lock itself, for the crash report's try_lock (Host has no call that gives it
+	// without taking it): taken and let go once, here, before any other thread uses it.
+	{
+		const auto lock = Host::GetSettingsLock();
+		s_state.settings_lock.store(lock.mutex(), std::memory_order_release);
+	}
 
 	VMManager::Internal::LoadStartupSettings();
 	return true;

@@ -53,6 +53,8 @@ namespace PS5Native
 
 		std::unique_ptr<PS5NativeLoader::Module> s_module;
 		std::string s_module_name; // the file it came from
+		off_t s_module_size = -1; // its size and modification time when it was loaded: a changed file is loaded again
+		time_t s_module_mtime = 0;
 		Api s_api;
 		const Crux2NativeInfo* s_info = nullptr;
 		bool s_active = false;
@@ -239,6 +241,8 @@ namespace PS5Native
 			s_api = {};
 			s_module.reset();
 			s_module_name.clear();
+			s_module_size = -1;
+			s_module_mtime = 0;
 			s_refused.clear();
 			s_runs = s_instructions = s_budget_exits = s_host_exits = s_traps = 0;
 			s_checked = s_differed = s_unchecked_io = s_unchecked_long = s_lost = 0;
@@ -310,6 +314,9 @@ namespace PS5Native
 			s_api = api;
 			s_info = info;
 			s_module_name = std::string(Path::GetFileName(path));
+			struct stat loaded;
+			s_module_size = (stat(path.c_str(), &loaded) == 0) ? loaded.st_size : -1;
+			s_module_mtime = (s_module_size >= 0) ? loaded.st_mtime : 0;
 			ps5px_log("native: %s loaded: %s, %u functions, %u entries, 0x%08x-0x%08x, %s; %zu KiB", s_module_name.c_str(),
 				info->executable ? info->executable : "?", info->functions, info->entries, info->text_start, info->text_end,
 				info->made_by ? info->made_by : "?", s_module->Size() / 1024);
@@ -372,20 +379,25 @@ namespace PS5Native
 				return;
 			const std::string local = Path::Combine(folder, name + ".crux2native");
 			struct stat ls;
-			if (StatAny(local, &ls) && ls.st_size == rs.st_size && ls.st_mtime >= rs.st_mtime)
-				return;
+			const bool have_local = StatAny(local, &ls) && S_ISREG(ls.st_mode);
 			std::string data;
 			if (!PS5Backup::ReadWholeFile(remote, &data) || static_cast<off_t>(data.size()) != rs.st_size)
 			{
 				ps5px_log("native: %s could not be read from the share", remote.c_str());
 				return;
 			}
+			// (The bytes decide, not the times: a rebuilt module can be the same size and look older.)
+			if (have_local && ls.st_size == rs.st_size)
+			{
+				std::string current;
+				if (PS5Backup::ReadWholeFile(local, &current) && current == data)
+					return;
+			}
 			FileSystem::CreateDirectoryPath(folder.c_str(), false);
-			const std::string partial = local + ".partial";
-			if (!PS5Backup::WriteWholeFile(partial, data) || !FileSystem::RenamePath(partial.c_str(), local.c_str()))
+			// (WriteWholeFile never renames onto a file: on an exFAT drive that can report success and keep the old one.)
+			if (!PS5Backup::WriteWholeFile(local, data))
 			{
 				ps5px_log("native: %s could not be written to %s", remote.c_str(), local.c_str());
-				FileSystem::DeleteFilePath(partial.c_str());
 				return;
 			}
 			ps5px_log("native: %s.crux2native taken from %s/modules (%zu KiB)", name.c_str(), share.c_str(), data.size() / 1024);
@@ -469,7 +481,13 @@ namespace PS5Native
 			}
 		}
 
+		bool unchanged = false;
 		if (s_module && Path::GetFileName(path) == s_module_name)
+		{
+			struct stat now;
+			unchanged = (stat(path.c_str(), &now) == 0 && now.st_size == s_module_size && now.st_mtime == s_module_mtime);
+		}
+		if (unchanged)
 		{
 			s_active = true; // (the same executable again: its module stays, every function checked anew)
 			Reset();

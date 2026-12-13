@@ -60,11 +60,22 @@ void Write(std::string serial, uint32_t width, uint32_t height, std::vector<uint
 		PS5Platform::MakePublic(folder.c_str(), true);
 	const time_t now = time(nullptr);
 	std::string path;
+	bool free_name = false;
 	for (int nth = 1; nth < 100; nth++)
 	{
 		path = Path::Combine(folder, Name(now, nth) + ".png");
 		if (!FileSystem::FileExists(path.c_str()))
+		{
+			free_name = true;
 			break;
+		}
+	}
+	if (!free_name) // (the 99 names of this second are taken: none is written over)
+	{
+		ps5px_log("screenshot: all 99 names of this second are taken in %s; nothing written", folder.c_str());
+		PS5UI::Toast("The screenshot could not be saved: this second's 99 names are taken.");
+		s_busy.store(false, std::memory_order_release);
+		return;
 	}
 
 	// The game's picture of play, when it has none yet: a copy at the size of the downloaded ones.

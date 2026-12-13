@@ -188,6 +188,14 @@ void WaitForWrites()
 	const std::lock_guard lock(s_write_mutex);
 }
 
+bool Guarded(const std::function<bool()>& work)
+{
+	const std::lock_guard lock(s_write_mutex);
+	if (s_write_allowed && !s_write_allowed())
+		return false;
+	return work();
+}
+
 std::string Size(uint64_t bytes)
 {
 	char out[32];

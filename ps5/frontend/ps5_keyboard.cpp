@@ -234,6 +234,7 @@ namespace PS5Keyboard
 	{
 		constexpr uint16_t KEYBOARD_MODULE = 0x0106;
 		constexpr int RESOLVE_TRIES = 3;
+		constexpr int READ_FAILURES_TO_REOPEN = 3; // failed reads in a row before the handle is dropped
 		constexpr double RETRY_SECONDS = 2.0;
 
 		using InitFn = int (*)();
@@ -251,6 +252,7 @@ namespace PS5Keyboard
 			int resolve_tries = 0;
 			bool open_logged = false;
 			bool read_logged = false;
+			int read_failures = 0; // reads failed in a row
 			InitFn init = nullptr;
 			OpenFn open = nullptr;
 			ReadStateFn read_state = nullptr;
@@ -393,9 +395,17 @@ namespace PS5Keyboard
 				s.read_logged = true;
 				ps5px_log("keyboard: reading failed (0x%x)", static_cast<unsigned>(rc));
 			}
+			// A keyboard that was unplugged leaves its handle stale: after a few failed reads in a row the
+			// handle is dropped, and the open is tried again (a keyboard plugged back in is opened).
+			if (++s.read_failures >= READ_FAILURES_TO_REOPEN)
+			{
+				s.read_failures = 0;
+				s.handle = -1;
+			}
 			Deliver(s, PS5KeyboardLogic::Report());
 			return;
 		}
+		s.read_failures = 0;
 		Deliver(s, PS5KeyboardLogic::ParseState(state.data(), state.size()));
 	}
 

@@ -65,7 +65,7 @@ namespace PS5NativeLoader
 				for (uint32_t i = 1; i < m_symbols; i++)
 				{
 					const Elf64_Sym& s = m_symtab[i];
-					if (s.st_shndx == SHN_UNDEF || s.st_name >= m_strsz)
+					if (s.st_shndx == SHN_UNDEF || s.st_name >= m_strsz || s.st_value >= m_bytes)
 						continue;
 					if (std::strcmp(m_strtab + s.st_name, name) == 0)
 						return m_base + s.st_value;
@@ -115,6 +115,9 @@ namespace PS5NativeLoader
 			{
 				if (p.p_offset > size || p.p_filesz > size - p.p_offset || p.p_filesz > p.p_memsz)
 					return Fail(error, "a segment lies outside the file"), nullptr;
+				// (Each end is checked before they are added: a sum that wraps must not pass the size check.)
+				if (p.p_vaddr > kMaxImage || p.p_memsz > kMaxImage)
+					return Fail(error, "its segments are not laid out from 0 or are too large"), nullptr;
 				lo = std::min<uint64_t>(lo, p.p_vaddr & ~uint64_t{0xFFF});
 				hi = std::max<uint64_t>(hi, p.p_vaddr + p.p_memsz);
 			}
@@ -143,8 +146,20 @@ namespace PS5NativeLoader
 		// The dynamic section: relocations, symbols, initialisers.
 		uint64_t rela = 0, relasz = 0, symtab = 0, strtab = 0, strsz = 0, hash = 0, gnu_hash = 0, init_array = 0, init_arraysz = 0, init = 0;
 		bool imports = false;
-		for (const Elf64_Dyn* d = reinterpret_cast<const Elf64_Dyn*>(module->m_base + dynamic->p_vaddr); d->d_tag != DT_NULL; d++)
+		// (Read only inside the image, and only as far as the section itself reaches.)
+		if (dynamic->p_vaddr > hi || dynamic->p_memsz > hi - dynamic->p_vaddr || dynamic->p_memsz < sizeof(Elf64_Dyn))
+			return Fail(error, "its dynamic section lies outside it"), nullptr;
+		bool dynamic_ended = false;
+		for (uint64_t at = dynamic->p_vaddr; at + sizeof(Elf64_Dyn) <= dynamic->p_vaddr + dynamic->p_memsz; at += sizeof(Elf64_Dyn))
 		{
+			Elf64_Dyn entry;
+			std::memcpy(&entry, module->m_base + at, sizeof(entry));
+			const Elf64_Dyn* d = &entry;
+			if (d->d_tag == DT_NULL)
+			{
+				dynamic_ended = true;
+				break;
+			}
 			switch (d->d_tag)
 			{
 				case DT_RELA: rela = d->d_un.d_ptr; break;
@@ -165,9 +180,13 @@ namespace PS5NativeLoader
 				default: break;
 			}
 		}
+		if (!dynamic_ended)
+			return Fail(error, "its dynamic section has no end"), nullptr;
 		if (imports)
 			return Fail(error, "it needs other libraries or has imports (a module must be built by build-module.py)"), nullptr;
-		if (rela + relasz > hi || symtab >= hi || strtab + strsz > hi || hash >= hi || gnu_hash >= hi || init_array + init_arraysz > hi)
+		// (Written as differences: a sum of two values from the file can wrap.)
+		if (rela > hi || relasz > hi - rela || symtab >= hi || strtab > hi || strsz > hi - strtab || hash >= hi || gnu_hash >= hi ||
+			init_array > hi || init_arraysz > hi - init_array || init >= hi)
 			return Fail(error, "its dynamic section points outside it"), nullptr;
 
 		for (uint64_t off = 0; off + sizeof(Elf64_Rela) <= relasz; off += sizeof(Elf64_Rela))
@@ -178,7 +197,7 @@ namespace PS5NativeLoader
 				continue;
 			if (ELF64_R_TYPE(r.r_info) != R_X86_64_RELATIVE)
 				return Fail(error, "it has a relocation other than a relative one"), nullptr;
-			if (r.r_offset + sizeof(uint64_t) > hi)
+			if (r.r_offset > hi || sizeof(uint64_t) > hi - r.r_offset)
 				return Fail(error, "a relocation points outside it"), nullptr;
 			const uint64_t value = reinterpret_cast<uint64_t>(module->m_base) + static_cast<uint64_t>(r.r_addend);
 			std::memcpy(module->m_base + r.r_offset, &value, sizeof(value));
@@ -236,7 +255,7 @@ namespace PS5NativeLoader
 			}
 			count = std::max(last, symoffset);
 		}
-		if (symtab + uint64_t{count} * sizeof(Elf64_Sym) > hi)
+		if (uint64_t{count} * sizeof(Elf64_Sym) > hi - symtab)
 			return Fail(error, "its symbol table runs outside it"), nullptr;
 		module->m_symbols = count;
 		for (uint32_t i = 1; i < module->m_symbols; i++)
@@ -245,6 +264,15 @@ namespace PS5NativeLoader
 				return Fail(error, "it imports a symbol"), nullptr;
 		}
 
+		// Every initialiser is checked before the first one runs. (Relocated, so each is an address in the image.)
+		const uint64_t base = reinterpret_cast<uint64_t>(module->m_base);
+		for (uint64_t off = 0; off + sizeof(uint64_t) <= init_arraysz; off += sizeof(uint64_t))
+		{
+			uint64_t fn;
+			std::memcpy(&fn, module->m_base + init_array + off, sizeof(fn));
+			if (fn != 0 && fn != UINT64_MAX && (fn < base || fn - base >= hi))
+				return Fail(error, "an initialiser points outside it"), nullptr;
+		}
 		if (init)
 			reinterpret_cast<void (*)()>(module->m_base + init)();
 		for (uint64_t off = 0; off + sizeof(uint64_t) <= init_arraysz; off += sizeof(uint64_t))

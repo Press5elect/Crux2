@@ -37,6 +37,9 @@
 #include <pthread.h>
 #include <sys/stat.h>
 
+// A game start asked for and not yet over (bp_pcsx2.cpp).
+bool PS5BootPending();
+
 namespace PS5Jobs
 {
 namespace
@@ -53,7 +56,8 @@ std::string Version()
 
 bool GameLoadedOrStarting()
 {
-	return VMManager::GetState() != VMState::Shutdown;
+	// (A start asked for counts from that moment: the emulator's state moves only later.)
+	return PS5BootPending() || VMManager::GetState() != VMState::Shutdown;
 }
 
 // A small job on a thread of its own (the console gives a default thread 2 MiB of direct memory).
@@ -72,7 +76,43 @@ bool RunDetached(void* (*entry)(void*), void* argument)
 
 std::atomic_bool s_copying{false};
 std::atomic_bool s_downloading{false};
-std::atomic_bool s_changing_card{false};
+
+// What has the memory cards to itself: a card's change, the sync or a restore, one at a time (a
+// save brought in while the sync copied the cards could be written over by the sync's copy, or
+// the sync could note a card as the same on both sides when it is not).
+enum CardWork : int
+{
+	NoCardWork,
+	ChangingCard,
+	SyncingCards,
+	RestoringCards,
+};
+std::atomic_int s_card_work{NoCardWork};
+
+bool TakeCards(CardWork work)
+{
+	int expected = NoCardWork;
+	return s_card_work.compare_exchange_strong(expected, work, std::memory_order_acq_rel);
+}
+
+void FreeCards()
+{
+	s_card_work.store(NoCardWork, std::memory_order_release);
+}
+
+// A toast's sentence for why the cards cannot be had now.
+const char* CardsBusy()
+{
+	switch (s_card_work.load(std::memory_order_acquire))
+	{
+		case SyncingCards:
+			return "The memory cards are being synced: wait for it.";
+		case RestoringCards:
+			return "A backup is being restored: wait for it.";
+		default:
+			return "A card is being changed already: wait for it.";
+	}
+}
 
 // Whatever has to happen on a thread of its own, as a function.
 bool RunDetached(std::function<void()> work)
@@ -100,9 +140,9 @@ void ChangeCard(const char* what, const char* failed, std::function<PS5Cards::Re
 		PS5UI::Toast("Close the game first: it has the memory cards, and would write over the change.");
 		return;
 	}
-	if (s_changing_card.exchange(true, std::memory_order_acq_rel))
+	if (!TakeCards(ChangingCard))
 	{
-		PS5UI::Toast("A card is being changed already: wait for it.");
+		PS5UI::Toast(CardsBusy());
 		return;
 	}
 	const bool started = RunDetached([what = std::string(what), failed = std::string(failed), change = std::move(change)] {
@@ -113,11 +153,11 @@ void ChangeCard(const char* what, const char* failed, std::function<PS5Cards::Re
 		else
 			PS5UI::Message(failed, result.message);
 		PS5UI::PagesChanged();
-		s_changing_card.store(false, std::memory_order_release);
+		FreeCards();
 	});
 	if (!started)
 	{
-		s_changing_card.store(false, std::memory_order_release);
+		FreeCards();
 		PS5UI::Toast("The change could not be started (crux2-boot.log says why).");
 	}
 }
@@ -485,17 +525,16 @@ void FormatCard(const std::string& card)
 
 void ExportCard(const std::string& card, const Place& place)
 {
+	// As the other card actions: not while a game runs (it may be writing the card) nor while the
+	// cards are changed, synced or restored.
 	const std::string folder = place.path + "/Crux2/memory cards";
-	const bool started = RunDetached([card, folder, name = place.name] {
-		const PS5Cards::Result result = PS5Cards::ExportCard(CardPath(card), folder);
-		ps5px_log("cards: card copied out to %s: %s", folder.c_str(), result.message.c_str());
+	ChangeCard("a card copied out", "The card was not copied out", [card, folder, name = place.name] {
+		PS5Cards::Result result = PS5Cards::ExportCard(CardPath(card), folder);
+		ps5px_log("cards: card copied out to %s", folder.c_str());
 		if (result.ok)
-			PS5UI::Toast(result.message + " (" + name + ", Crux2/memory cards)");
-		else
-			PS5UI::Message("The card was not copied out", result.message);
+			result.message += " (" + name + ", Crux2/memory cards)";
+		return result;
 	});
-	if (!started)
-		PS5UI::Toast("The card could not be copied out now.");
 }
 
 void UndoCard(const std::string& card)
@@ -608,9 +647,17 @@ bool Restore(const PS5Backup::Snapshot& snapshot)
 		PS5UI::Toast("Close the game first: a restore replaces the memory cards it uses.");
 		return false;
 	}
+	// A restore replaces the cards: not while one is changed or the cards are synced (the cards are
+	// the restore's until its end, PS5Backup always calls `done` once a job has started).
+	if (!TakeCards(RestoringCards))
+	{
+		PS5UI::Toast(CardsBusy());
+		return false;
+	}
 	PS5Backup::SetStopCheck([] { return GameLoadedOrStarting(); });
 	ps5px_log("backup: restoring %s", snapshot.path.c_str());
 	const bool started = PS5Backup::StartRestore(BackupFolders(), snapshot, [](const PS5Backup::Result& result) {
+		FreeCards();
 		ps5px_log("backup: restore %s (%d files, %s)", result.ok ? "done" : "not completed", result.files, result.message.c_str());
 		PS5UI::SetBackgroundNote(std::string());
 		// The cards and the states on the console are other ones now.
@@ -620,6 +667,7 @@ bool Restore(const PS5Backup::Snapshot& snapshot)
 	});
 	if (!started)
 	{
+		FreeCards();
 		PS5UI::Toast("Another backup or restore is running: wait for it.");
 		return false;
 	}
@@ -636,12 +684,11 @@ void ListBackups()
 	PS5Backup::StartList(place.path);
 }
 
-std::atomic_bool s_syncing_cards{false};
 std::atomic_bool s_stop_asked{false}; // Crux2 closes: a sync stops after the card it is copying
 
 void AskToStop()
 {
-	if (!s_stop_asked.exchange(true, std::memory_order_acq_rel) && s_syncing_cards.load(std::memory_order_acquire))
+	if (!s_stop_asked.exchange(true, std::memory_order_acq_rel) && s_card_work.load(std::memory_order_acquire) == SyncingCards)
 		ps5px_log("card sync: Crux2 closes: the sync stops after the card it is copying");
 }
 
@@ -662,9 +709,15 @@ void SyncCards(bool quiet)
 	}
 	if (s_stop_asked.load(std::memory_order_acquire))
 		return; // (Crux2 is closing: a sync begun now would be cut off)
-	bool expected = false;
-	if (!s_syncing_cards.compare_exchange_strong(expected, true))
+	// Not while a card is changed or a backup restored (nor beside another sync): the next game's
+	// end, or the user, syncs again.
+	if (!TakeCards(SyncingCards))
+	{
+		ps5px_log("card sync: not now: the memory cards are busy (%d)", s_card_work.load(std::memory_order_acquire));
+		if (!quiet)
+			PS5UI::Toast(CardsBusy());
 		return;
+	}
 	const bool started = RunDetached([place, quiet] {
 		PS5UI::SetBackgroundNote("Syncing the memory cards with " + place.name);
 		PS5CardSync::Folders folders;
@@ -694,8 +747,22 @@ void SyncCards(bool quiet)
 			}
 			return info;
 		};
-		io.read = [](const std::string& path, std::string* data) { return PS5Backup::ReadWholeFile(path, data); };
-		io.write = [](const std::string& path, const std::string& data) { return PS5Backup::WriteWholeFile(path, data); };
+		// A card file of the console's own is read and written under the card manager's guard, as
+		// its changes are: a game that starts waits for it, and none is begun once one starts
+		// (ps5_cards.h, SetWriteGuard). The other side's files (a share) are not: a game's start
+		// would wait for the network.
+		const std::string here_prefix = (!folders.here.empty() && folders.here.back() == '/') ? folders.here : folders.here + "/";
+		const auto ours = [here = here_prefix](const std::string& path) { return path.compare(0, here.size(), here) == 0; };
+		io.read = [ours](const std::string& path, std::string* data) {
+			if (!ours(path))
+				return PS5Backup::ReadWholeFile(path, data);
+			return PS5Cards::Guarded([&] { return PS5Backup::ReadWholeFile(path, data); });
+		};
+		io.write = [ours](const std::string& path, const std::string& data) {
+			if (!ours(path))
+				return PS5Backup::WriteWholeFile(path, data);
+			return PS5Cards::Guarded([&] { return PS5Backup::WriteWholeFile(path, data); });
+		};
 		io.make_folder = [](const std::string& folder) { return PS5Backup::MakeAllFolders(folder); };
 		// (Or Crux2 closing: the sync stops after the card it is copying, AskToStop.)
 		io.stop = [] { return GameLoadedOrStarting() || s_stop_asked.load(std::memory_order_acquire); };
@@ -721,11 +788,11 @@ void SyncCards(bool quiet)
 			PS5UI::PagesChanged();
 		if (!quiet || result.sent > 0 || result.brought > 0 || result.failed > 0 || !result.listed)
 			PS5UI::Toast(summary);
-		s_syncing_cards = false;
+		FreeCards();
 	});
 	if (!started)
 	{
-		s_syncing_cards = false;
+		FreeCards();
 		if (!quiet)
 			PS5UI::Toast("The memory cards could not be synced now.");
 	}
@@ -771,9 +838,9 @@ void GameClosed()
 std::vector<std::string> Writing()
 {
 	std::vector<std::string> out;
-	if (s_changing_card.load(std::memory_order_acquire))
+	if (s_card_work.load(std::memory_order_acquire) == ChangingCard)
 		out.emplace_back("A memory card being changed");
-	if (s_syncing_cards.load(std::memory_order_acquire))
+	if (s_card_work.load(std::memory_order_acquire) == SyncingCards)
 		out.emplace_back("The memory cards' sync");
 	if (std::string doing = PS5Backup::Doing(); !doing.empty())
 		out.push_back(std::move(doing));

@@ -224,9 +224,9 @@ void closeOwn()
 // ---- the running game's own "Beside a 4:3 picture" ([PS5UI] GreyBars)
 
 // A game's settings can have a value of their own for the grey bars, but what is drawn over the game
-// (bp_care.cpp) is drawn while the game's own settings are closed. So it is kept here: read with them
-// open, once a run (opened for the moment, as the quick menu opens them), and again every frame that
-// the quick menu or the settings have them open for the running game, so a change shows at once.
+// (bp_care.cpp) is drawn while the game's own settings are closed. So it is kept here: read once a run
+// from the game's settings file, and again every frame that the quick menu or the settings have them
+// open for the running game, so a change shows at once.
 std::string s_barsFor;
 std::optional<bool> s_barsOwn;
 
@@ -252,13 +252,9 @@ void followRunningBars(const Running& running)
 	if (id == s_barsFor || screen != Screen::None || (running.crc == 0 && !bp::isArcadeGame(runningGame(running, false))))
 		return;
 	s_barsFor = id;
-	s_barsOwn.reset();
-	if (be->openGame(runningGame(running, false)))
-	{
-		s_barsOwn = be->getBool(Own, "PS5UI", "GreyBars");
-		be->closeGame();
-	}
-	ownSettingsChanged();
+	// (The one value, read from the game's file alone: opening its settings would load its patches and
+	// cheats and rebuild the pages, a hitch on the thread that draws at every game start.)
+	s_barsOwn = be->ownBoolOf(runningGame(running, false), "PS5UI", "GreyBars");
 }
 
 std::vector<ValuePart> partsOf(const Option& o, bool own)

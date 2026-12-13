@@ -885,7 +885,7 @@ index a44f07a..240d510 100644
  
  bool CrashHandler::Install()
 diff --git a/common/FileSystem.cpp b/common/FileSystem.cpp
-index 1e68f1e..fba29e6 100644
+index 1e68f1e..2bae42d 100644
 --- a/common/FileSystem.cpp
 +++ b/common/FileSystem.cpp
 @@ -24,7 +24,16 @@
@@ -1332,7 +1332,7 @@ index 1e68f1e..fba29e6 100644
  	{
  		Error::SetStringView(error, "File does not exist.");
  		return false;
-@@ -2534,6 +2768,76 @@ bool FileSystem::RenamePath(const char* old_path, const char* new_path, Error* e
+@@ -2534,6 +2768,85 @@ bool FileSystem::RenamePath(const char* old_path, const char* new_path, Error* e
  		return false;
  	}
  
@@ -1361,6 +1361,15 @@ index 1e68f1e..fba29e6 100644
 +					// copy of the new data: it is kept, and so is the old file set aside, and the
 +					// caller is told it failed. Nothing is deleted.
 +					struct stat src_st;
++					if (stat(new_path, &now) != 0 && stat(old_path, &src_st) != 0)
++					{
++						// Neither the source nor the destination is there: the old file set aside is the
++						// only copy, and is put back where it was.
++						rename(aside.c_str(), new_path);
++						Error::SetStringView(error, "The renamed file could not be verified.");
++						Console.Error("rename('%s', '%s') lost both files: the old file is put back", old_path, new_path);
++						return false;
++					}
 +					if (!(stat(old_path, &src_st) == 0 && stat(new_path, &now) != 0))
 +					{
 +						Error::SetStringView(error, "The renamed file could not be verified.");
@@ -1409,7 +1418,7 @@ index 1e68f1e..fba29e6 100644
  	if (rename(old_path, new_path) != 0)
  	{
  		const int err = errno;
-@@ -2551,7 +2855,7 @@ bool FileSystem::DeleteDirectory(const char* path)
+@@ -2551,7 +2864,7 @@ bool FileSystem::DeleteDirectory(const char* path)
  		return false;
  
  	struct stat sysStatData;
@@ -1418,7 +1427,7 @@ index 1e68f1e..fba29e6 100644
  		return false;
  
  	return (rmdir(path) == 0);
-@@ -2627,6 +2931,10 @@ std::string FileSystem::GetProgramPath()
+@@ -2627,6 +2940,10 @@ std::string FileSystem::GetProgramPath()
  		buffer = static_cast<char*>(std::realloc(buffer, curSize + 1));
  	}
  
@@ -1429,7 +1438,7 @@ index 1e68f1e..fba29e6 100644
  #elif defined(__FreeBSD__)
  	int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PATHNAME, -1};
  	char buffer[PATH_MAX];
-@@ -2644,6 +2952,11 @@ std::string FileSystem::GetProgramPath()
+@@ -2644,6 +2961,11 @@ std::string FileSystem::GetProgramPath()
  
  std::string FileSystem::GetWorkingDirectory()
  {
@@ -1441,7 +1450,7 @@ index 1e68f1e..fba29e6 100644
  	std::string buffer;
  	buffer.resize(PATH_MAX);
  	while (!getcwd(buffer.data(), buffer.size()))
-@@ -2676,7 +2989,7 @@ bool FileSystem::CreateSymLink(const char* link, const char* target)
+@@ -2676,7 +2998,7 @@ bool FileSystem::CreateSymLink(const char* link, const char* target)
  bool FileSystem::IsSymbolicLink(const char* path)
  {
  	struct stat sysStatData;
@@ -8309,10 +8318,10 @@ index 0000000..ff55eb4
 +}
 diff --git a/pcsx2/DEV9/ACSRAM.cpp b/pcsx2/DEV9/ACSRAM.cpp
 new file mode 100644
-index 0000000..127ead5
+index 0000000..77d3f1d
 --- /dev/null
 +++ b/pcsx2/DEV9/ACSRAM.cpp
-@@ -0,0 +1,113 @@
+@@ -0,0 +1,121 @@
 +// From PCSX2x6 (github.com/PS2Homebrew-arcade/pcsx2x6, 253df1c6c072), the System 246/256 arcade fork of PCSX2.
 +// SPDX-FileCopyrightText: 2025-2026 PCSX2x6 contributors (El_isra and others)
 +// SPDX-License-Identifier: GPL-3.0+
@@ -8343,18 +8352,26 @@ index 0000000..127ead5
 +        if (std::fread(compbuf, sizeof(compbuf), 1, FD) == 1) {
 +            std::memcpy(ACSRAM::buffer, compbuf, ACSRAM_MAX_SIZE);
 +            Console.WriteLn(Color_StrongCyan, "%-16s OK", __FUNCTION__);
++            // Crux2: close the file on success too (it was left open before).
++            std::fclose(FD);
++            LockSave = false;
 +            return 1;
 +        } else {
 +            Console.ErrorFmt("ACSRAM: Could not read all the data. locking save");
-+            LockSave = true; // file opened but failed to read? forbid from saving 
++            LockSave = true; // file opened but failed to read? forbid from saving
 +        }
 +	    std::fclose(FD);
 +    } else {
-+        Console.ErrorFmt("ACSRAM: Could not open input image file {} '{}'", errno, strerror(errno));
++        const int open_errno = errno;
++        Console.ErrorFmt("ACSRAM: Could not open input image file {} '{}'", open_errno, strerror(open_errno));
++        // Crux2: only a missing file may be created at shutdown. A file that exists but
++        // could not be opened keeps the lock, so the user's SRAM image is never overwritten.
++        LockSave = (open_errno != ENOENT);
 +    }
 +    Console.Warning("ACSRAM: failed to read SRAM. Preparing blank buffer");
 +    ACSRAM::Clear(0x0);
-+    LockSave = false;
++    // Crux2: the lock set above stays as it is; clearing it here let WriteFile overwrite
++    // an SRAM file that existed but was short or unreadable.
 +    return 0;
 +}
 +
@@ -14660,7 +14677,7 @@ index bdbc1f6..6f779e0 100644
  	std::vector<GSVertexSW> m_sw_vertex_buffer;
  	std::unique_ptr<GSTextureCacheSW::Texture> m_sw_texture[7 + 1];
 diff --git a/pcsx2/GS/Renderers/HW/GSTextureCache.cpp b/pcsx2/GS/Renderers/HW/GSTextureCache.cpp
-index 0834d9e..ed13a03 100644
+index 0834d9e..4dca046 100644
 --- a/pcsx2/GS/Renderers/HW/GSTextureCache.cpp
 +++ b/pcsx2/GS/Renderers/HW/GSTextureCache.cpp
 @@ -17,6 +17,8 @@
@@ -14797,7 +14814,7 @@ index 0834d9e..ed13a03 100644
  	if (!target)
  		return;
  
-@@ -6248,9 +6321,123 @@ void GSTextureCache::IncAge()
+@@ -6248,9 +6321,128 @@ void GSTextureCache::IncAge()
  	}
  }
  
@@ -14855,6 +14872,10 @@ index 0834d9e..ed13a03 100644
 +	// to them; the oldest first. Over the budget, until it is met; short of memory, all of them. The sources
 +	// made from them go first (a target is never freed under a source). Needs proper testing on the console.
 +	static constexpr int min_age = 2;
++	const auto can_free = [this](Target* t) {
++		return FindOverlappingTarget(t) != nullptr ||
++			   t->m_dirty.GetTotalRect(t->m_TEX0, GSVector2i(t->m_valid.width(), t->m_valid.height())).rintersect(t->m_valid).eq(t->m_valid);
++	};
 +	std::vector<std::pair<int, Target*>> stale;
 +	for (int type = 0; type < 2; type++)
 +	{
@@ -14862,11 +14883,8 @@ index 0834d9e..ed13a03 100644
 +		{
 +			if (t->m_age < min_age || t == keep)
 +				continue;
-+			if (FindOverlappingTarget(t) != nullptr ||
-+				t->m_dirty.GetTotalRect(t->m_TEX0, GSVector2i(t->m_valid.width(), t->m_valid.height())).rintersect(t->m_valid).eq(t->m_valid))
-+			{
++			if (can_free(t))
 +				stale.emplace_back(t->m_age, t);
-+			}
 +		}
 +	}
 +	if (stale.empty())
@@ -14883,6 +14901,10 @@ index 0834d9e..ed13a03 100644
 +	{
 +		if (!short_of_memory && m_target_memory_usage <= PS5_TARGET_BUDGET)
 +			break;
++		// Asked again now, as IncAge does one target at a time: two targets that overlap only each other
++		// were both listed, and once one is gone the other is the only copy left and stays.
++		if (!can_free(t))
++			continue;
 +		InvalidateSourcesFromTarget(t);
 +		for (int type = 0; type < 2; type++)
 +		{
@@ -14921,7 +14943,7 @@ index 0834d9e..ed13a03 100644
  	const GSLocalMemory::psm_t& psm = GSLocalMemory::m_psm[TEX0.PSM];
  	Source* src = new Source(TEX0, TEXA);
  
-@@ -7146,7 +7333,7 @@ GSTextureCache::Source* GSTextureCache::CreateMergedSource(GIFRegTEX0 TEX0, GIFR
+@@ -7146,7 +7338,7 @@ GSTextureCache::Source* GSTextureCache::CreateMergedSource(GIFRegTEX0 TEX0, GIFR
  	m_source_memory_usage += dtex->GetMemUsage();
  
  	// Sort rect list by the texture, we want to batch as many as possible together.
@@ -14930,7 +14952,7 @@ index 0834d9e..ed13a03 100644
  	g_gs_device->DrawMultiStretchRects(copy_queue, copy_count, dtex);
  
  	if (lmtex)
-@@ -7175,7 +7362,7 @@ GSTextureCache::HashCacheEntry* GSTextureCache::LookupHashCache(const GIFRegTEX0
+@@ -7175,7 +7367,7 @@ GSTextureCache::HashCacheEntry* GSTextureCache::LookupHashCache(const GIFRegTEX0
  	// don't bother hashing if we're not dumping or replacing.
  	const bool dump = GSConfig.DumpReplaceableTextures && (!FMVstarted || GSConfig.DumpTexturesWithFMVActive) &&
  	                  (clut ? GSConfig.DumpPaletteTextures : GSConfig.DumpDirectTextures);
@@ -14939,7 +14961,7 @@ index 0834d9e..ed13a03 100644
  	bool can_cache = (TEX0.PSM >= PSMT8H && TEX0.PSM <= PSMT4HH) ? CanPreloadTextureSize(TEX0.TW, TEX0.TH) : CanCacheTextureSize(TEX0.TW, TEX0.TH);
  	if (!dump && !replace && !can_cache)
  		return nullptr;
-@@ -7321,12 +7508,22 @@ GSTextureCache::HashCacheEntry* GSTextureCache::LookupHashCache(const GIFRegTEX0
+@@ -7321,12 +7513,22 @@ GSTextureCache::HashCacheEntry* GSTextureCache::LookupHashCache(const GIFRegTEX0
  	// insert into the cache cache, and we're done
  	const HashCacheEntry entry{tex, 1u, 0u, alpha_minmax, compute_alpha_minmax, false};
  	m_hash_cache_memory_usage += tex->GetMemUsage();
@@ -14962,7 +14984,23 @@ index 0834d9e..ed13a03 100644
  	const u32 mem_usage = e.texture->GetMemUsage();
  	if (e.is_replacement)
  		m_hash_cache_replacement_memory_usage -= mem_usage;
-@@ -7854,14 +8051,35 @@ void GSTextureCache::Source::UpdateLayer(const GIFRegTEX0& TEX0, const GSVector4
+@@ -7714,6 +7916,15 @@ GSTextureCache::Source::~Source()
+ {
+ 	_aligned_free(m_write.rect);
+ 
++#ifdef __PROSPERO__
++	// Crux2: UpdateLayer lists a source with mip levels in m_mip_sources, and a source that was never
++	// in m_src (the temporary source) is deleted without SourceMap::RemoveAt, so it is taken out here;
++	// otherwise InvalidateMipLevels would read it after it is gone. (While the cache itself is being
++	// destroyed g_texture_cache is already null, and RemoveAll clears the set anyway.)
++	if (g_texture_cache)
++		g_texture_cache->m_src.m_mip_sources.erase(this);
++#endif
++
+ 	// Shared textures are pointers copy. Therefore no allocation
+ 	// to recycle.
+ 	if (!m_shared_texture && !m_from_hash_cache && m_texture)
+@@ -7854,14 +8065,35 @@ void GSTextureCache::Source::UpdateLayer(const GIFRegTEX0& TEX0, const GSVector4
  	if (m_target) // Yeah keep dreaming
  		return;
  
@@ -14998,7 +15036,7 @@ index 0834d9e..ed13a03 100644
  	Update(rect, layer);
  
  	m_TEX0 = old_TEX0;
-@@ -8595,6 +8813,9 @@ void GSTextureCache::SourceMap::RemoveAll()
+@@ -8595,6 +8827,9 @@ void GSTextureCache::SourceMap::RemoveAll()
  	}
  
  	m_surfaces.clear();
@@ -15008,7 +15046,7 @@ index 0834d9e..ed13a03 100644
  
  	for (FastList<Source*>& item : m_map)
  	{
-@@ -8605,6 +8826,9 @@ void GSTextureCache::SourceMap::RemoveAll()
+@@ -8605,6 +8840,9 @@ void GSTextureCache::SourceMap::RemoveAll()
  void GSTextureCache::SourceMap::RemoveAt(Source* s, bool delete_source)
  {
  	m_surfaces.erase(s);
@@ -15018,7 +15056,7 @@ index 0834d9e..ed13a03 100644
  
  	GL_CACHE("TC: Remove Src Texture: 0x%x TBW %u PSM %s",
  		s->m_TEX0.TBP0, s->m_TEX0.TBW, GSUtil::GetPSMName(s->m_TEX0.PSM));
-@@ -8904,6 +9128,11 @@ void GSTextureCache::InjectHashCacheTexture(const HashCacheKey& key, GSTexture*
+@@ -8904,6 +9142,11 @@ void GSTextureCache::InjectHashCacheTexture(const HashCacheKey& key, GSTexture*
  		return;
  	}
  
@@ -15030,7 +15068,7 @@ index 0834d9e..ed13a03 100644
  	// Reset age so we don't get thrown out too early.
  	it->second.age = 0;
  	it->second.alpha_minmax = alpha_minmax;
-@@ -8969,6 +9198,7 @@ void GSTextureCache::Palette::InitializeTexture()
+@@ -8969,6 +9212,7 @@ void GSTextureCache::Palette::InitializeTexture()
  {
  	if (!m_tex_palette)
  	{
@@ -18103,10 +18141,10 @@ index 35b3a97..b82acaf 100644
  	PipelineLayout m_current_pipeline_layout = PipelineLayout::Undefined;
 diff --git a/pcsx2/GS/Renderers/Vulkan/GSDeviceVK_PS5.cpp b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK_PS5.cpp
 new file mode 100644
-index 0000000..decf52f
+index 0000000..5e8937a
 --- /dev/null
 +++ b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK_PS5.cpp
-@@ -0,0 +1,2150 @@
+@@ -0,0 +1,2162 @@
 +// Crux2 - the console's picture tools on PCSX2's Vulkan device: AMD FSR 3's optical flow for frame
 +// generation and NVIDIA Image Scaling (ps5/frontend/ps5_compute_fx.h, compute shaders), and the
 +// look: a libretro preset run as a chain of passes (ps5/frontend/ps5_slang.h and
@@ -20069,27 +20107,39 @@ index 0000000..decf52f
 +		DrawStretchRect(uv, full, GSVector2i(w, h));
 +	};
 +
-+	if (!f.hdr_on)
-+	{
-+		// SDR, debanded: into the screen, the menus over it as before.
++	// SDR, debanded: into the screen, the menus over it as before.
++	const auto to_screen = [&](VkPipeline pipeline) {
 +		if (!BeginPresentRenderPass(GetRenderPass(sc->GetVkFormat(), VK_FORMAT_UNDEFINED, VK_FORMAT_UNDEFINED, VK_ATTACHMENT_LOAD_OP_DONT_CARE,
 +				VK_ATTACHMENT_STORE_OP_STORE), area, sc))
 +		{
 +			return true; // (no framebuffer: the screen keeps what it had, as BeginPresent's own failure)
 +		}
-+		draw(f.deband_pass);
++		draw(pipeline);
 +		RenderImGui();
 +		EndPresentRenderPass();
 +		return true;
-+	}
++	};
++	if (!f.hdr_on)
++		return to_screen(f.deband_pass);
 +
 +	// HDR: the menus into their own layer, over clear 0.
-+	// (From its real layout, as the picture's, so it waits for the last frame's HDR pass reading it.)
-+	f.ui->TransitionToLayout(cmd, GSTextureVK::Layout::ColorAttachment);
 +	const VkFramebuffer ui_fb = f.ui->GetFramebuffer(false);
 +	const VkFramebuffer ten_fb = f.ten->GetFramebuffer(false);
 +	if (ui_fb == VK_NULL_HANDLE || ten_fb == VK_NULL_HANDLE)
-+		return true;
++	{
++		// The picture is in its layer and the pass into it has ended: without the HDR layers' framebuffers it
++		// goes into the screen the SDR way (the plain copy when there is no debanding pass), so the frame shown
++		// is this one and not whatever the swap chain image held. HDR is given up from here on, as when the
++		// layers cannot be made (PS5FinalTarget).
++		ps5px_log("picture: the HDR layers' framebuffers could not be made: HDR output and the final passes stay off");
++		f.layers_failed = true;
++		WaitForGPUIdle();
++		f.hdr_on = (wsi_videoout_set_hdr10(0) != 0);
++		s_hdr_status.store(HDR_REFUSED, std::memory_order_relaxed);
++		return to_screen(f.deband_pass != VK_NULL_HANDLE ? f.deband_pass : m_present[static_cast<int>(PresentShader::COPY)]);
++	}
++	// (From its real layout, as the picture's, so it waits for the last frame's HDR pass reading it.)
++	f.ui->TransitionToLayout(cmd, GSTextureVK::Layout::ColorAttachment);
 +	static constexpr VkClearValue clear_none = {{{0.0f, 0.0f, 0.0f, 0.0f}}};
 +	const auto begin = [&](VkRenderPass rp, VkFramebuffer fb) {
 +		VkRenderPassBeginInfo bi = {VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
@@ -26383,7 +26433,7 @@ index 2c7a5f8..ccacc33 100644
  
  // --------------------------------------------------------------------------------------
 diff --git a/pcsx2/SaveState.cpp b/pcsx2/SaveState.cpp
-index 239737c..7211d4e 100644
+index 239737c..74e88da 100644
 --- a/pcsx2/SaveState.cpp
 +++ b/pcsx2/SaveState.cpp
 @@ -25,6 +25,10 @@
@@ -26397,7 +26447,7 @@ index 239737c..7211d4e 100644
  #include "StateWrapper.h"
  #include "USB/USB.h"
  #include "VMManager.h"
-@@ -540,6 +544,38 @@ public:
+@@ -540,6 +544,60 @@ public:
  	uint GetDataSize() const override { return Ps2MemSize::ExposedIopRam; }
  };
  
@@ -26415,6 +26465,28 @@ index 239737c..7211d4e 100644
 +	const char* GetFilename() const override { return "ACRAM.bin"; }
 +	u8* GetDataPtr() const override { return ACRAM::mem; }
 +	uint GetDataSize() const override { return (g_arcade_active && ACRAM::mem) ? ACRAM_MAX_SIZE : 0; }
++};
++
++// Crux2: the ACRAM banks' DMA read/write pointers, so a DMA in progress resumes at the right
++// place after loading. Optional: a state saved before this entry existed (or a PlayStation 2
++// game's state, where it is empty) loads without it and keeps the pointers as they are.
++class SavestateEntry_ACRAMBanks final : public SavestateEntry_ArcadeMemory
++{
++public:
++	const char* GetFilename() const override { return "ACRAM_banks.bin"; }
++	u8* GetDataPtr() const override { return reinterpret_cast<u8*>(ACRAM::banks); }
++	uint GetDataSize() const override { return g_arcade_active ? sizeof(ACRAM::banks) : 0; }
++
++	bool FreezeIn(zip_file_t* zf) const override
++	{
++		if (!zf)
++		{
++			if (g_arcade_active)
++				Console.WriteLn(Color_Yellow, " '%s' is not in this state; keeping the current ACRAM bank pointers", GetFilename());
++			return true;
++		}
++		return SavestateEntry_ArcadeMemory::FreezeIn(zf);
++	}
 +};
 +
 +class SavestateEntry_ACSRAM final : public SavestateEntry_ArcadeMemory
@@ -26436,11 +26508,12 @@ index 239737c..7211d4e 100644
  class SavestateEntry_HwRegs final : public MemorySavestateEntry
  {
  public:
-@@ -696,6 +732,9 @@ class SaveStateEntry_Achievements final : public BaseSavestateEntry
+@@ -696,6 +754,10 @@ class SaveStateEntry_Achievements final : public BaseSavestateEntry
  static const std::unique_ptr<BaseSavestateEntry> SavestateEntries[] = {
  	std::unique_ptr<BaseSavestateEntry>(new SavestateEntry_EmotionMemory),
  	std::unique_ptr<BaseSavestateEntry>(new SavestateEntry_IopMemory),
 +	std::unique_ptr<BaseSavestateEntry>(new SavestateEntry_ACRAM),
++	std::unique_ptr<BaseSavestateEntry>(new SavestateEntry_ACRAMBanks),
 +	std::unique_ptr<BaseSavestateEntry>(new SavestateEntry_ACSRAM),
 +	std::unique_ptr<BaseSavestateEntry>(new SavestateEntry_JVSSTATE),
  	std::unique_ptr<BaseSavestateEntry>(new SavestateEntry_HwRegs),
@@ -34266,7 +34339,7 @@ index bf8a05e..bd29d41 100644
  }
  
 diff --git a/pcsx2/x86/microVU_Macro.inl b/pcsx2/x86/microVU_Macro.inl
-index 61b4f2d..9d9b6f9 100644
+index 61b4f2d..34b2ec0 100644
 --- a/pcsx2/x86/microVU_Macro.inl
 +++ b/pcsx2/x86/microVU_Macro.inl
 @@ -48,6 +48,7 @@ void setupMacroOp(int mode, const char* opName)
@@ -34286,7 +34359,7 @@ index 61b4f2d..9d9b6f9 100644
  		}
  		else if (g_pCurInstInfo->info & (EEINST_COP2_STATUS_FLAG | EEINST_COP2_DENORMALIZE_STATUS_FLAG))
  		{
-@@ -139,6 +142,51 @@ bool mVUIsReservedCOP2(int hostreg)
+@@ -139,6 +142,68 @@ bool mVUIsReservedCOP2(int hostreg)
  		endMacroOp(_mode); \
  	}
  
@@ -34300,13 +34373,28 @@ index 61b4f2d..9d9b6f9 100644
 +	_freeX86reg(gprF3);
 +}
 +
++// Crux2: the soft-float upper/lower paths assume the PS2's truncate/DAZ/FTZ MXCSR,
++// which the micro dispatchers load for a whole microprogram. In COP2 macro mode the
++// op runs inside the EE's block under the EE's MXCSR (FPUFPCR), so when that differs
++// from the soft-float mode (a per-game EE rounding fix), switch around the op, as
++// iFPU.cpp does around its chop-mode SQRTSS. With the default FPUFPCR the two values
++// are equal and nothing extra is emitted. Needs proper testing on a game with an EE
++// rounding override and VU0 soft float.
++static bool mVUcop2SoftNeedsMxcsrSwitch()
++{
++	return CHECK_VU_SOFT(0) && EmuConfig.Cpu.FPUFPCR.bitmask != s_vu_soft_truncate_daz_ftz_mxcsr;
++}
++
 +#define REC_COP2_mVU0_GENERATED_SOFT(f, opName, mode, flushcheck) \
 +	void recV##f() \
 +	{ \
 +		if (flushcheck) \
 +			mVUprepareCop2SoftGPRs(); \
 +		int _mode = (mode); \
++		const bool _switch_mxcsr = mVUcop2SoftNeedsMxcsrSwitch(); \
 +		setupMacroOp(_mode, opName); \
++		if (_switch_mxcsr) \
++			xLDMXCSR(ptr32[&s_vu_soft_truncate_daz_ftz_mxcsr]); \
 +		if (_mode & 4) \
 +		{ \
 +			mVU_##f(microVU0, 0); \
@@ -34318,6 +34406,8 @@ index 61b4f2d..9d9b6f9 100644
 +			mVU_##f(microVU0, 1); \
 +		} \
 +		endMacroOp(_mode); \
++		if (_switch_mxcsr) \
++			xLDMXCSR(ptr32[&EmuConfig.Cpu.FPUFPCR.bitmask]); \
 +	}
 +
 +#define REC_COP2_mVU0_ADDSUB(f, opName, mode) \
@@ -34338,7 +34428,7 @@ index 61b4f2d..9d9b6f9 100644
  #define INTERPRETATE_COP2_FUNC(f) \
  	void recV##f() \
  	{ \
-@@ -173,48 +221,48 @@ REC_COP2_mVU0(FTOI0,  "FTOI0",  0x0);
+@@ -173,48 +238,48 @@ REC_COP2_mVU0(FTOI0,  "FTOI0",  0x0);
  REC_COP2_mVU0(FTOI4,  "FTOI4",  0x0);
  REC_COP2_mVU0(FTOI12, "FTOI12", 0x0);
  REC_COP2_mVU0(FTOI15, "FTOI15", 0x0);
@@ -34429,7 +34519,7 @@ index 61b4f2d..9d9b6f9 100644
  REC_COP2_mVU0(MAX,    "MAX",    0x0);
  REC_COP2_mVU0(MAXi,   "MAXi",   0x0);
  REC_COP2_mVU0(MAXx,   "MAXx",   0x0);
-@@ -227,45 +275,45 @@ REC_COP2_mVU0(MINIx,  "MINIx",  0x0);
+@@ -227,45 +292,45 @@ REC_COP2_mVU0(MINIx,  "MINIx",  0x0);
  REC_COP2_mVU0(MINIy,  "MINIy",  0x0);
  REC_COP2_mVU0(MINIz,  "MINIz",  0x0);
  REC_COP2_mVU0(MINIw,  "MINIw",  0x0);
@@ -49204,10 +49294,10 @@ index 5a54af3..92e29d2 100644
  		const xmm& ACC = mVU.regAlloc->allocReg(32, _Fd_, _X_Y_Z_W);
 diff --git a/pcsx2/x86/microVU_UpperSoft.inl b/pcsx2/x86/microVU_UpperSoft.inl
 new file mode 100644
-index 0000000..55a78ef
+index 0000000..dc251de
 --- /dev/null
 +++ b/pcsx2/x86/microVU_UpperSoft.inl
-@@ -0,0 +1,4104 @@
+@@ -0,0 +1,4117 @@
 +// SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team
 +// SPDX-License-Identifier: GPL-3.0+
 +
@@ -50913,7 +51003,11 @@ index 0000000..55a78ef
 +	// true underflow is detected below before any native result is accepted.
 +	xLDMXCSR(ptr32[&s_vu_soft_truncate_mxcsr]);
 +	xADD.PS(xmm0, xmm1);
-+	xLDMXCSR(ptr32[mVU.index == 0 ? &EmuConfig.Cpu.VU0FPCR.bitmask : &EmuConfig.Cpu.VU1FPCR.bitmask]);
++	// Crux2: this kernel exists only with soft float, where the micro dispatchers and the
++	// COP2 macro wrapper run in the fixed truncate/DAZ/FTZ mode, not VUxFPCR. Go back to
++	// that mode; restoring VUxFPCR left the rest of the block in the configured mode
++	// whenever it was not the default (with the default the value is the same).
++	xLDMXCSR(ptr32[&s_vu_soft_truncate_daz_ftz_mxcsr]);
 +
 +	xPAND(xmm1, xmm0, ptr128[s_vu_soft_abs]);
 +	xPCMP.GTD(xmm3, xmm1, ptr128[s_vu_soft_max_safe]);
@@ -53229,6 +53323,15 @@ index 0000000..55a78ef
 +		}
 +	}
 +	if (fusion->length == 0)
++		return false;
++
++	// Crux2: the first pass analysed only the instructions of this block (mVUcount of them,
++	// from mVUstartPC; a one-instruction block for blockType 1/2). info[] for anything past
++	// them is stale from another block, so a fusion must not reach beyond them.
++	if (mVUpBlock->pState.blockType != 0)
++		return false;
++	const u32 first_instruction = ((first_pc - mVUstartPC) & mVU.progMemMask) / 2;
++	if (first_instruction + static_cast<u32>(fusion->length) > mVUcount)
 +		return false;
 +
 +	for (int index = 0; index < fusion->length; index++)

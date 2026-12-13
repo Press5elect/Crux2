@@ -140,7 +140,12 @@ namespace PS5UsbPads
 		std::unique_ptr<Transport> m_transport;
 		std::array<Open, MAX_PADS> m_open; // the reading thread's alone
 		double m_next_scan = 0.0;
-		std::vector<uint64_t> m_failed_open; // devices that could not be opened: not tried again while they stay plugged in
+		struct FailedOpen
+		{
+			uint64_t id = 0;
+			double retry_at = 0.0; // opening is tried again at this time (seconds), while the device stays plugged in
+		};
+		std::vector<FailedOpen> m_failed_open; // devices that could not be opened (opens can fail briefly right after plug-in)
 
 		mutable std::mutex m_mutex; // guards what follows
 		std::array<Slot, MAX_PADS> m_slots;

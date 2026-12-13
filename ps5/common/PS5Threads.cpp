@@ -412,6 +412,9 @@ extern "C" void ps5px_counters_line(char* line, unsigned size, double seconds)
 	const double tps = PS5Counters::ticks_per_second ? static_cast<double>(PS5Counters::ticks_per_second) : 1;
 	auto rate = [s](uint64_t n) { return static_cast<double>(n) / s; };
 	auto ms_per_s = [s, tps](uint64_t ticks) { return static_cast<double>(ticks) * 1000.0 / tps / s; };
+	// The difference of two counts, 0 when the later one is the larger: the counters are read one by
+	// one while the threads go on counting, so a wait may be counted after its post was read.
+	auto less = [](uint64_t a, uint64_t b) { return a > b ? a - b : uint64_t(0); };
 	// Order as declared in common/PS5Counters.h.
 	snprintf(line, size,
 		"counters: per second: vu wakes %.0f (ready %.0f, spun %.0f, slept %.0f), commands %.0f, programs %.0f, "
@@ -422,7 +425,7 @@ extern "C" void ps5px_counters_line(char* line, unsigned size, double seconds)
 		"IOP code clears %.1f",
 		rate(vu[0]), rate(vu[1]), rate(vu[2]), rate(vu[3]), rate(vu[4]), rate(vu[5]), rate(vu[6]), rate(vu[10]), rate(vu[7]),
 		rate(vu[8]), rate(vu[9]),
-		rate(gs[0] - gs[1]), rate(gs[1]), rate(gs[1] - gs[2]), rate(gs[2]), ms_per_s(gs[3]),
+		rate(less(gs[0], gs[1])), rate(gs[1]), rate(less(gs[1], gs[2])), rate(gs[2]), ms_per_s(gs[3]),
 		static_cast<unsigned long long>(std::min<uint64_t>(gs[4], 256)), static_cast<unsigned long long>(hist[0]),
 		static_cast<unsigned long long>(hist[1]), static_cast<unsigned long long>(hist[2]),
 		static_cast<unsigned long long>(hist[3]), static_cast<unsigned long long>(hist[4]),

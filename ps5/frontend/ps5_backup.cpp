@@ -786,8 +786,21 @@ static bool MoveFile(const std::string& from, const std::string& to)
 	return true;
 }
 
+namespace
+{
+// Says whether the memory cards are being replaced now (Restoring(); defined with the job's state below).
+void SetCardsReplaced(bool on);
+
+// Says the card phase over whenever Restore() leaves, on every way out.
+struct CardPhaseEnd
+{
+	~CardPhaseEnd() { SetCardsReplaced(false); }
+};
+} // namespace
+
 Result Restore(const Folders& folders, const Snapshot& snapshot, const Watch& watch)
 {
+	const CardPhaseEnd card_phase_end;
 	Result result;
 	result.snapshot = snapshot.name;
 
@@ -840,7 +853,13 @@ Result Restore(const Folders& folders, const Snapshot& snapshot, const Watch& wa
 	{
 		// The memory cards are one set: a stop (a game started) is honoured before the first of them
 		// and once they are all written, never between two of them (they take a moment); the saved
-		// states after them are each whole by itself.
+		// states after them are each whole by itself. While the cards are replaced, Restoring() says so
+		// and no game is started; it is said before the stop is asked for (a game whose start began
+		// before it is seen by the stop), and over once the last card is written.
+		if (i == 0 && card_files > 0)
+			SetCardsReplaced(true);
+		else if (i == card_files)
+			SetCardsReplaced(false);
 		if ((i == 0 || i >= card_files) && watch.stop && watch.stop())
 		{
 			result.message = "The restore was stopped after " + Count(result.files, "file", "files") + ": a game was started.";
@@ -884,6 +903,7 @@ Result Restore(const Folders& folders, const Snapshot& snapshot, const Watch& wa
 		result.files++;
 		result.bytes += data.size();
 	}
+	SetCardsReplaced(false);
 	if (watch.step)
 		watch.step(total, total);
 
@@ -927,6 +947,15 @@ void Relist(const std::string& place)
 	s_state.snapshots = std::move(snapshots);
 	s_state.generation++;
 	s_lists_read++;
+}
+
+void SetCardsReplaced(bool on)
+{
+	const std::lock_guard lock(s_mutex);
+	if (s_state.restoring == on)
+		return;
+	s_state.restoring = on;
+	s_state.generation++;
 }
 
 void* JobMain(void* argument)
@@ -987,7 +1016,7 @@ bool Start(Job* job, const char* doing)
 			return false;
 		}
 		s_state.busy = true;
-		s_state.restoring = (job->kind == Job::DoRestore);
+		s_state.restoring = false; // (set by Restore() for the memory-card phase only)
 		s_state.doing = doing;
 		s_state.generation++;
 	}

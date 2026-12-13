@@ -231,8 +231,17 @@ bool WriteOver(const std::string& path, const void* data, size_t size)
 		p += n;
 		left -= static_cast<size_t>(n);
 	}
-	fsync(fd);
-	close(fd);
+	if (fsync(fd) != 0)
+	{
+		close(fd);
+		unlink(part.c_str());
+		return false;
+	}
+	if (close(fd) != 0)
+	{
+		unlink(part.c_str());
+		return false;
+	}
 	const bool had = Exists(path);
 	unlink(old.c_str());
 	if (had && rename(path.c_str(), old.c_str()) != 0)
@@ -379,6 +388,9 @@ bool Sync(const std::string& list_url, const std::string& files_url, const std::
 		if (b == std::string::npos || !IsHex64(e.sha) || e.bytes > MOST_FILE_BYTES || !SafePath(e.path) || !listed.insert(e.path).second)
 		{
 			fixes_log("game fixes: line %zu of the list refused: %s", i + 1, line.c_str());
+			// (A refused line is not a withdrawn fix: a file fetched before at its path stays.)
+			if (b != std::string::npos && SafePath(e.path))
+				listed.insert(e.path);
 			continue;
 		}
 		entries.push_back(std::move(e));

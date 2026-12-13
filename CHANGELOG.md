@@ -22,7 +22,16 @@ not shown). The full notes of each published release are in
   rumble or cannot be opened no longer stalls or fills the log; the frame generation's coarsest search
   level is no longer overwritten; paraLLEl-GS's pictures are freed when the renderer is made again; a
   shader preset with an unused size smaller than four numbers no longer writes past its buffer; the
-  wait-loop skip leaves loops alone that walk a list; and smaller fixes (the full list: docs/dev/open-work.md).
+  wait-loop skip leaves loops alone that walk a list; changing a card, the card sync and a restore no longer
+  run at once (a save could be lost), and the sync writes the console's cards as a game start expects; a new
+  update download no longer deletes what an unfinished one kept to put the old files back; a module fetched
+  from a share replaces the old one on exFAT; a crash on two threads at once gives one whole report, a
+  refused system call or a trap ends the title instead of leaving it without crash reports, and the crash's
+  settings save no longer waits on a lock; a texture freed after one draw is no longer read again (a crash
+  with hardware mipmapping); two stale render targets that overlap only each other are no longer both freed;
+  HDR shows the picture when its layers cannot be made; a VU block that ends after one instruction no
+  longer runs the next three; an arcade game's short SRAM file is no longer written over; and smaller fixes
+  (the full list: docs/dev/open-work.md).
 - Fixed: Japanese, Chinese and Korean letters in game names, descriptions and messages were drawn as boxes:
   a subset of Noto Sans CJK (9 MB) sits behind the interface's fonts, in its text and bold faces.
 - Added: **Depth Feedback Mode** (Settings > Picture > Graphics, More; Auto by default, as in PCSX2): how the

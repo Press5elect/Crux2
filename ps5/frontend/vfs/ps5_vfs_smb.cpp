@@ -428,7 +428,14 @@ public:
           /* A rename does not take the place of a file that is there: that one is moved aside, not
            * deleted, so that a failed rename leaves it as it was. */
           const std::string old = full + ".old";
-          (void)smb2_unlink(m_context, old.c_str()); /* a leftover of an earlier run */
+          /* A leftover of an earlier run is deleted only when the file is there: if the run ended
+           * between moving the file aside and naming the new one, the .old is the only copy and
+           * is put back. */
+          struct smb2_stat_64 there;
+          if (smb2_stat(m_context, full.c_str(), &there) == 0)
+            (void)smb2_unlink(m_context, old.c_str());
+          else
+            (void)smb2_rename(m_context, old.c_str(), full.c_str());
           const bool aside = smb2_rename(m_context, full.c_str(), old.c_str()) == 0;
           const int renamed = smb2_rename(m_context, part.c_str(), full.c_str());
           if (renamed == 0)

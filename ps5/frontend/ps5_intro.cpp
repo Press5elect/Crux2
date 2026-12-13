@@ -71,15 +71,17 @@ inline std::uint8_t Clamp8(int v)
 	return static_cast<std::uint8_t>(v < 0 ? 0 : v > 255 ? 255 : v);
 }
 
-// I420 (BT.601, studio range: what the encoder was given) into RGBA, rows y0 to y1.
-void ToRgba(const vpx_image_t* img, std::uint8_t* out, std::uint32_t w, std::uint32_t y0, std::uint32_t y1)
+// I420 (BT.601, studio range: what the encoder was given) into RGBA, rows y0 to y1. Rows are
+// `stride` pixels apart (the size the header gives, which is what the picture is read at); a frame
+// narrower than that (w pixels) leaves the rest of each row black.
+void ToRgba(const vpx_image_t* img, std::uint8_t* out, std::uint32_t w, std::uint32_t stride, std::uint32_t y0, std::uint32_t y1)
 {
 	for (std::uint32_t y = y0; y < y1; y++)
 	{
 		const std::uint8_t* py = img->planes[VPX_PLANE_Y] + static_cast<std::size_t>(y) * img->stride[VPX_PLANE_Y];
 		const std::uint8_t* pu = img->planes[VPX_PLANE_U] + static_cast<std::size_t>(y >> 1) * img->stride[VPX_PLANE_U];
 		const std::uint8_t* pv = img->planes[VPX_PLANE_V] + static_cast<std::size_t>(y >> 1) * img->stride[VPX_PLANE_V];
-		std::uint8_t* o = out + static_cast<std::size_t>(y) * w * 4;
+		std::uint8_t* o = out + static_cast<std::size_t>(y) * stride * 4;
 		for (std::uint32_t x = 0; x < w; x += 2)
 		{
 			const int u = pu[x >> 1] - 128, v = pv[x >> 1] - 128;
@@ -93,6 +95,12 @@ void ToRgba(const vpx_image_t* img, std::uint8_t* out, std::uint32_t w, std::uin
 				o[3] = 255;
 				o += 4;
 			}
+		}
+		for (std::uint32_t x = w; x < stride; x++) // black, opaque, past the picture
+		{
+			o[0] = o[1] = o[2] = 0;
+			o[3] = 255;
+			o += 4;
 		}
 	}
 }
@@ -180,7 +188,7 @@ struct Player::Impl
 		const std::uint32_t h = std::min<std::uint32_t>(img->d_h, height), w = std::min<std::uint32_t>(img->d_w, width);
 		const std::uint32_t rows = ((h + CONVERTERS - 1) / CONVERTERS + 1) & ~1u; // even: a chroma row is two
 		const std::uint32_t y0 = std::min(h, rows * static_cast<std::uint32_t>(stripe)), y1 = std::min(h, y0 + rows);
-		ToRgba(img, out, w, y0, y1);
+		ToRgba(img, out, w, width, y0, y1);
 	}
 
 	void convert(const vpx_image_t* img, std::uint8_t* out)

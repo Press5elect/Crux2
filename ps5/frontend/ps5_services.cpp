@@ -63,6 +63,10 @@ namespace
 			return m_cancelled || m_cancelled_by_question;
 		}
 
+		/// Whether it was stopped (by the question, the progress or the size limit), without asking again.
+		bool Stopped() const { return m_cancelled || m_cancelled_by_question; }
+		bool TooLarge() const { return m_too_large; }
+
 	private:
 		void Tell()
 		{
@@ -70,6 +74,7 @@ namespace
 			// not after the whole body.
 			if (m_limit != 0 && (m_progress_value > m_limit || m_progress_range > m_limit))
 			{
+				m_too_large = true;
 				m_cancelled = true;
 				return;
 			}
@@ -80,6 +85,7 @@ namespace
 		uint64_t m_limit = 0;
 		mutable std::chrono::steady_clock::time_point m_last_poll{};
 		mutable bool m_cancelled_by_question = false;
+		bool m_too_large = false;
 	};
 
 	std::string UserAgent()
@@ -118,13 +124,13 @@ namespace
 			body = std::move(data);
 		}, &callback);
 		http->WaitForAllRequests();
-		if (callback.IsCancelled())
-			return -1;
+		if (callback.Stopped())
+			return callback.TooLarge() ? 413 : -1; // (413: over the size limit, told apart from a stop)
 		// (A cancelled request's callback gives no body: the check above covers the stopped ones.)
 		if (status != 200)
 			return status;
 		if (limit != 0 && body.size() > limit)
-			return -1;
+			return 413;
 		// (The body is held in memory by PCSX2's downloader: written out whole.)
 		if (!PS5Platform::WriteFileSafely(path.c_str(), body.data(), body.size()))
 			return -1;

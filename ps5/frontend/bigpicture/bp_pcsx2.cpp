@@ -1526,6 +1526,17 @@ public:
 		m_pages++;
 	}
 
+	std::optional<bool> ownBoolOf(const bp::GameInfo& game, const char* section, const char* key) override
+	{
+		// (The same file openGame opens, by the same rule; only it is read: no patches, no pages rebuilt.)
+		if (game.crc == 0 && !bp::isArcadeGame(game))
+			return std::nullopt;
+		const std::string serial = (game.kind != bp::GameInfo::Program) ? game.serial : std::string();
+		INISettingsInterface si(VMManager::GetGameSettingsPath(serial, game.crc));
+		bool value = false;
+		return (si.Load() && si.GetBoolValue(section, key, &value)) ? std::optional<bool>(value) : std::nullopt;
+	}
+
 	std::optional<bool> getBool(int layer, const char* section, const char* key) override
 	{
 		if (IsPatchSection(section))
@@ -2353,7 +2364,8 @@ public:
 	std::vector<std::string> exportPlaces() override
 	{
 		std::vector<std::string> names;
-		for (const PS5Jobs::Place& place : PS5Jobs::ExportPlaces())
+		m_export_places_shown = PS5Jobs::ExportPlaces(); // (what exportCard's index counts in)
+		for (const PS5Jobs::Place& place : m_export_places_shown)
 			names.push_back(place.name);
 		return names;
 	}
@@ -2521,12 +2533,33 @@ public:
 	void createCard(const std::string& title, int megabytes) override { PS5Jobs::CreateCard(title, megabytes); }
 	void formatCard(const std::string& card) override { PS5Jobs::FormatCard(card); }
 
+	// The places exportPlaces() last showed: an index chosen from them names one of these, even when
+	// a drive was taken out or put in since.
+	std::vector<PS5Jobs::Place> m_export_places_shown;
+
 	void exportCard(const std::string& card, int place) override
 	{
-		// (exportPlaces(): the saves folder first, then the drives and shares in Places()'s order.)
-		const std::vector<PS5Jobs::Place> places = PS5Jobs::Places();
-		if (place >= 1 && place <= static_cast<int>(places.size()))
-			PS5Jobs::ExportCard(card, places[static_cast<size_t>(place - 1)]);
+		// (exportPlaces(): the saves folder first, then the drives and shares, "<place>/saves".)
+		if (place == 0)
+		{
+			bp::toast("A whole card is copied out to a USB drive or a share, not to the saves folder.");
+			return;
+		}
+		if (place < 0 || place >= static_cast<int>(m_export_places_shown.size()))
+		{
+			bp::toast("That place is not there any more.");
+			return;
+		}
+		const PS5Jobs::Place& shown = m_export_places_shown[static_cast<size_t>(place)];
+		for (const PS5Jobs::Place& now : PS5Jobs::Places())
+		{
+			if (now.path + "/saves" == shown.path)
+			{
+				PS5Jobs::ExportCard(card, now);
+				return;
+			}
+		}
+		bp::toast("That place is not there any more.");
 	}
 
 	int slotOf(const std::string& card) override
@@ -7023,8 +7056,9 @@ private:
 				});
 			};
 			// A restore replaces the memory cards one after another and does not stop between two of
-			// them (ps5_backup.h): no game is started while one runs, or it would open cards being
-			// replaced. (None is begun from here on: the restore's row refuses while a start is pending.)
+			// them (ps5_backup.h): no game is started while it replaces them, or it would open cards being
+			// replaced (while it restores the saved states after them, the restore stops for the game).
+			// (None is begun from here on: the restore's row refuses while a start is pending.)
 			if (PS5Backup::Restoring())
 			{
 				ps5px_log("game: not started: a backup is being restored");
@@ -7247,6 +7281,14 @@ bool s_tried_to_initialize = false;
 bool s_front_started = false;
 
 } // namespace
+
+// Whether a game start was asked for and has not yet gone one way or the other (ps5_jobs.cpp: a
+// memory-card job does not begin, or stops, then; the start is marked before the emulator's state
+// moves on, so this covers the moment in between).
+bool PS5BootPending()
+{
+	return s_boot_pending.load(std::memory_order_acquire);
+}
 
 // ------------------------------------------------------------------------ from the host
 

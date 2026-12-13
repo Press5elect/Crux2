@@ -110,6 +110,15 @@ bool readShares(const std::string &file, ShareFile &out, std::string *error)
 {
 	out = ShareFile{};
 	FILE *f = std::fopen(file.c_str(), "r");
+	if (!f && errno == ENOENT) {
+		/* the last write ended between moving the file aside and naming the new one */
+		const std::string old = file + ".old";
+		if (std::rename(old.c_str(), file.c_str()) == 0) {
+			f = std::fopen(file.c_str(), "r");
+		} else {
+			errno = ENOENT;
+		}
+	}
 	if (!f) {
 		if (error) {
 			*error = std::strerror(errno);
@@ -245,7 +254,14 @@ bool writeShares(const std::string &file, const ShareFile &in, std::string *erro
 	bool placed = false;
 	bool aside = false;
 	if (ok && closed) {
-		std::remove(old.c_str());
+		/* a leftover .old goes only when the file is there; if the last run ended between moving
+		   the file aside and naming the new one, .old is the only copy and is put back */
+		struct stat there{};
+		if (stat(file.c_str(), &there) == 0) {
+			std::remove(old.c_str());
+		} else {
+			std::rename(old.c_str(), file.c_str());
+		}
 		if (std::rename(file.c_str(), old.c_str()) == 0) {
 			aside = true;
 		} else if (errno != ENOENT) {

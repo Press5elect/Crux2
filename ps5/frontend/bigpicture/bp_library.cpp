@@ -730,17 +730,21 @@ std::vector<QuickView> quickViews;
 bool quickRead = false;
 int quickNow = -1; // the one that is on; -1: none
 int quickSortBefore = 0, quickViewBefore = 0;
+// A quick view was on since all games were last shown: "All games again" brings back the order and the
+// view of before it (also after the list was changed by hand), and a quick view put on meanwhile keeps them.
+bool quickRestorePending = false;
 constexpr int MOST_QUICK = 8;
 
 std::string packQuick(const QuickView& q)
 {
 	const Narrow& n = q.narrow;
 	const int bits = (n.states ? 1 : 0) | (n.cheats ? 2 : 0) | (n.textures ? 4 : 0);
-	// (An empty part would be lost when the line is parted again: a mark that cannot be typed stands for it.
-	// A text that is only a dot is written after the mark, as the dot alone is what the first versions wrote for an empty part.)
+	// (An empty part would be lost when the line is parted again: a dot stands for it, as every version
+	// wrote, so an older build reads the line the same. A text that is only a dot is written after a
+	// mark that cannot be typed; an older build reads that as the text.)
 	const auto part = [](const std::string& text) {
 		if (text.empty())
-			return std::string("\x01");
+			return std::string(".");
 		const std::string kept = keptName(text);
 		return kept == "." ? std::string("\x01.") : kept;
 	};
@@ -754,12 +758,15 @@ bool unpackQuick(const std::string& line, QuickView* q)
 	if (parts.size() != 10)
 		return false;
 	const auto number = [&](size_t i, int lo, int hi) { return std::clamp(std::atoi(parts[i].c_str()), lo, hi); };
-	// (A lone dot is what the first versions wrote for an empty part: it still reads as empty. Text that is only a dot comes after the mark.)
+	// (A lone dot is an empty part; the mark and a dot after it are a text that is only a dot. The mark
+	// alone, which a few test builds wrote for an empty part, reads as empty too.)
 	const auto word = [&](size_t i) {
 		const std::string& p = parts[i];
-		if (p == "\x01" || p == ".")
+		if (p == "." || p == "\x01")
 			return std::string();
-		return p.size() > 1 && p[0] == '\x01' ? p.substr(1) : p;
+		if (p == "\x01.")
+			return std::string(".");
+		return p;
 	};
 	q->name = word(0);
 	q->sort = number(1, 0, 4);
@@ -825,7 +832,7 @@ void applyQuick(int index)
 	readQuickViews();
 	if (index >= static_cast<int>(quickViews.size()))
 		index = -1;
-	if (quickNow < 0 && index >= 0)
+	if (quickNow < 0 && index >= 0 && !quickRestorePending)
 	{
 		quickSortBefore = options().sort;
 		quickViewBefore = options().view;
@@ -833,12 +840,13 @@ void applyQuick(int index)
 	if (index < 0)
 	{
 		nar = Narrow();
-		if (quickNow >= 0)
+		if (quickNow >= 0 || quickRestorePending)
 		{
 			options().sort = quickSortBefore;
 			options().view = quickViewBefore;
 		}
 		quickNow = -1;
+		quickRestorePending = false;
 		saveOptions();
 		toast("All games again.", 2.f);
 		return;
@@ -853,19 +861,17 @@ void applyQuick(int index)
 		options().view = q.view;
 	saveOptions();
 	quickNow = index;
+	quickRestorePending = true;
 	toast(std::string(ICON_FA_BOLT "   ") + q.name, 2.f);
 }
 
 // The list was narrowed or ordered by hand: it is no quick view's any more. The order and the view
-// it had before the quick view come back (what is changed by hand comes after this).
+// stay as they are (a filter added does not move the list about); "All games again" brings back
+// those of before the quick view (quickRestorePending).
 void quickLeft()
 {
 	if (quickNow >= 0)
-	{
-		options().sort = quickSortBefore;
-		options().view = quickViewBefore;
-		saveOptions();
-	}
+		quickRestorePending = true;
 	quickNow = -1;
 }
 
@@ -4020,12 +4026,13 @@ void quickViewsMenu()
 				}
 				quickViews.push_back(q);
 				// (Nothing was changed to get to it: the order and view "before" are the ones it keeps.)
-				if (quickNow < 0)
+				if (quickNow < 0 && !quickRestorePending)
 				{
 					quickSortBefore = q.sort;
 					quickViewBefore = q.view;
 				}
 				quickNow = static_cast<int>(quickViews.size()) - 1;
+				quickRestorePending = true;
 				writeQuickViews();
 				toast("Kept as \"" + q.name + "\": R3 comes to it.", 4.f);
 			}, 24);

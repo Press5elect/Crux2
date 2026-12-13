@@ -616,7 +616,7 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
   adaptive texture cache, EE above 300%, the disc worker delay HLE, the CHD reader rewrite, its save state
   record.
 
-## Code read-through for bugs (2026-12-13): round 1 fixed, untested on a console
+## Code read-through for bugs (2026-12-13): two rounds fixed, untested on a console
 
 Nine areas read by separate readers (network, `bp_pcsx2.cpp`, host and platform, input and audio,
 PCSX2 core patch, settings and quick menu, storage and shares, graphics port, library and drawing);
@@ -642,8 +642,8 @@ Fixed, to check on a console:
   and a PS5UI combo reloads the options; the fingerprint after a pinned action is taken with Own open;
   changed OneGame rows use `gameHasOwn`; arcade games counted on their own; focus kept by id on a
   rebuild; the disc chooser restores the library's place; shelf focus kept by name; leaving a quick
-  view by hand restores its sort; the quick view in the shelves key; quick views use `\x01` for an
-  empty part; hide applies to every disc of a set; the wallpaper index is checked.
+  view by hand restores its sort (changed in round 2); the quick view in the shelves key; a quick view's
+  empty part marked (changed in round 2); hide applies to every disc of a set; the wallpaper index is checked.
 - `bp_pcsx2.cpp`: an update ready during a game installs after it; `--exit-after-game` uses `quit()`;
   failed reads (texture-pack switch, cheats) no longer overwrite the file; a thin wallpaper scales to
   at least one pixel; disc art is asked for only when it is fetched.
@@ -662,6 +662,39 @@ Fixed, to check on a console:
   wrong type get no semantic, and writes stay within the bound-checked size; the final pass's layers
   are transitioned from their real layout (a write-after-read wait), not from Undefined.
 
+Round 2 (the round-1 changes reviewed, and the parts round 1 did not read), fixed, to check on a console:
+- Round 1's own changes: the running game's GreyBars is read from its INI alone (`ownBoolOf`), not by
+  opening its settings (no hitch at a game's start); `Restoring()` covers only the card phase, and the
+  restore's stop also sees a start that is asked for (`PS5BootPending`); leaving a quick view by hand keeps
+  its sort, "All games again" restores the one before; quick views write "." for an empty part again
+  (older builds read them), "\x01." for a lone "."; a USB pad that failed to open is tried every 5 s;
+  a leftover `.old` is put back when its file is missing (SMB, FTP, shares file); extracted pack files
+  move the old one aside; the update download's limit says 413 ("larger than an update can be");
+  `RenamePath` puts the aside back when neither path is there.
+- Memory cards and updates: one busy state for changing a card, the card sync and a restore; the sync's
+  console-side reads and writes go through `PS5Cards::Guarded` (the write guard a game start waits on);
+  exporting a card goes through the same checks and uses the place list that was shown; a download is
+  refused while `.update/journal` waits for `Recover()`.
+- Modules, fixes, network: a native module is written with `WriteWholeFile`, compared by its bytes and
+  loaded again when its file changed (a game with a module on a share reads it over the network at each
+  start); the module loader checks every range it reads; a refused game-fix line keeps the file fetched
+  before; `WriteOver` fails on fsync/close errors; interface addresses are copied by `sa_len`.
+- Crash handling: SIGSYS and SIGTRAP are raised again after the report so the title ends; the report is
+  claimed atomically, a second thread waits up to 10 s; the sampling handler keeps errno; the crash's
+  settings save gives up if the settings lock or a save is in progress (`settings_file_busy`). Left: PCSX2's
+  own INI writes take `s_ini_load_save_mutex`, which the crash save cannot test, and a crash in the
+  allocator can still hang that save.
+- PCSX2 core: soft dot-product fusion stops at the instructions analysed (blocks of one instruction);
+  ACSRAM keeps its lock after a short read and closes its file; VU0 soft COP2 ops run under the soft MXCSR
+  when the EE rounding is not the default (nothing changes at the default), and the add lane repair
+  kernel restores the soft value; ACRAM bank pointers are saved in arcade states (older ones still load).
+- GS and presets: a temporary source leaves `m_mip_sources` when it is deleted (a use after free);
+  `PS5FreeStaleTargets` asks again before each free; `PS5FinalEnd` draws the picture the SDR way and
+  turns HDR off when its layers' framebuffers are missing; the preset preprocessor counts `?:` depth and
+  limits a macro's replacement.
+- Smaller: the intro video's rows at the header's width; a screenshot never overwrites the 99th name of
+  a second; a keyboard whose reads fail three times is opened again; the GS counters line clamps.
+
 Left, with the reason:
 - Sio2 `transferBytes` in save states with `g_SaveVersion` unchanged: removing it or bumping the
   version would stop v1.0.26's states loading; a state from another build at this version can misread.
@@ -677,6 +710,11 @@ Left, with the reason:
   the card write guard; the clock if the TSC goes back; the crash flush lock: all need a console.
 - `ps5_ps2_ftp.cpp` active-mode accept, `StoreFrom` on FTP when RNTO over a file is refused and the
   connection drops between steps, Content-Range totals and recursive JSON in the pack fetch: low.
+- Round 2, left: the PS5HostSys code region's hole after `ps5_exec_free` (exit only); arcade images in
+  the game list cache (re-scan fixes it); `markSoftNonExtended` after an overflowing soft result and the
+  soft MADDA/MSUBA U flag (interpreter and recompiler agree); `CreateDisplaySurface` not asking which
+  displays a plane supports (one plane on the console); the exported card's place chosen by index from
+  the last list shown.
 
 ## Known problems
 

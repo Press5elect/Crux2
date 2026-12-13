@@ -42,6 +42,8 @@ namespace PS5UsbPads
 		};
 #endif
 
+		constexpr double OPEN_RETRY_SECONDS = 5.0; // between tries to open a device that failed to open
+
 		double NowSeconds()
 		{
 			return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -187,12 +189,12 @@ namespace PS5UsbPads
 				Release(i);
 		}
 
-		// A device that could not be opened is forgotten once it leaves the bus (plugged in again, it is tried again).
+		// A device that could not be opened is forgotten once it leaves the bus or opens (it is tried again every few seconds meanwhile).
 		for (size_t f = 0; f < m_failed_open.size();)
 		{
 			bool present = false;
 			for (const DeviceInfo& d : devices)
-				present = present || d.id == m_failed_open[f];
+				present = present || d.id == m_failed_open[f].id;
 			if (present)
 				f++;
 			else
@@ -205,8 +207,15 @@ namespace PS5UsbPads
 			bool known = false;
 			for (const Open& o : m_open)
 				known = known || (o.used && o.id == d.id);
-			for (const uint64_t failed : m_failed_open)
-				known = known || failed == d.id;
+			const double now = NowSeconds();
+			FailedOpen* failed = nullptr;
+			for (FailedOpen& f : m_failed_open)
+			{
+				if (f.id == d.id)
+					failed = &f;
+			}
+			if (failed && now < failed->retry_at)
+				known = true;
 			if (known)
 				continue;
 
@@ -230,9 +239,20 @@ namespace PS5UsbPads
 			const int handle = m_transport->Open(d);
 			if (handle < 0)
 			{
-				USBPAD_LOG("usb pads: %04x:%04x could not be opened (%d)", d.vendor, d.product, handle);
-				m_failed_open.push_back(d.id); // (not tried, and not logged, again every second)
+				if (failed)
+					failed->retry_at = now + OPEN_RETRY_SECONDS; // (only the first failure is logged)
+				else
+				{
+					USBPAD_LOG("usb pads: %04x:%04x could not be opened (%d); trying again every %.0f s", d.vendor, d.product, handle,
+						OPEN_RETRY_SECONDS);
+					m_failed_open.push_back({d.id, now + OPEN_RETRY_SECONDS});
+				}
 				continue;
+			}
+			if (failed)
+			{
+				USBPAD_LOG("usb pads: %04x:%04x opened after an earlier failure", d.vendor, d.product);
+				m_failed_open.erase(m_failed_open.begin() + (failed - m_failed_open.data()));
 			}
 			if (protocol == PS5UsbPadLogic::Protocol::DualShock3 && !WakeDualShock3(*m_transport, handle, d.interface_number))
 				USBPAD_LOG("usb pads: the DualShock 3 did not take the request that starts its reports; reading it anyway");

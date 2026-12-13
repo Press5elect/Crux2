@@ -905,6 +905,12 @@ bool ExpandTokens(const Macros& macros, const std::vector<Token>& in, std::vecto
 			}
 			for (const Token& b : m.body)
 			{
+				// (A parameter used many times over in the body multiplies its argument: the same limit as `out`.)
+				if (replaced.size() > 200000)
+				{
+					error = "macros expand into too much text";
+					return false;
+				}
 				const auto p = b.kind == Token::Ident ? std::find(m.params.begin(), m.params.end(), b.text) : m.params.end();
 				if (p == m.params.end())
 					replaced.push_back(b);
@@ -1039,16 +1045,25 @@ struct ExprParser
 	}
 	int64_t Conditional()
 	{
+		// ?: nests through here and not through Primary, so it is counted against the same limit.
+		if (++depth > 200)
+		{
+			ok = false;
+			depth--;
+			return 0;
+		}
 		const int64_t c = Binary(0);
-		if (Accept("?"))
+		int64_t v = c;
+		if (ok && Accept("?"))
 		{
 			const int64_t a = Conditional();
 			if (!Accept(":"))
 				ok = false;
-			const int64_t b = Conditional();
-			return c ? a : b;
+			const int64_t b = ok ? Conditional() : 0;
+			v = c ? a : b;
 		}
-		return c;
+		depth--;
+		return v;
 	}
 };
 

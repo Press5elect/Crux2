@@ -198,8 +198,12 @@ Result Extract(const Read& read, const std::string& root, const std::vector<std:
 				result.error = "stopped";
 			break;
 		}
-		// exFAT can keep the old file when a rename lands on it: the old one is removed first.
-		if (unlink(path.c_str()) != 0 && errno != ENOENT)
+		// exFAT can keep the old file when a rename lands on it: the old one is moved aside first, and
+		// put back if the new one cannot be named.
+		const std::string aside = path + ".old";
+		unlink(aside.c_str()); // a leftover of an earlier run
+		const bool moved = rename(path.c_str(), aside.c_str()) == 0;
+		if (!moved && errno != ENOENT)
 		{
 			result.error = "a file could not be put in place: " + path + " (" + std::strerror(errno) + ")";
 			unlink(partial.c_str());
@@ -208,9 +212,13 @@ Result Extract(const Read& read, const std::string& root, const std::vector<std:
 		if (rename(partial.c_str(), path.c_str()) != 0)
 		{
 			result.error = "a file could not be put in place: " + path + " (" + std::strerror(errno) + ")";
+			if (moved)
+				(void)rename(aside.c_str(), path.c_str());
 			unlink(partial.c_str());
 			break;
 		}
+		if (moved)
+			unlink(aside.c_str());
 		(void)chmod(path.c_str(), 0666);
 		result.files++;
 	}
