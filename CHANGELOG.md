@@ -8,7 +8,7 @@ not shown). The full notes of each published release are in
 
 ## Unreleased
 
-- Added: Load Older Save States (Settings > Games and saves > Save states, off, experimental): a save state
+- Added: Load Older Save States (Settings > Games and saves > Save states, on): a save state
   of an older build whose PCSX2 saved states another way (v1.0.8 to v1.0.25) is converted as it loads
   instead of being refused.
 - Changed: an arcade transfer's count is saved in an entry of its own, so Crux2's save states keep

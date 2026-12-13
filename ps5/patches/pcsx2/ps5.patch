@@ -26466,7 +26466,7 @@ index 2c7a5f8..ccacc33 100644
  
  // --------------------------------------------------------------------------------------
 diff --git a/pcsx2/SaveState.cpp b/pcsx2/SaveState.cpp
-index 239737c..4f3cefb 100644
+index 239737c..aa00bfb 100644
 --- a/pcsx2/SaveState.cpp
 +++ b/pcsx2/SaveState.cpp
 @@ -25,6 +25,10 @@
@@ -26515,17 +26515,19 @@ index 239737c..4f3cefb 100644
  
  		okay = okay && g_Sio0.DoState(sw);
  		okay = okay && g_Sio2.DoState(sw);
-@@ -418,6 +439,9 @@ static bool SysState_ComponentFreezeOut(SaveStateBase& writer, SysState_Componen
+@@ -418,6 +439,11 @@ static bool SysState_ComponentFreezeOut(SaveStateBase& writer, SysState_Componen
  	return true;
  }
  
 +// Crux2: the version of the state being loaded, for the StateWrapper parts read from their own entries.
++extern "C" void ps5px_log(const char* format, ...);
++
 +static u32 s_ps5_loading_version = g_SaveVersion;
 +
  static bool SysState_ComponentFreezeInNew(zip_file_t* zf, const char* name, bool(*do_state_func)(StateWrapper&))
  {
  	// TODO: We could decompress on the fly here for a little bit more speed.
-@@ -430,7 +454,7 @@ static bool SysState_ComponentFreezeInNew(zip_file_t* zf, const char* name, bool
+@@ -430,7 +456,7 @@ static bool SysState_ComponentFreezeInNew(zip_file_t* zf, const char* name, bool
  	}
  
  	StateWrapper::ReadOnlyMemoryStream stream(data.empty() ? nullptr : data.data(), data.size());
@@ -26534,7 +26536,7 @@ index 239737c..4f3cefb 100644
  
  	return do_state_func(sw);
  }
-@@ -540,6 +564,73 @@ public:
+@@ -540,6 +566,73 @@ public:
  	uint GetDataSize() const override { return Ps2MemSize::ExposedIopRam; }
  };
  
@@ -26608,7 +26610,7 @@ index 239737c..4f3cefb 100644
  class SavestateEntry_HwRegs final : public MemorySavestateEntry
  {
  public:
-@@ -696,6 +787,11 @@ class SaveStateEntry_Achievements final : public BaseSavestateEntry
+@@ -696,6 +789,11 @@ class SaveStateEntry_Achievements final : public BaseSavestateEntry
  static const std::unique_ptr<BaseSavestateEntry> SavestateEntries[] = {
  	std::unique_ptr<BaseSavestateEntry>(new SavestateEntry_EmotionMemory),
  	std::unique_ptr<BaseSavestateEntry>(new SavestateEntry_IopMemory),
@@ -26620,7 +26622,7 @@ index 239737c..4f3cefb 100644
  	std::unique_ptr<BaseSavestateEntry>(new SavestateEntry_HwRegs),
  	std::unique_ptr<BaseSavestateEntry>(new SavestateEntry_IopHwRegs),
  	std::unique_ptr<BaseSavestateEntry>(new SavestateEntry_Scratchpad),
-@@ -1081,7 +1177,7 @@ bool SaveState_ReadScreenshot(const std::string& filename, u32* out_width, u32*
+@@ -1081,7 +1179,7 @@ bool SaveState_ReadScreenshot(const std::string& filename, u32* out_width, u32*
  	return SaveState_ReadScreenshot(zf.get(), out_width, out_height, out_pixels);
  }
  
@@ -26629,7 +26631,7 @@ index 239737c..4f3cefb 100644
  {
  	u32 savever;
  
-@@ -1097,13 +1193,31 @@ static bool CheckVersion(const std::string& filename, zip_t* zf, Error* error)
+@@ -1097,13 +1195,33 @@ static bool CheckVersion(const std::string& filename, zip_t* zf, Error* error)
  		version_string[STATE_PCSX2_VERSION_SIZE - 1] = 0;
  	else
  		StringUtil::Strlcpy(version_string, "Unknown", std::size(version_string));
@@ -26640,12 +26642,14 @@ index 239737c..4f3cefb 100644
  	// check for a "minor" version incompatibility; which happens if the savestate being loaded is a newer version
  	// than the emulator recognizes.  99% chance that trying to load it will just corrupt emulation or crash.
 +	// Crux2: an older state that a step of g_PS5OldestConvertedSaveVersion's list converts is loaded when
-+	// [EmuCore] PS5ConvertOldStates is on (experimental, off by default); with it off the refusal says so.
++	// [EmuCore] PS5ConvertOldStates is on (the default since a converted state loaded on the console); with it off
++	// the refusal says so. Each conversion is written to the boot log with the version it came from.
 +	const bool convertible = savever >= g_PS5OldestConvertedSaveVersion && (savever >> 16) < (g_SaveVersion >> 16) &&
 +	                         (savever & 0xffff) == 0;
-+	if (convertible && Host::GetBoolSettingValue("EmuCore", "PS5ConvertOldStates", false))
++	if (convertible && Host::GetBoolSettingValue("EmuCore", "PS5ConvertOldStates", true))
 +	{
 +		Console.WriteLn("Crux2: converting a save state of version %08x (%s) to %08x.", savever, version_string, g_SaveVersion);
++		ps5px_log("save state: converting one of version %08x (%s) to %08x", savever, version_string, g_SaveVersion);
 +		*loaded_version = savever;
 +		return true;
 +	}
@@ -26661,7 +26665,7 @@ index 239737c..4f3cefb 100644
  		std::string current_emulator_version = BuildVersion::GitTag;
  		if (current_emulator_version.empty())
  		{
-@@ -1117,6 +1231,7 @@ static bool CheckVersion(const std::string& filename, zip_t* zf, Error* error)
+@@ -1117,6 +1235,7 @@ static bool CheckVersion(const std::string& filename, zip_t* zf, Error* error)
  		return false;
  	}
  
@@ -26669,7 +26673,7 @@ index 239737c..4f3cefb 100644
  	return true;
  }
  
-@@ -1137,7 +1252,7 @@ static zip_int64_t CheckFileExistsInState(zip_t* zf, const char* name, bool requ
+@@ -1137,7 +1256,7 @@ static zip_int64_t CheckFileExistsInState(zip_t* zf, const char* name, bool requ
  	return index;
  }
  
@@ -26678,7 +26682,7 @@ index 239737c..4f3cefb 100644
  {
  	zip_stat_t zst;
  	if (zip_stat_index(zf, index, 0, &zst) != 0 || zst.size > std::numeric_limits<int>::max())
-@@ -1153,6 +1268,7 @@ static bool LoadInternalStructuresState(zip_t* zf, s64 index, Error* error)
+@@ -1153,6 +1272,7 @@ static bool LoadInternalStructuresState(zip_t* zf, s64 index, Error* error)
  		return false;
  
  	memLoadingState state(buffer);
@@ -26686,7 +26690,7 @@ index 239737c..4f3cefb 100644
  	if (!state.FreezeBios())
  		return false;
  	
-@@ -1178,8 +1294,22 @@ bool SaveState_UnzipFromDisk(const std::string& filename, Error* error)
+@@ -1178,8 +1298,22 @@ bool SaveState_UnzipFromDisk(const std::string& filename, Error* error)
  	}
  
  	// look for version and screenshot information in the zip stream:
@@ -26710,7 +26714,7 @@ index 239737c..4f3cefb 100644
  
  	// check that all parts are included
  	const s64 internal_index = CheckFileExistsInState(zf.get(), EntryFilename_InternalStructures, true);
-@@ -1205,7 +1335,7 @@ bool SaveState_UnzipFromDisk(const std::string& filename, Error* error)
+@@ -1205,7 +1339,7 @@ bool SaveState_UnzipFromDisk(const std::string& filename, Error* error)
  
  	PreLoadPrep();
  
@@ -26720,14 +26724,14 @@ index 239737c..4f3cefb 100644
  		if (!error->IsValid())
  			Error::SetString(error, "Save state corruption in internal structures.");
 diff --git a/pcsx2/SaveState.h b/pcsx2/SaveState.h
-index 7a8181a..22268b2 100644
+index 7a8181a..c7a44bd 100644
 --- a/pcsx2/SaveState.h
 +++ b/pcsx2/SaveState.h
 @@ -28,6 +28,16 @@ enum class FreezeAction
  
  static const u32 g_SaveVersion = (0x9A5D << 16) | 0x0000;
  
-+// Crux2: the oldest version a state is converted from when [EmuCore] PS5ConvertOldStates is on (off by default).
++// Crux2: the oldest version a state is converted from when [EmuCore] PS5ConvertOldStates is on (the default).
 +// Each step since is one upstream [SAVEVERSION+] change, converted where it is read:
 +//   9A59 -> 9A5A  Pad::ControllerType gained DualShock1 after NotConnected (Pad.cpp: types from 1 on move up one)
 +//   9A5A -> 9A5B  cdrStruct::TransferRemaining took 4 of Unused's bytes (cdrFreeze works it out on every load)

@@ -722,18 +722,20 @@ Left, with the reason:
   displays a plane supports (one plane on the console); the exported card's place chosen by index from
   the last list shown.
 
-## Save states across PCSX2 versions, and the PGO report (2026-12-13): untested on a console
+## Save states across PCSX2 versions, and the PGO report (2026-12-13)
 
-- **Load Older Save States** (`[EmuCore] PS5ConvertOldStates`, off): states of version 9A59 to 9A5C (Crux2
+- **Load Older Save States** (`[EmuCore] PS5ConvertOldStates`, on): states of version 9A59 to 9A5C (Crux2
   v1.0.8 to v1.0.25) are converted as they load instead of refused. The steps, each one upstream
   `[SAVEVERSION+]` change read from upstream's history: the pad type numbers moved up one when DualShock1
   came in (9A5A); the CD-ROM's new `TransferRemaining` took unused bytes and is worked out on every load
   anyway (9A5B); `VURegs::nextBlockCycles` s64 to s32 (9A5C); the FPU's 32 control registers to `fcr31`
   (9A5D). Upstream's other changes from 9A59 to cf68d51 were checked for what they save (SPU2's KeyOn/KeyOff
   renamed, same size and use); Crux2's own patches of v1.0.8 to v1.0.25 save nothing of their own (the VU
-  `accflag` is left out on the PS5). Off by default because no converted state has been loaded on a console:
-  to test, a state of v1.0.22-v1.0.25 (9A5C) and one of v1.0.21 or before (9A59), each in a PS2 game, with the
-  setting off (the refusal names it) and on (it loads and plays).
+  `accflag` is left out on the PS5). On the console (build `9b9d88f2a7abca9a`): a v1.0.25
+  state (9A5C: the FPU step) loaded and played in SLUS-20827 (a 5.8-minute session, closed cleanly), so the
+  setting is on by default (the owner's decision of 2026-11-28). Each conversion is now written to the boot log
+  (`save state: converting one of version ...`); the message went only to PCSX2's console before. Still to see:
+  a state of v1.0.21 or before (9A59), which goes through all four steps (the pad, CD-ROM and VU ones untried).
 - **`transferBytes` out of SIO2's part**: from v1.0.26 Crux2 saved it inside the SIO2 part, so upstream's states
   of the same version and Crux2's failed to load in each other (found by the save-layout audit of `ps5.patch`).
   It is now `PS5_sio2_transfer.bin`, an optional entry; a v1.0.26-or-later state (9A5D, "Unknown" as its build,
