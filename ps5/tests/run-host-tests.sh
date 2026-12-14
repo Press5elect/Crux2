@@ -310,6 +310,12 @@ echo "== HD texture pack downloads: pieces over several connections, in order (f
 # 127.0.0.1 when the PC has libcurl and libarchive (tests/texturepacks/run-fetch-tests.sh).
 bash "$tests/texturepacks/run-fetch-tests.sh" "$work/texturepack-fetch" || status=1
 
+echo "== the PS2 texture pack catalog and the pack hosts (frontend/ps5_texture_catalog_logic.h, ps5_aes128.h)"
+# Hosts' links, MEGA's keys and AES, what is offered (the YAML part: tests/texturepacks/run-texturepacks-tests.sh).
+# shellcheck disable=SC2086
+c++ -std=c++20 -O1 -g -Wall -Wextra -Werror $sanitize -I "$frontend" "$tests/texturepacks/catalog_test.cpp" -o "$work/catalog_test"
+"$work/catalog_test" || status=1
+
 echo "== the texture pack manager's file work (frontend/ps5_texture_pack_store.cpp)"
 # Packs found on made-up places, measured, moved to a drive and to a share that cannot rename,
 # moves stopped half-way and failing (the source as it was) and begun again, deletes, the queue.

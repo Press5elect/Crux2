@@ -653,12 +653,17 @@ struct InstalledPack
 	uint64_t files = 0, bytes = 0;
 };
 
-/// A pack the collection has.
+/// A pack the collection has (or, with "More texture packs" on, the PS2 texture pack catalog).
 struct OfferedPack
 {
 	std::string file, title;
-	uint64_t size = 0;       // of its archive
+	uint64_t size = 0;       // of its archive (0: not known)
 	std::vector<std::string> serials;
+	bool downloadable = true; // false: only its page is shown (paid, a folder, a password...)
+	std::string from;        // its host ("Google Drive"); empty: the collection
+	std::string creators;    // "name and name"; empty: not known
+	std::string page;        // its page (the catalog's)
+	std::string why;         // why the console does not download it
 };
 
 class TexturePackShelf

@@ -26,6 +26,8 @@ clang++ "${flags[@]}" -O2 "$here/online/covers_match_test.cpp" -o "$work/online/
 "$work/online/covers_match_test" "$ps5/package/resources/ps5/boxarts.txt" "$root/vendor/pcsx2/bin/resources/GameIndex.yaml"
 clang++ "${flags[@]}" "$here/online/cheats_logic_test.cpp" -o "$work/online/cheats_logic_test"
 "$work/online/cheats_logic_test" "$ps5/package/resources/ps5/cheat-index.txt"
+clang++ "${flags[@]}" "$here/online/gamehacking_logic_test.cpp" -o "$work/online/gamehacking_logic_test"
+"$work/online/gamehacking_logic_test"
 clang++ "${flags[@]}" -I "$root/vendor/pcsx2/3rdparty/rapidjson/include" "$here/online/about_logic_test.cpp" -o "$work/online/about_logic_test"
 "$work/online/about_logic_test"
 

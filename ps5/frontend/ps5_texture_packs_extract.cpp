@@ -26,14 +26,52 @@ struct Source
 {
 	const Read* read;
 	std::vector<char> buffer;
+	std::vector<char> head; // the first bytes, read to see what the archive is: given first
+	bool failed = false;    // the download failed or was stopped (never a whole archive then)
 };
 
 la_ssize_t ReadCallback(struct archive*, void* data, const void** block)
 {
 	Source* const source = static_cast<Source*>(data);
+	if (!source->head.empty())
+	{
+		source->buffer.swap(source->head);
+		source->head.clear();
+		*block = source->buffer.data();
+		const la_ssize_t n = static_cast<la_ssize_t>(source->buffer.size());
+		source->buffer.resize(1 << 20);
+		return n;
+	}
 	const long got = (*source->read)(source->buffer.data(), source->buffer.size());
 	*block = source->buffer.data();
-	return got < 0 ? ARCHIVE_FATAL : static_cast<la_ssize_t>(got);
+	if (got < 0)
+	{
+		source->failed = true;
+		return ARCHIVE_FATAL;
+	}
+	return static_cast<la_ssize_t>(got);
+}
+
+// 7z keeps its index at the end of the archive: libarchive reads it only from a file it can seek in.
+constexpr char SEVEN_ZIP[6] = {'7', 'z', '\xBC', '\xAF', '\x27', '\x1C'};
+
+void Support(struct archive* a)
+{
+	archive_read_support_format_rar(a);
+	archive_read_support_format_rar5(a);
+	archive_read_support_format_zip(a);
+	archive_read_support_format_7zip(a);
+	// (A pack may be a tar, compressed as a whole: .tar.gz, .tar.xz, .tar.bz2, .tar.zst.)
+	archive_read_support_format_tar(a);
+	archive_read_support_filter_none(a);
+#if defined(__PROSPERO__) || defined(CRUX2_ARCHIVE_CODECS)
+	// (The console's libarchive has zlib, liblzma, bzip2 and zstd: ps5/tools/build-deps.sh.)
+	archive_read_support_filter_gzip(a);
+	archive_read_support_filter_xz(a);
+	archive_read_support_filter_lzma(a);
+	archive_read_support_filter_bzip2(a);
+	archive_read_support_filter_zstd(a);
+#endif
 }
 
 bool WriteAll(int fd, const void* data, size_t size)
@@ -88,15 +126,89 @@ Result Extract(const Read& read, const std::string& root, const std::vector<std:
 {
 	const bool brokered = broker != nullptr && PS5Broker::Wanted(root + "/x");
 	Result result;
-	struct archive* a = archive_read_new();
-	archive_read_support_format_rar(a);
-	archive_read_support_format_rar5(a);
-	archive_read_support_format_zip(a);
-	archive_read_support_format_7zip(a);
-	archive_read_support_filter_none(a);
 
-	Source source{&read, std::vector<char>(1 << 20)};
-	if (archive_read_open(a, &source, nullptr, ReadCallback, nullptr) != ARCHIVE_OK)
+	// The first bytes: what the archive is.
+	Source source{&read, std::vector<char>(1 << 20), {}, false};
+	source.head.resize(1 << 20);
+	size_t have = 0;
+	while (have < sizeof(SEVEN_ZIP))
+	{
+		const long got = read(source.head.data() + have, source.head.size() - have);
+		if (got < 0)
+		{
+			result.error = (stop && stop()) ? "stopped" : "the download failed at its start";
+			return result;
+		}
+		if (got == 0)
+			break;
+		have += static_cast<size_t>(got);
+	}
+	source.head.resize(have);
+	const bool seven = have >= sizeof(SEVEN_ZIP) && std::memcmp(source.head.data(), SEVEN_ZIP, sizeof(SEVEN_ZIP)) == 0;
+
+	struct archive* a = archive_read_new();
+	Support(a);
+	std::string spool; // a 7z archive, downloaded whole first (deleted when unpacked)
+	if (seven)
+	{
+		spool = root + "/.crux2-download.7z";
+		if (!MakeFolders(root))
+		{
+			result.error = "a folder could not be made: " + root + " (" + std::strerror(errno) + ")";
+			archive_read_free(a);
+			return result;
+		}
+		std::unique_ptr<PS5Broker::File> through;
+		if (brokered)
+		{
+			std::string why;
+			through = broker->Create(spool, &why);
+		}
+		const int fd = through ? -1 : open(spool.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0666);
+		bool ok = through || fd >= 0;
+		if (!ok)
+			result.error = "the archive could not be kept to be unpacked: " + spool + " (" + std::strerror(errno) + ")";
+		std::vector<char>& block = source.head; // (the first bytes, then the rest)
+		long got = static_cast<long>(block.size());
+		block.resize(1 << 20);
+		while (ok && got > 0)
+		{
+			if (through ? !through->Write(block.data(), static_cast<size_t>(got)) : !WriteAll(fd, block.data(), static_cast<size_t>(got)))
+			{
+				result.error = "the archive could not be kept to be unpacked: " + spool + " (" + std::strerror(errno) + ")";
+				ok = false;
+				break;
+			}
+			got = read(block.data(), block.size());
+		}
+		if (ok && got < 0)
+		{
+			result.error = (stop && stop()) ? "stopped" : "the download failed";
+			ok = false;
+		}
+		if (through)
+		{
+			std::string why;
+			if (!through->Finish(&why) && ok)
+			{
+				result.error = "the archive could not be kept to be unpacked: " + spool + " (" + why + ")";
+				ok = false;
+			}
+		}
+		else if (fd >= 0)
+		{
+			close(fd);
+		}
+		if (!ok || archive_read_open_filename(a, spool.c_str(), 1 << 20) != ARCHIVE_OK)
+		{
+			if (ok)
+				result.error = archive_error_string(a) ? archive_error_string(a) : "the archive could not be opened";
+			archive_read_free(a);
+			unlink(spool.c_str());
+			return result;
+		}
+	}
+	else if (archive_read_open(a, &source, nullptr, ReadCallback, nullptr) != ARCHIVE_OK)
 	{
 		result.error = archive_error_string(a) ? archive_error_string(a) : "the archive could not be opened";
 		archive_read_free(a);
@@ -223,6 +335,20 @@ Result Extract(const Read& read, const std::string& root, const std::vector<std:
 		result.files++;
 	}
 	archive_read_free(a);
+	if (!spool.empty())
+		unlink(spool.c_str());
+	// (A tar reader takes a stream that breaks off at its start for an empty archive: a download that
+	// failed is never a whole pack, and an archive that gave nothing is not one either.)
+	if (result.ok && source.failed)
+	{
+		result.ok = false;
+		result.error = (stop && stop()) ? "stopped" : "the download failed";
+	}
+	else if (result.ok && result.files == 0)
+	{
+		result.ok = false;
+		result.error = "nothing in it could be unpacked";
+	}
 	return result;
 }
 } // namespace PS5TexturePacksExtract

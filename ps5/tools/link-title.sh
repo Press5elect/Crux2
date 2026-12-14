@@ -102,7 +102,7 @@ done < <(find "$work/3rdparty" -name '*.a' | sort)
 # define every function twice.)
 port_archives=()
 for name in archive smb2 nfs curl ssl crypto psl plutosvg plutovg freetype brotlidec brotlicommon png16 webpdemux webpmux webp \
-        sharpyuv jpeg shaderc shaderc_util glslang SPIRV SPIRV-Tools-opt SPIRV-Tools ryml c4core lz4 zstd bz2 vpx; do
+        sharpyuv jpeg shaderc shaderc_util glslang SPIRV SPIRV-Tools-opt SPIRV-Tools ryml c4core lz4 zstd bz2 lzma vpx; do
     [[ -f $ports/lib/lib$name.a ]] || { echo "missing: $ports/lib/lib$name.a (ps5/tools/build-deps.sh)" >&2; exit 2; }
     port_archives+=("$ports/lib/lib$name.a")
 done

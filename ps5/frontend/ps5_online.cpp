@@ -7,6 +7,7 @@
 
 #include "ps5_cheats_logic.h"
 #include "ps5_covers_match.h"
+#include "ps5_gamehacking.h"
 #include "ps5_platform.h"
 #include "ps5_ui.h"
 
@@ -941,6 +942,70 @@ namespace
 		}
 		return saved;
 	}
+
+	/// GameHacking.org's codes of one game (ps5_gamehacking.h), as SERIAL_CRC_gamehacking.pnach.
+	/// Returns files saved (0 or 1); `note` gets a sentence when there is something to say.
+	int FetchGameHacking(const std::string& serial, u32 crc, int* asked, std::string* note)
+	{
+		const std::string name = SaveName(serial, crc, "gamehacking");
+		const std::string path = Path::Combine(EmuFolders::Cheats, name);
+		if (FileSystem::FileExists(path.c_str()))
+			return 0;
+		std::vector<std::string> titles;
+		{
+			const auto lock = GameList::GetLock();
+			if (const GameList::Entry* entry = GameList::GetEntryBySerialAndCRC(serial, crc))
+			{
+				if (!entry->title_en.empty())
+					titles.push_back(entry->title_en);
+				titles.push_back(entry->title);
+			}
+		}
+		if (titles.empty())
+		{
+			ps5px_log("cheats: gamehacking.org: %s is not in the list: no title to look for", serial.c_str());
+			return 0;
+		}
+		// (It takes a while: three seconds between requests. Each step is said as it starts.)
+		const PS5GameHacking::Fetched f = PS5GameHacking::Fetch(serial, titles, [](const std::string& step) {
+			PS5UI::SetBackgroundNote(step);
+			PS5UI::Toast(step);
+		});
+		ps5px_log("cheats: gamehacking.org: %s: %d %s", serial.c_str(), static_cast<int>(f.kind), f.why.c_str());
+		(*asked)++;
+		if (f.kind == PS5GameHacking::Fetched::Blocked)
+		{
+			*note = "GameHacking.org did not let the console in (its Cloudflare check): its codes can be exported in a browser, "
+					"at gamehacking.org, and put in the cheats folder.";
+			return 0;
+		}
+		if (f.kind != PS5GameHacking::Fetched::Codes)
+			return 0;
+		std::string why;
+		if (!LooksLikePnach(f.pnach, &why))
+		{
+			ps5px_log("cheats: gamehacking.org: %s: the export is not a pnach: %s", serial.c_str(), why.c_str());
+			return 0;
+		}
+		char day[32] = "";
+		const std::time_t now = std::time(nullptr);
+		struct tm local;
+		if (localtime_r(&now, &local) != nullptr)
+			std::strftime(day, sizeof(day), "%Y-%m-%d", &local);
+		std::string file = fmt::format("// From gamehacking.org (its PCSX2 export) - fetched by Crux2 on {}. Delete this file to fetch it again.\n", day);
+		int repaired = 0;
+		file.append(RepairPnach(f.pnach, &repaired));
+		file.push_back('\n');
+		if (!FileSystem::WriteStringToFile(path.c_str(), file))
+		{
+			ps5px_log("cheats: %s could not be written", path.c_str());
+			return 0;
+		}
+		PS5Platform::MakePublic(path.c_str(), false);
+		ps5px_log("cheats: saved %s (%u cheats) from gamehacking.org", name.c_str(), f.cheats);
+		*note = fmt::format("GameHacking.org: {} cheats.", f.cheats);
+		return 1;
+	}
 } // namespace
 
 int FetchForGame(const std::string& serial, u32 crc, std::string* summary)
@@ -952,7 +1017,8 @@ int FetchForGame(const std::string& serial, u32 crc, std::string* summary)
 		return 0;
 	}
 	const std::vector<std::string> patterns = UserPatterns();
-	if (FilesFor(TheIndex(), serial, crc).empty() && patterns.empty())
+	const bool gamehacking = PS5GameHacking::Enabled();
+	if (FilesFor(TheIndex(), serial, crc).empty() && patterns.empty() && !gamehacking)
 	{
 		*summary = "None of the cheat collections has this game.";
 		return 0;
@@ -965,11 +1031,20 @@ int FetchForGame(const std::string& serial, u32 crc, std::string* summary)
 	}
 	http->SetTimeout(20.0f);
 	int asked = 0;
-	const int saved = FetchOne(http.get(), serial, crc, patterns, &asked);
-	if (saved < 0)
+	if (!FilesFor(TheIndex(), serial, crc).empty() || !patterns.empty())
+		PS5UI::SetBackgroundNote("Cheats: asking the collections on GitHub...");
+	int saved = FetchOne(http.get(), serial, crc, patterns, &asked);
+	// (GameHacking.org for this game alone, when asked for it: never for all games at once.)
+	std::string note;
+	if (gamehacking && saved >= 0)
+		saved += FetchGameHacking(serial, crc, &asked, &note);
+	if (saved == 0 && !note.empty())
+		*summary = note;
+	else if (saved < 0)
 		*summary = "The cheats could not be downloaded: no connection (crux2-boot.log has the reason).";
 	else if (saved > 0)
-		*summary = fmt::format("{} file(s) downloaded. Switch the cheats and patches you want on in the game's options.", saved);
+		*summary = fmt::format("{} file(s) downloaded{}. Switch the cheats and patches you want on in the game's options.", saved,
+			note.empty() ? std::string() : " (" + note + ")");
 	else if (asked == 0)
 		*summary = "This game's cheats are downloaded already.";
 	else

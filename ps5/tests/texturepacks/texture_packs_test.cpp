@@ -106,6 +106,20 @@ int main(int argc, char** argv)
 		Expect(CountFiles(root, &partial) == static_cast<size_t>(result.files) && !partial, std::string("every file in place: ") + name);
 		Expect(std::filesystem::is_directory(root + "/SLUS-21376"), std::string("under the serial's folder: ") + name);
 	}
+#ifdef CRUX2_ARCHIVE_CODECS
+	// The codecs the console's libarchive has since 2026-12-14: 7z's LZMA, LZMA2 and bzip2, a .tar.xz
+	// and a .tar.bz2 (libarchive's own test archives), as a stream.
+	for (const char* name : {"test_read_format_7zip_lzma1.7z", "test_read_format_7zip_lzma2.7z", "test_read_format_7zip_bzip2.7z",
+			 "test_compat_xz_1.txz", "test_compat_bzip2_1.tbz"})
+	{
+		const std::vector<char> data = ReadAll(archives + "/" + name);
+		Expect(!data.empty(), std::string("read ") + name);
+		const std::string root = out + "/" + std::to_string(n++);
+		size_t at = 0;
+		const auto result = PS5TexturePacksExtract::Extract(Stream(data, 4093, &at), root, s, [] { return false; });
+		Expect(result.ok && result.files > 0, std::string("unpacked as a stream: ") + name + " (" + result.error + ")");
+	}
+#endif
 	{
 		// Stopped half way: no half file under its name.
 		const std::vector<char> data = ReadAll(archives + "/test_read_format_rar5_stored_manyfiles.rar");
