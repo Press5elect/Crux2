@@ -88,7 +88,7 @@ static void TestHosts()
 	EXPECT(HostOf("https://drive.google.com/file/d/1G_FlX3Wi721zDuEZq5kQtZMnmCTqiQh1/view") == Host::GoogleDrive, "Google Drive");
 	EXPECT(HostOf("https://www.mediafire.com/file/abc/x.zip/file") == Host::MediaFire, "MediaFire, with www.");
 	EXPECT(HostOf("https://mega.nz/file/EAcESKZA#t_ewOEiDUC5WdomGhIhpxQLOpSB7phnXkAA3Tqu-spI") == Host::Mega, "MEGA");
-	EXPECT(HostOf("https://example.org/packs/Black%20HD.7z") == Host::Direct, "an archive's own address");
+	EXPECT(HostOf("https://example.org/packs/Some%20Pack.7z") == Host::Direct, "an archive's own address");
 	EXPECT(HostOf("https://example.org/packs/") == Host::None && HostOf("http://example.org/a.zip") == Host::None, "a page, or not https");
 	EXPECT(HostOf("https://1drv.ms/u/c/x/y") == Host::None, "a host that needs a browser");
 
@@ -104,7 +104,7 @@ static void TestHosts()
 	EXPECT(StartAddress("https://dropbox.com/scl/fi/hbg/SLES-53393.rar?rlkey=w0s&dl=0") == "https://dropbox.com/scl/fi/hbg/SLES-53393.rar?rlkey=w0s&dl=1", "Dropbox: dl=1");
 	EXPECT(StartAddress("https://www.dropbox.com/scl/fo/abc/x?dl=0").empty(), "a Dropbox folder");
 	EXPECT(StartAddress("https://www.mediafire.com/folder/k8yncbpnlckw3/x#2ie0").empty(), "a MediaFire folder");
-	EXPECT(StartAddress("https://www.mediafire.com/file/y8zw7/Black.zip/file") == "https://www.mediafire.com/file/y8zw7/Black.zip/file", "a MediaFire file: its page, read first");
+	EXPECT(StartAddress("https://www.mediafire.com/file/y8zw7/pack.zip/file") == "https://www.mediafire.com/file/y8zw7/pack.zip/file", "a MediaFire file: its page, read first");
 	EXPECT(StartAddress("https://mega.nz/folder/abcdefgh#xyz").empty(), "a MEGA folder");
 
 	std::string id, key;
@@ -157,8 +157,8 @@ static void TestHosts()
 	EXPECT(PickArchive({{"a.txt", "", 9}, {"b.zip", "", 5}, {"c.7z", "", 7}, {"d.torrent", "", 99}}) == 2, "the largest archive");
 	EXPECT(PickArchive({{"a.txt", "", 9}}) == -1, "no archive");
 
-	EXPECT(MediaFireDirect("<a class=\"input popsok\" aria-label=\"Download file\" href=\"https://download2390.mediafire.com/ab/cd/Black.zip\" id=\"downloadButton\">") ==
-			   "https://download2390.mediafire.com/ab/cd/Black.zip",
+	EXPECT(MediaFireDirect("<a class=\"input popsok\" aria-label=\"Download file\" href=\"https://download2390.mediafire.com/ab/cd/pack.zip\" id=\"downloadButton\">") ==
+			   "https://download2390.mediafire.com/ab/cd/pack.zip",
 		"MediaFire's button");
 	// "https://download1.mediafire.com/x/y.zip" in base64.
 	EXPECT(MediaFireDirect("<a href=\"javascript:void(0)\" id=\"downloadButton\" data-scrambled-url=\"aHR0cHM6Ly9kb3dubG9hZDEubWVkaWFmaXJlLmNvbS94L3kuemlw\">") ==
@@ -232,13 +232,13 @@ static std::string Join(const std::vector<std::string>& v)
 static void TestYaml()
 {
 	Entry e;
-	EXPECT(ReadEntry("key: black-a\nname: 'Black: HD'\ngame:\n  title: Black\n  serials:\n  - SLUS-21376\n  - SLES_53886\n"
+	EXPECT(ReadEntry("key: game-a\nname: 'Game: HD'\ngame:\n  title: Game\n  serials:\n  - SLUS-21376\n  - SLES_53886\n"
 					 "credits:\n- creator: a\n- creator: 'b c'\nsources:\n- kind: forum_thread\n  url: https://forum/x\n  primary: true\n"
 					 "- kind: mirror\n  url: https://archive.org/details/pcsx2-hd-texture-packs\naccess:\n  cost: free\nhosting:\n  state: published\n"
 					 "download:\n  status: resolved\n  url: https://mega.nz/file/EAcESKZA#t_ewOEiDUC5WdomGhIhpxQLOpSB7phnXkAA3Tqu-spI\n  kind: file\n",
 				   &e),
 		"a pack's file");
-	EXPECT(e.key == "black-a" && e.name == "Black: HD" && e.game == "Black", "its names");
+	EXPECT(e.key == "game-a" && e.name == "Game: HD" && e.game == "Game", "its names");
 	EXPECT(Join(e.serials) == "SLUS-21376|SLES-53886", "its serials, as PCSX2 writes them");
 	EXPECT(Join(e.creators) == "a|b c" && e.cost == "free" && e.state == "published", "its creators, cost and state");
 	EXPECT(e.page == "https://forum/x" && e.mirrors.size() == 1 && e.dl_kind == "file" && e.dl_url.find("mega.nz") != std::string::npos, "its sources and download");

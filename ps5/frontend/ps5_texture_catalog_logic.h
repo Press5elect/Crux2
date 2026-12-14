@@ -35,7 +35,7 @@ namespace PS5TextureCatalog
 /// One pack of the catalog: the fields Crux2 uses.
 struct Entry
 {
-	std::string key;                    // the catalog's name for it ("black-someone")
+	std::string key;                    // the catalog's name for it ("sles-12345-someone")
 	std::string name;                   // the pack's
 	std::string game;                   // the game's title
 	std::vector<std::string> serials;   // "SLUS-21376"
