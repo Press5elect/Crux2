@@ -789,7 +789,10 @@ public:
 			FileSystem::FindFiles(EmuFolders::Textures.c_str(), "*", FILESYSTEM_FIND_FOLDERS | FILESYSTEM_FIND_RELATIVE_PATHS, &packs);
 			for (const FILESYSTEM_FIND_DATA& pack : packs)
 			{
-				if (FileSystem::DirectoryExists(Path::Combine(Path::Combine(EmuFolders::Textures, pack.FileName), "replacements").c_str()))
+				// (An empty "replacements", as PCSX2 makes beside its texture dumps, is no pack.)
+				FileSystem::FindResultsArray held;
+				const std::string folder = Path::Combine(Path::Combine(EmuFolders::Textures, pack.FileName), "replacements");
+				if (FileSystem::FindFiles(folder.c_str(), "*", FILESYSTEM_FIND_FILES | FILESYSTEM_FIND_FOLDERS | FILESYSTEM_FIND_HIDDEN_FILES, &held) && !held.empty())
 					with_textures.insert(pack.FileName);
 			}
 		}
@@ -3688,6 +3691,12 @@ public:
 			i.measured = p.measured;
 			i.files = p.files;
 			i.bytes = p.bytes;
+			if (!p.zip && p.state == PS5TexturePackStore::Pack::Whole)
+			{
+				const std::string note = Path::Combine(p.path, PS5TexturePacksLogic::PACKS_NOTE);
+				if (const std::optional<std::string> text = FileSystem::ReadFileToString(note.c_str()))
+					i.downloaded = PS5TexturePacksLogic::NoteNames(*text);
+			}
 			out.push_back(std::move(i));
 		}
 		return out;

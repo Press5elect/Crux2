@@ -651,6 +651,7 @@ struct InstalledPack
 	bool read = false;       // the one the game reads
 	bool measured = false;   // files and bytes are known
 	uint64_t files = 0, bytes = 0;
+	std::vector<std::string> downloaded; // the packs (OfferedPack::file) downloaded into it, as far as known
 };
 
 /// A pack the collection has (or, with "More texture packs" on, the PS2 texture pack catalog).

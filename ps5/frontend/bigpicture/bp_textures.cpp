@@ -438,8 +438,13 @@ std::vector<PackItem> itemsFor(const PackRow* row)
 			it.warn = p.state != InstalledPack::Whole || !p.read;
 			items.push_back(std::move(it));
 		}
+		const size_t installed = items.size();
 		for (const OfferedPack* o : offersFor(row->serial))
 		{
+			// (This pack itself, by the note its download left; another one of the game's is not it.)
+			bool same = false;
+			for (const InstalledPack& p : s_m.installed)
+				same |= p.serial == row->serial && std::find(p.downloaded.begin(), p.downloaded.end(), o->file) != p.downloaded.end();
 			PackItem it;
 			it.offered = true;
 			it.offer = *o;
@@ -449,7 +454,8 @@ std::vector<PackItem> itemsFor(const PackRow* row)
 			else
 				it.sub = (o->size > 0 ? formatSize(o->size) + " " : std::string()) + "to download from " +
 						 (o->from.empty() ? std::string("the Internet Archive") : o->from) +
-						 (items.empty() ? std::string() : DOT + std::string("installed already: downloading again brings it anew"));
+						 (same ? DOT + std::string("installed already: downloading again brings it anew") :
+						  installed > 0 ? DOT + std::string("not installed: another pack of this game is") : std::string());
 			if (!o->creators.empty())
 				it.sub += std::string(DOT) + "by " + o->creators;
 			it.warn = !o->downloadable;

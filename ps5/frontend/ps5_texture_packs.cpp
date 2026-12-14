@@ -353,6 +353,29 @@ void FindAll(bool again, std::function<void(std::vector<Pack>, std::string error
 		then({}, "a thread could not be started");
 }
 
+// The pack's name added to the note of each of its serials' folders it was unpacked into (see
+// PACKS_NOTE): only this pack is then shown as installed, not the game's others.
+static void NoteDownloaded(const Pack& pack, const std::string& root)
+{
+	for (const std::string& serial : pack.serials)
+	{
+		const std::string folder = Path::Combine(Path::Combine(root, serial), "replacements");
+		if (!FileSystem::DirectoryExists(folder.c_str()))
+			continue;
+		const std::string note = Path::Combine(folder, PS5TexturePacksLogic::PACKS_NOTE);
+		const std::optional<std::string> had = FileSystem::ReadFileToString(note.c_str());
+		std::vector<std::string> names = PS5TexturePacksLogic::NoteNames(had ? *had : std::string());
+		if (std::find(names.begin(), names.end(), pack.file) != names.end())
+			continue;
+		names.push_back(pack.file);
+		std::string text;
+		for (const std::string& name : names)
+			text += name + "\n";
+		if (!FileSystem::WriteStringToFile(note.c_str(), text))
+			ps5px_log("texture packs: %s not written", note.c_str());
+	}
+}
+
 bool Start(const Pack& pack, const Place& place, unsigned connections, std::function<void(bool ok, std::string sentence)> done)
 {
 	if (!pack.downloadable)
@@ -414,6 +437,7 @@ bool Start(const Pack& pack, const Place& place, unsigned connections, std::func
 		const bool whole = result.ok && fetched.complete;
 		if (whole)
 		{
+			NoteDownloaded(pack, place.root);
 			sentence = fmt::format("{}: {} textures ({}) on {}. The game uses them now.", pack.title, result.files, SizeText(result.bytes), place.name);
 		}
 		else if (stopped)

@@ -67,24 +67,30 @@ int main(int argc, char** argv)
 	const std::string archives = argv[1], out = argv[2];
 
 	// Names.
-	const auto one = SerialsIn("Black (USA) [SLUS-21376] HD Remaster.rar");
+	const auto one = SerialsIn("A Game (USA) [SLUS-21376] HD Remaster.rar");
 	Expect(one.size() == 1 && one[0] == "SLUS-21376", "a serial in a pack's name");
 	const auto two = SerialsIn("Game (USA) (Disc 1, 2) [SLUS-20946, SLUS-20973] HD Remaster Definitive Edition.rar");
 	Expect(two.size() == 2 && two[1] == "SLUS-20973", "two serials in a pack's name");
 	Expect(SerialsIn("SLUS_213.76").size() == 1 && SerialsIn("SLUS_213.76")[0] == "SLUS-21376", "a disc's own file name");
 	Expect(SerialsIn("XSLUS-213761 no").empty() && SerialsIn("ABCD-1234").empty(), "not a serial");
-	Expect(IsPack("Black (USA) [SLUS-21376] HD Remaster.rar"), "a pack");
+	Expect(IsPack("A Game (USA) [SLUS-21376] HD Remaster.rar"), "a pack");
 	Expect(!IsPack("PlayStation 2 BIOS (USA) [SCPH-39001] HD Remaster.rar"), "the BIOS is never a pack");
 	Expect(!IsPack("Cover.png") && !IsPack("__ia_thumb.jpg"), "the collection's pictures are not packs");
-	Expect(TitleOf("Black (USA) [SLUS-21376] HD Remaster.rar") == "Black (USA) [SLUS-21376] HD Remaster", "a pack's title");
-	Expect(EncodeForURL("Black (USA) [SLUS-21376].rar") == "Black%20%28USA%29%20%5BSLUS-21376%5D.rar", "a name in an address");
+	Expect(TitleOf("A Game (USA) [SLUS-21376] HD Remaster.rar") == "A Game (USA) [SLUS-21376] HD Remaster", "a pack's title");
+	Expect(EncodeForURL("A Game (USA) [SLUS-21376].rar") == "A%20Game%20%28USA%29%20%5BSLUS-21376%5D.rar", "a name in an address");
 	Expect(SizeText(1932735283ull) == "1.8 GB" && SizeText(50ull << 20) == "50 MB", "sizes");
 
 	// Where each file goes.
 	const std::vector<std::string> s = {"SLUS-21376"};
 	Expect(EntryTarget("SLUS-21376/replacements/a.png", s) == "SLUS-21376/replacements/a.png", "a pack's own layout");
-	Expect(EntryTarget("Black HD/slus-21376/replacements/a.png", s) == "SLUS-21376/replacements/a.png", "under a folder of its own");
+	Expect(EntryTarget("A Game HD/slus-21376/replacements/a.png", s) == "SLUS-21376/replacements/a.png", "under a folder of its own");
 	Expect(EntryTarget("replacements/a.png", s) == "SLUS-21376/replacements/a.png", "no serial folder");
+	// The note of the packs downloaded into a folder.
+	{
+		const std::vector<std::string> names = NoteNames("pack one.7z\r\ncatalog:x-y\n\npack one.7z\n");
+		Expect(names.size() == 2 && names[0] == "pack one.7z" && names[1] == "catalog:x-y", "the note's names, once each");
+		Expect(NoteNames("").empty() && NoteNames("\n\n").empty(), "an empty note");
+	}
 	Expect(EntryTarget("SLUS-21376/", s).empty() && EntryTarget("SLUS-21376/../../etc/passwd", s).empty(), "folders and climbing out");
 	Expect(EntryTarget("/etc/passwd", s).empty() && EntryTarget("C:\\x.png", s).empty(), "absolute paths");
 	Expect(EntryTarget("__MACOSX/SLUS-21376/._a.png", s).empty(), "a Mac's resource forks");

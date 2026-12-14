@@ -750,7 +750,7 @@ Left, with the reason:
   Today 2.06% of the profile's counts are discarded, 1.91% in `_cpuEventTest_Shared`; a new profile at the
   next console session brings it back to 0.
 
-## More texture packs and GameHacking.org cheats (2026-12-14): cheats work on a console, packs to check
+## More texture packs and GameHacking.org cheats (2026-12-14): cheats and MEGA/MediaFire packs work on a console
 
 - **The PS2 texture pack catalog** (`[PS5] TextureCatalog`, on since the first console test listed no catalog packs with it off; `ps5_texture_catalog*.h/.cpp`): the
   catalog's repository as a ZIP from codeload.github.com, kept a week in `cache/texture-catalog.zip`, its
@@ -763,15 +763,23 @@ Left, with the reason:
   (`drive.usercontent.google.com/download?...&confirm=t`), Pixeldrain (`/api/file/<id>?download`), Dropbox
   (`dl=1`), MEGA (the `g` API, then AES-128-CTR as the bytes come: `ps5_aes128.h`, checked against FIPS-197
   and SP 800-38A), MediaFire (the page's download button), GitHub (a release's asset, or the tree's ZIP),
-  the Internet Archive (an item's largest archive). 1drv, gofile and yandex links are page-only. Each host's
-  answer is untested from the console: a host that sends a page instead of the file makes the unpacking fail
-  ("not an archive"); a big Google Drive file may need its own confirm token.
+  the Internet Archive (an item's largest archive). 1drv, gofile and yandex links are page-only. MEGA and
+  MediaFire packs downloaded and unpacked on the console (2026-12-14, the owner's test of `e2050f9`); Google
+  Drive, Pixeldrain, Dropbox, GitHub and catalog Internet Archive items are untested from the console: a host
+  that sends a page instead of the file makes the unpacking fail ("not an archive"); a big Google Drive file
+  may need its own confirm token.
 - **Archive codecs (2026-12-14)**: the console's libarchive is built with liblzma (the ports' XZ Utils 5.4.6),
   bzip2 and zstd (`build-deps.sh`, marker `libarchive-codecs`), after packs failed with "LZMA codec missing". 7z
   cannot be read as a stream (its index is at the end: libarchive's "Seek error", seen in
   `tests/texturepacks`): a 7z pack is spooled to `<textures>/.crux2-download.7z` and unpacked from there, so it
   needs twice its size free (the manager asks for 2.05x its size for a collection .7z; a catalog pack's size is known only when it starts). The PC test unpacks libarchive's
   7z LZMA/LZMA2/bzip2, .txz and .tbz samples as streams. To see on a console: a 7z pack from the catalog.
+- **Which pack is installed** (2026-12-14, after the owner saw catalog packs shown as downloaded): the
+  manager knew a game's folder, not which pack filled it, so every offer of a game with a folder read
+  "installed already". A whole download now adds its name (`OfferedPack::file`: the collection's archive
+  name or `catalog:<key>`) to `<serial>/replacements/crux2-packs.txt` (`PACKS_NOTE`); the manager says
+  installed only for a pack named there. An empty `replacements` (PCSX2 makes one beside `dumps`) is no
+  pack in the store or the library's badge. Untested on a console; packs from before carry no note.
 - **The mipmap warning**: PCSX2's OSD message about compressed replacement textures without mipmaps is
   log-only on the PS5 (`ps5.patch`); the textures were used all along.
 - **GameHacking.org** (`[PS5] GameHackingCheats`, on: on the console (build `e5693e983400b5b6`) six games' codes came, 10 to 49 cheats each, Cloudflare let it in; `ps5_gamehacking*.h/.cpp`): from a game's "Download

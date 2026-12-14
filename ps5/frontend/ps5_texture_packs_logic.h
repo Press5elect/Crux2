@@ -186,4 +186,28 @@ inline std::string EncodeForURL(std::string_view name)
 	}
 	return out;
 }
+
+/// The file in a pack's "replacements" folder that names the packs downloaded into it, one a line
+/// (the collection's archive name, or "catalog:<key>"): a game's other packs are then not taken
+/// for installed. PCSX2 reads only the pictures there.
+inline constexpr const char* PACKS_NOTE = "crux2-packs.txt";
+
+/// The note's names.
+inline std::vector<std::string> NoteNames(std::string_view text)
+{
+	std::vector<std::string> out;
+	while (!text.empty())
+	{
+		const size_t end = text.find('\n');
+		std::string_view line = text.substr(0, end);
+		while (!line.empty() && (line.back() == '\r' || line.back() == ' '))
+			line.remove_suffix(1);
+		if (!line.empty() && std::find(out.begin(), out.end(), line) == out.end())
+			out.emplace_back(line);
+		if (end == std::string_view::npos)
+			break;
+		text.remove_prefix(end + 1);
+	}
+	return out;
+}
 } // namespace PS5TexturePacksLogic
