@@ -188,7 +188,9 @@ inline bool IdChars(std::string_view s)
 /// A file's name that is an archive Crux2 unpacks (.zip, .7z, .rar), in capitals or not.
 inline bool IsArchiveName(std::string_view name)
 {
-	return detail::EndsWithI(name, ".zip") || detail::EndsWithI(name, ".7z") || detail::EndsWithI(name, ".rar");
+	return detail::EndsWithI(name, ".zip") || detail::EndsWithI(name, ".7z") || detail::EndsWithI(name, ".rar") ||
+		   detail::EndsWithI(name, ".tar") || detail::EndsWithI(name, ".tar.gz") || detail::EndsWithI(name, ".tgz") ||
+		   detail::EndsWithI(name, ".tar.xz") || detail::EndsWithI(name, ".tar.bz2") || detail::EndsWithI(name, ".tar.zst");
 }
 
 /// Which host an address is on, for the downloads the console can make.

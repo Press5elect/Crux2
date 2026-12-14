@@ -558,7 +558,9 @@ void downloadMenu(const OfferedPack& offer, int fromPlace)
 	std::vector<int> targets;
 	std::vector<std::string> keys;
 	std::vector<std::string> names;
-	const uint64_t need = offer.size + offer.size / 20; // (0 when its size is not known yet)
+	// (0 when its size is not known yet. A 7z pack is downloaded whole before it is unpacked: twice.)
+	const bool seven = offer.file.size() > 3 && (offer.file.compare(offer.file.size() - 3, 3, ".7z") == 0 || offer.file.compare(offer.file.size() - 3, 3, ".7Z") == 0);
+	const uint64_t need = (seven ? 2 * offer.size : offer.size) + offer.size / 20;
 	for (size_t i = 0; i < s_m.places.size(); i++)
 	{
 		const PackPlace& p = s_m.places[i];

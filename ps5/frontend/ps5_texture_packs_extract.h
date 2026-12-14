@@ -3,8 +3,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional term (GPL-3.0 section 7(b)): keep the attribution "Crux2 by Press5elect"; see NOTICE.
 //
-// libarchive (BSD-2-Clause) reads RAR, RAR5, ZIP and 7z from a stream: the bytes are handed over
-// as the download brings them, so a pack of 28 GB needs 28 GB of room, not 56. Nothing of PCSX2
+// libarchive (BSD-2-Clause) reads RAR, RAR5, ZIP and tar (also .tar.gz/.xz/.bz2/.zst) from a
+// stream: the bytes are handed over as the download brings them, so a pack of 28 GB needs 28 GB of
+// room, not 56. A 7z archive keeps its index at its end: it is downloaded whole into the textures
+// folder first (.crux2-download.7z), unpacked from there and deleted, so it needs room for both. Nothing of PCSX2
 // or the console here: ps5/tests/texturepacks runs it on a PC with libarchive's own test archives.
 
 #pragma once

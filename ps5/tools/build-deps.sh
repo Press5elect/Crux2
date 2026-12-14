@@ -19,7 +19,7 @@
 #   - built here as well, at its newest release and the fixes after it: libnfs,
 #     for the NFS shares of the virtual file layer (the prebuilt ports carry an
 #     older libnfs, 5.0.3).
-#   - libarchive, at its newest release, reading only (RAR, RAR5, ZIP and 7z): the HD texture
+#   - libarchive, at its newest release, reading only (RAR, RAR5, ZIP, 7z and tar, with LZMA, bzip2 and zstd): the HD texture
 #     packs are RAR archives, unpacked as they download (ps5/frontend/ps5_texture_packs.cpp).
 #
 # Everything lands in .deps/ (ignored): src/ the sources, ports/ the prefix the
@@ -76,6 +76,16 @@ if ! have ports-vpx; then
     cp -r "$pacbrew/include/vpx" "$sys/include/"
     cp "$pacbrew/lib/libvpx.a" "$sys/lib/"
     mark ports-vpx
+fi
+
+# liblzma (XZ Utils 5.4.6, public domain), the same ports release's: libarchive's LZMA and LZMA2,
+# which 7z texture packs are mostly compressed with (and .tar.xz).
+if ! have ports-lzma; then
+    step "copying liblzma's port"
+    rm -rf "$sys/include/lzma" "$sys/include/lzma.h"
+    cp -r "$pacbrew/include/lzma" "$pacbrew/include/lzma.h" "$sys/include/"
+    cp "$pacbrew/lib/liblzma.a" "$sys/lib/"
+    mark ports-lzma
 fi
 
 # --------------------------------------------------------------------- sources
@@ -201,20 +211,29 @@ if ! have libnfs; then
     rm -rf "$sys/lib/cmake/libnfs" "$sys/lib/pkgconfig/libnfs.pc"
 fi
 
-# libarchive: reading only, with zlib for ZIP; no tools, no tests, nothing it would ask the
+# libarchive: reading only, with zlib (ZIP's deflate, .tar.gz), liblzma (7z's LZMA and LZMA2,
+# ZIP's LZMA and XZ, .tar.xz), bzip2 and zstd; no tools, no tests, nothing it would ask the
 # console's libc for that it lacks (iconv, ACLs, extended attributes, the crypto libraries:
 # encrypted archives are refused, as nothing here needs them). RAR and RAR5 need nothing outside.
-if ! have libarchive; then
+# (Built without the three codecs before 2026-12-14: "libarchive-codecs" builds it again.)
+if ! have libarchive-codecs; then
     step "libarchive 3.8.10 (reading)"
     rm -rf "$sys/include/archive.h" "$sys/include/archive_entry.h" "$sys/lib/libarchive.a"
     build libarchive -S "$src/libarchive" -DENABLE_TAR=OFF -DENABLE_CPIO=OFF -DENABLE_CAT=OFF -DENABLE_UNZIP=OFF \
         -DENABLE_TEST=OFF -DENABLE_INSTALL=ON -DENABLE_OPENSSL=OFF -DENABLE_MBEDTLS=OFF -DENABLE_NETTLE=OFF -DENABLE_CNG=OFF \
-        -DENABLE_LIBB2=OFF -DENABLE_LZ4=OFF -DENABLE_LZO=OFF -DENABLE_LZMA=OFF -DENABLE_ZSTD=OFF -DENABLE_BZip2=OFF \
+        -DENABLE_LIBB2=OFF -DENABLE_LZ4=OFF -DENABLE_LZO=OFF -DENABLE_LZMA=ON -DENABLE_ZSTD=ON -DENABLE_BZip2=ON \
         -DENABLE_LIBXML2=OFF -DENABLE_EXPAT=OFF -DENABLE_PCREPOSIX=OFF -DENABLE_PCRE2POSIX=OFF -DENABLE_ICONV=OFF \
         -DENABLE_ACL=OFF -DENABLE_XATTR=OFF -DENABLE_WIN32_XMLLITE=OFF -DENABLE_ZLIB=ON -DBUILD_SHARED_LIBS=OFF \
-        -DZLIB_INCLUDE_DIR="$sys/include" -DZLIB_LIBRARY="$sys/lib/libz.a"
+        -DZLIB_INCLUDE_DIR="$sys/include" -DZLIB_LIBRARY="$sys/lib/libz.a" \
+        -DLIBLZMA_INCLUDE_DIR="$sys/include" -DLIBLZMA_LIBRARY="$sys/lib/liblzma.a" \
+        -DBZIP2_INCLUDE_DIR="$sys/include" -DBZIP2_LIBRARIES="$sys/lib/libbz2.a" \
+        -DZSTD_INCLUDE_DIR="$sys/include" -DZSTD_LIBRARY="$sys/lib/libzstd.a"
+    for codec in HAVE_LZMA_H HAVE_BZLIB_H HAVE_ZSTD_H; do
+        grep -q "#define $codec 1" "$bld/libarchive/config.h" || { echo "libarchive: $codec not found" >&2; exit 1; }
+    done
     rm -f "$sys/lib/"libarchive.so* "$sys/lib/pkgconfig/libarchive.pc"
     rm -rf "$sys/lib/cmake/libarchive"
+    mark libarchive-codecs
 fi
 
 if ! have shaderc; then

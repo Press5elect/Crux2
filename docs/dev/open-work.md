@@ -765,6 +765,14 @@ Left, with the reason:
   the Internet Archive (an item's largest archive). 1drv, gofile and yandex links are page-only. Each host's
   answer is untested from the console: a host that sends a page instead of the file makes the unpacking fail
   ("not an archive"); a big Google Drive file may need its own confirm token.
+- **Archive codecs (2026-12-14)**: the console's libarchive is built with liblzma (the ports' XZ Utils 5.4.6),
+  bzip2 and zstd (`build-deps.sh`, marker `libarchive-codecs`), after packs failed with "LZMA codec missing". 7z
+  cannot be read as a stream (its index is at the end: libarchive's "Seek error", seen in
+  `tests/texturepacks`): a 7z pack is spooled to `<textures>/.crux2-download.7z` and unpacked from there, so it
+  needs twice its size free (the manager asks for 2.05x its size for a collection .7z; a catalog pack's size is known only when it starts). The PC test unpacks libarchive's
+  7z LZMA/LZMA2/bzip2, .txz and .tbz samples as streams. To see on a console: a 7z pack from the catalog.
+- **The mipmap warning**: PCSX2's OSD message about compressed replacement textures without mipmaps is
+  log-only on the PS5 (`ps5.patch`); the textures were used all along.
 - **GameHacking.org** (`[PS5] GameHackingCheats`, on: on the console (build `e5693e983400b5b6`) six games' codes came, 10 to 49 cheats each, Cloudflare let it in; `ps5_gamehacking*.h/.cpp`): from a game's "Download
   cheats for this game" only. The PS2 list asked by title (`/system/ps2/<title>`, two spellings at most), the
   rows of the game's exact serial kept (two pages at most), the page's `codID[]` ids sent to
