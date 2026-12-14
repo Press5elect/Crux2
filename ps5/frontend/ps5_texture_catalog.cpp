@@ -383,14 +383,10 @@ bool Load(bool again, std::vector<Entry>* entries, std::string* error)
 		}
 		s_entries = std::move(read);
 		s_read_mtime = st.st_mtime;
-		int shown = 0, downloadable = 0;
+		int downloadable = 0;
 		for (const Entry& e : s_entries)
-		{
-			const Offer o = OfferFor(e);
-			shown += o.shown;
-			downloadable += o.downloadable;
-		}
-		ps5px_log("texture catalog: %zu packs, %d offered (%d downloadable on the console)", s_entries.size(), shown, downloadable);
+			downloadable += OfferFor(e).downloadable;
+		ps5px_log("texture catalog: %zu packs, %d offered (downloadable on the console)", s_entries.size(), downloadable);
 	}
 	*entries = s_entries;
 	return true;

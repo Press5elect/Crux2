@@ -11,9 +11,8 @@
 // - a free pack whose download is a file on a host a console can fetch from without a browser
 //   (Google Drive, MediaFire, MEGA, Pixeldrain, Dropbox, GitHub, the Internet Archive, or a plain
 //   archive address): downloaded and unpacked as the collection's packs are;
-// - any other free pack (free with ads, a folder, a forum thread, a host that needs a browser): its
-//   name, creators and the page to get it from, which the console only shows.
-// A paid pack is not offered at all: the console can neither buy nor download it.
+// Any other pack (paid, free with ads, a folder, a forum thread, a password, a host that needs a
+// browser) is not offered: the console can do nothing with it.
 // A pack whose only copy is the Internet Archive collection Crux2 already offers
 // (archive.org/details/pcsx2-hd-texture-packs) is not offered twice: its creators are named on the
 // collection's pack instead.
@@ -576,8 +575,8 @@ inline std::string StartAddress(std::string_view url)
 	return {};
 }
 
-/// What Crux2 does with an entry (see the top of this file).
-inline Offer OfferFor(const Entry& e)
+/// What the console could do with an entry: download it, or only point at its page (and why).
+inline Offer Classify(const Entry& e)
 {
 	Offer o;
 	if (e.state == "withdrawn" || e.state == "withheld" || e.serials.empty())
@@ -625,6 +624,15 @@ inline Offer OfferFor(const Entry& e)
 	o.why = (e.dl_kind == "folder") ? "it is a folder of files: in a browser" :
 			(e.dl_status == "dead" || e.dl_status == "not_found") ? "its download is gone: see its page" :
 																	 "its download needs a browser";
+	return o;
+}
+
+/// What Crux2 does with an entry (see the top of this file): only a pack the console can download is
+/// offered; the rest keep their page and why for the log.
+inline Offer OfferFor(const Entry& e)
+{
+	Offer o = Classify(e);
+	o.shown = o.downloadable;
 	return o;
 }
 } // namespace PS5TextureCatalog

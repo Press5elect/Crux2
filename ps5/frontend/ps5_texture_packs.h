@@ -16,7 +16,7 @@
 // With "More texture packs" on ([PS5] TextureCatalog), the packs of the PS2 texture pack catalog
 // are offered too: those of a free file on a host the console downloads from (Google Drive,
 // Pixeldrain, MEGA, MediaFire, Dropbox, GitHub, the Internet Archive) are downloaded the same way;
-// the other free ones (a folder, a password) are listed with their page; paid packs are not listed.
+// the others (paid, a folder, a password, a browser's host) are not listed.
 
 #pragma once
 

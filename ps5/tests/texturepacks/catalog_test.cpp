@@ -197,7 +197,7 @@ static void TestOffers()
 	p.dl_kind = "folder";
 	p.dl_url = "https://drive.google.com/drive/folders/abc";
 	o = OfferFor(p);
-	EXPECT(o.shown && !o.downloadable && o.page == p.dl_url && o.why.find("folder") != std::string::npos, "a folder: its address shown");
+	EXPECT(!o.shown && !o.downloadable && o.page == p.dl_url && o.why.find("folder") != std::string::npos, "a folder: not offered");
 	p = e;
 	p.state = "withdrawn";
 	EXPECT(!OfferFor(p).shown, "a withdrawn pack");
@@ -211,7 +211,7 @@ static void TestOffers()
 	p = e;
 	p.dl_url = "https://1drv.ms/u/c/f4/ERKy?e=F";
 	o = OfferFor(p);
-	EXPECT(o.shown && !o.downloadable && o.page == p.dl_url, "a host that needs a browser");
+	EXPECT(!o.shown && !o.downloadable && o.page == p.dl_url, "a host that needs a browser: not offered");
 }
 
 #ifdef CRUX2_CATALOG_YAML

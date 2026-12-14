@@ -754,10 +754,11 @@ Left, with the reason:
 
 - **The PS2 texture pack catalog** (`[PS5] TextureCatalog`, on since the first console test listed no catalog packs with it off; `ps5_texture_catalog*.h/.cpp`): the
   catalog's repository as a ZIP from codeload.github.com, kept a week in `cache/texture-catalog.zip`, its
-  `data/packs/*.yaml` read with libzip and rapidyaml. Of its 1037 packs (2026-12-14), 511 are offered and 187
-  are downloadable on the console; 153 are the collection's (their creators are named on the collection's
-  packs instead). `OfferFor` decides: withdrawn, withheld, serial-less and paid packs are left out (108 paid);
-  ads-first, folders, passwords and unknown hosts are listed with their page only.
+  `data/packs/*.yaml` read with libzip and rapidyaml. Of its 1037 packs (2026-12-14), 187 are offered: the ones the
+  console can download; 153 are the collection's (their creators are named on the collection's packs
+  instead). `OfferFor` offers only what `Classify` finds downloadable: withdrawn, withheld, serial-less,
+  paid, ads-first, folders, passwords and hosts that need a browser are left out (`Classify` keeps their
+  page and why). The link-only rows in `bp_textures.cpp` are kept but no longer reached.
 - **Hosts** (`ps5_texture_catalog_logic.h`, resolved in `ps5_texture_catalog.cpp`): Google Drive
   (`drive.usercontent.google.com/download?...&confirm=t`), Pixeldrain (`/api/file/<id>?download`), Dropbox
   (`dl=1`), MEGA (the `g` API, then AES-128-CTR as the bytes come: `ps5_aes128.h`, checked against FIPS-197
