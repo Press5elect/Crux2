@@ -345,7 +345,7 @@ bool ResolveArchiveOrg(const std::string& link, Resolved* out)
 
 bool Enabled()
 {
-	return ::Host::GetBaseBoolSettingValue("PS5", "TextureCatalog", false);
+	return ::Host::GetBaseBoolSettingValue("PS5", "TextureCatalog", true);
 }
 
 bool Load(bool again, std::vector<Entry>* entries, std::string* error)

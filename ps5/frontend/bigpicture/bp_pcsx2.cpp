@@ -3882,7 +3882,7 @@ public:
 		if (cheats)
 		{
 			page.rows.push_back(Action("Download cheats for this game",
-				"Downloads cheats for this game from the cheat collections on GitHub.",
+				"Downloads cheats for this game from the cheat collections on GitHub and, with Cheats from GameHacking.org on, from GameHacking.org.",
 				[this] {
 					bp::toast("Looking for this game's cheats...");
 					ps5px_download_cheats(m_game_serial.c_str(), m_game.crc);
@@ -3916,6 +3916,12 @@ public:
 					});
 				}, bp::Option::OneGame));
 			}
+			{
+				page.rows.push_back(Action("Delete cheats",
+					"Deletes cheats you do not want: one cheat, taken out of this game's cheat files (it stays out when cheats are "
+					"downloaded again), or a whole file (downloaded again by Download cheats for this game).",
+					[this] { DeleteCheatsMenu(); }, bp::Option::OneGame));
+			}
 		}
 		if (list.empty())
 		{
@@ -3941,6 +3947,98 @@ public:
 
 	// ---- a cheat typed in on the keyboard (ps5_cheats_logic.h): its name, then its lines one by
 	// one until a line with nothing typed; kept in a file of its own beside the downloaded ones.
+	// This game's cheat files in the cheats folder (any CRC of its serial), full paths, by name.
+	std::vector<std::string> CheatFiles() const
+	{
+		std::vector<std::string> out;
+		if (m_game_serial.empty())
+			return out;
+		FileSystem::FindResultsArray found;
+		FileSystem::FindFiles(EmuFolders::Cheats.c_str(), fmt::format("{}_*.pnach", m_game_serial).c_str(), FILESYSTEM_FIND_FILES, &found);
+		for (const FILESYSTEM_FIND_DATA& f : found)
+			out.push_back(f.FileName);
+		std::sort(out.begin(), out.end());
+		return out;
+	}
+
+	void DeleteCheatsMenu()
+	{
+		if (CheatFiles().empty())
+		{
+			bp::toast("This game has no cheat files: Download cheats for this game brings them.", 4.f);
+			return;
+		}
+		bp::pick("Delete what?", {"One cheat", "A whole cheat file"}, 0, [this](int what) {
+			if (what == 0)
+			{
+				std::vector<std::string> names;
+				for (const Patch::PatchInfo& info : m_cheats)
+					names.push_back(info.name);
+				if (names.empty())
+				{
+					bp::toast("This game's files have no named cheats.");
+					return;
+				}
+				bp::pick("Delete which cheat?", names, -1, [this, names](int choice) {
+					if (choice < 0 || choice >= static_cast<int>(names.size()))
+						return;
+					const std::string name = names[static_cast<size_t>(choice)];
+					int changed = 0, failed = 0;
+					for (const std::string& path : CheatFiles())
+					{
+						const std::optional<std::string> text = FileSystem::ReadFileToString(path.c_str());
+						if (!text.has_value())
+							continue;
+						const std::string without = PS5Cheats::WithoutCheat(*text, name);
+						if (without.size() == text->size())
+							continue;
+						if (FileSystem::WriteStringToFile(path.c_str(), without))
+							changed++;
+						else
+							failed++;
+					}
+					if (changed > 0)
+						bp::toast(fmt::format("\"{}\" was deleted{}.", name, failed > 0 ? " (a file could not be written)" : ""), 3.f);
+					else
+						bp::toast(failed > 0 ? std::string("The cheat file could not be written.") : fmt::format("\"{}\" was in no file of this game.", name), 4.f);
+					PS5UI::CheatsChanged();
+				});
+				return;
+			}
+			if (what != 1)
+				return;
+			const std::vector<std::string> files = CheatFiles();
+			std::vector<std::string> names;
+			for (const std::string& path : files)
+			{
+				const std::optional<std::string> text = FileSystem::ReadFileToString(path.c_str());
+				int count = 0;
+				if (text.has_value())
+				{
+					for (size_t at = 0; (at = text->find('[', at)) != std::string::npos; at++)
+						count += (at == 0 || (*text)[at - 1] == '\n') ? 1 : 0;
+				}
+				names.push_back(fmt::format("{}   \xc2\xb7   {} cheats", Path::GetFileName(path), count));
+			}
+			bp::pick("Delete which file?", names, -1, [this, files](int choice) {
+				if (choice < 0 || choice >= static_cast<int>(files.size()))
+					return;
+				const std::string path = files[static_cast<size_t>(choice)];
+				const std::string name(Path::GetFileName(path));
+				bp::confirm("Delete this cheat file?", name + " is deleted. Download cheats for this game brings a downloaded one again.",
+					[path, name](bool yes) {
+						if (!yes)
+							return;
+						if (FileSystem::DeleteFilePath(path.c_str()))
+							bp::toast(name + " was deleted.", 3.f);
+						else
+							bp::toast(name + " could not be deleted.", 4.f);
+						PS5UI::CheatsChanged();
+					}, "Delete", "No");
+			});
+		});
+	}
+
 	std::string TypedCheatsPath() const
 	{
 		return Path::Combine(EmuFolders::Cheats, PS5Cheats::TypedFileName(m_game_serial, m_game.crc));
@@ -4556,7 +4654,7 @@ public:
 			rows.push_back(Toggle("Cheats from GameHacking.org",
 				"A game's \"Download cheats for this game\" also asks GameHacking.org for its codes, exported as PCSX2 cheats "
 				"(one game at a time, never all games). The site may turn the console away with its browser check.",
-				"PS5", "GameHackingCheats", false, A));
+				"PS5", "GameHackingCheats", true, A));
 			{
 				bp::Option patches = Action("Download PCSX2's patches",
 					"Downloads PCSX2's game patches (widescreen, no-interlacing, 60 fps and more) from GitHub.",

@@ -142,12 +142,16 @@ unsigned CountCheats(const std::string& pnach)
 
 bool Enabled()
 {
-	return Host::GetBaseBoolSettingValue("PS5", "GameHackingCheats", false);
+	return Host::GetBaseBoolSettingValue("PS5", "GameHackingCheats", true);
 }
 
-Fetched Fetch(const std::string& serial_in, const std::vector<std::string>& titles)
+Fetched Fetch(const std::string& serial_in, const std::vector<std::string>& titles, const std::function<void(const std::string&)>& step)
 {
 	Fetched f;
+	const auto say = [&step](const std::string& s) {
+		if (step)
+			step(s);
+	};
 	const std::string serial = NormalSerial(serial_in);
 	if (serial.empty())
 	{
@@ -175,6 +179,7 @@ Fetched Fetch(const std::string& serial_in, const std::vector<std::string>& titl
 	bool sure = true;
 	for (const std::string& title : Searches(titles))
 	{
+		say(fmt::format("GameHacking.org: looking for \"{}\" ({})...", title, serial));
 		const Answer a = session.Ask(SearchUrl(title));
 		if (!a.answered)
 		{
@@ -192,8 +197,11 @@ Fetched Fetch(const std::string& serial_in, const std::vector<std::string>& titl
 			break;
 	}
 
+	if (pages.empty())
+		say(fmt::format("GameHacking.org: no game of serial {} in its list.", serial));
 	for (const std::string& id : pages)
 	{
+		say("GameHacking.org: the game found, reading its page...");
 		const Answer page = session.Ask(GameUrl(id));
 		if (!page.answered)
 		{
@@ -214,6 +222,7 @@ Fetched Fetch(const std::string& serial_in, const std::vector<std::string>& titl
 			ps5px_log("cheats: gamehacking.org: game %s has no codes on its page", id.c_str());
 			continue;
 		}
+		say(fmt::format("GameHacking.org: {} codes, exporting them as PCSX2 cheats...", ids.size()));
 		const std::string form = ExportForm(ids, serial, id);
 		const Answer out = session.Ask(ExportUrl(), &form, GameUrl(id));
 		if (!out.answered)

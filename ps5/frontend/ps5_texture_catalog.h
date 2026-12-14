@@ -21,7 +21,7 @@
 
 namespace PS5TextureCatalog
 {
-/// Whether the catalog is used ([PS5] TextureCatalog).
+/// Whether the catalog is used ([PS5] TextureCatalog, on by default).
 bool Enabled();
 
 /// The catalog's packs, from the console's copy when it is under a week old (or anew with `again`).

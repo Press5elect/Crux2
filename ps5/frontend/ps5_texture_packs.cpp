@@ -11,6 +11,7 @@
 #include "ps5_aes128.h"
 #include "ps5_priority.h"
 #include "ps5_texture_catalog.h"
+#include "ps5_ui.h"
 #include "ps5_texture_packs_extract.h"
 #include "ps5_texture_packs_fetch.h"
 #include "ps5_texture_packs_logic.h"
@@ -223,12 +224,16 @@ bool SharesSerial(const std::vector<std::string>& a, const std::vector<std::stri
 void WithCatalog(std::vector<Pack>* packs, const std::string* serial, bool again)
 {
 	if (!PS5TextureCatalog::Enabled())
+	{
+		ps5px_log("texture packs: the catalog is off (More texture packs)");
 		return;
+	}
 	std::vector<PS5TextureCatalog::Entry> entries;
 	std::string error;
 	if (!PS5TextureCatalog::Load(again, &entries, &error))
 	{
 		ps5px_log("texture packs: the catalog: %s", error.c_str());
+		PS5UI::Toast("The texture pack catalog could not be had: " + error + ". Only the Internet Archive's packs are listed.");
 		return;
 	}
 	std::vector<Pack> added;

@@ -750,9 +750,9 @@ Left, with the reason:
   Today 2.06% of the profile's counts are discarded, 1.91% in `_cpuEventTest_Shared`; a new profile at the
   next console session brings it back to 0.
 
-## More texture packs and GameHacking.org cheats (2026-12-14): built, untested on a console
+## More texture packs and GameHacking.org cheats (2026-12-14): cheats work on a console, packs to check
 
-- **The PS2 texture pack catalog** (`[PS5] TextureCatalog`, off; `ps5_texture_catalog*.h/.cpp`): the
+- **The PS2 texture pack catalog** (`[PS5] TextureCatalog`, on since the first console test listed no catalog packs with it off; `ps5_texture_catalog*.h/.cpp`): the
   catalog's repository as a ZIP from codeload.github.com, kept a week in `cache/texture-catalog.zip`, its
   `data/packs/*.yaml` read with libzip and rapidyaml. Of its 1037 packs (2026-12-14), 619 are offered and 187
   are downloadable on the console; 153 are the collection's (their creators are named on the collection's
@@ -765,7 +765,7 @@ Left, with the reason:
   the Internet Archive (an item's largest archive). 1drv, gofile and yandex links are page-only. Each host's
   answer is untested from the console: a host that sends a page instead of the file makes the unpacking fail
   ("not an archive"); a big Google Drive file may need its own confirm token.
-- **GameHacking.org** (`[PS5] GameHackingCheats`, off; `ps5_gamehacking*.h/.cpp`): from a game's "Download
+- **GameHacking.org** (`[PS5] GameHackingCheats`, on: on the console (build `e5693e983400b5b6`) six games' codes came, 10 to 49 cheats each, Cloudflare let it in; `ps5_gamehacking*.h/.cpp`): from a game's "Download
   cheats for this game" only. The PS2 list asked by title (`/system/ps2/<title>`, two spellings at most), the
   rows of the game's exact serial kept (two pages at most), the page's `codID[]` ids sent to
   `/inc/sub.exportCodes.php` (format PCSX2), three seconds between requests; saved as
