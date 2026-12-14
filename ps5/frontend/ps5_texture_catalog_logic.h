@@ -11,8 +11,9 @@
 // - a free pack whose download is a file on a host a console can fetch from without a browser
 //   (Google Drive, MediaFire, MEGA, Pixeldrain, Dropbox, GitHub, the Internet Archive, or a plain
 //   archive address): downloaded and unpacked as the collection's packs are;
-// Any other pack (paid, free with ads, a folder, a forum thread, a password, a host that needs a
-// browser) is not offered: the console can do nothing with it.
+// - any other free pack (free with ads, a folder, a forum thread, a host that needs a browser): its
+//   name, creators and the page to get it from, which the console only shows.
+// Paid packs and packs whose archive has a password are not offered at all.
 // A pack whose only copy is the Internet Archive collection Crux2 already offers
 // (archive.org/details/pcsx2-hd-texture-packs) is not offered twice: its creators are named on the
 // collection's pack instead.
@@ -627,12 +628,14 @@ inline Offer Classify(const Entry& e)
 	return o;
 }
 
-/// What Crux2 does with an entry (see the top of this file): only a pack the console can download is
-/// offered; the rest keep their page and why for the log.
+/// What Crux2 does with an entry (see the top of this file): paid packs and packs with a password are
+/// not offered; the others the console cannot download are listed with their page.
 inline Offer OfferFor(const Entry& e)
 {
 	Offer o = Classify(e);
-	o.shown = o.downloadable;
+	const bool password = e.dl_status == "resolved" && e.dl_kind == "file" && !e.dl_url.empty() && !e.dl_password.empty();
+	if (password)
+		o.shown = false;
 	return o;
 }
 } // namespace PS5TextureCatalog

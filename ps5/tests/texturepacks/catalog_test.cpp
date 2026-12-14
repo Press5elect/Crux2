@@ -192,12 +192,12 @@ static void TestOffers()
 	EXPECT(!OfferFor(p).downloadable, "a pack not known to be free is not downloaded");
 	p = e;
 	p.dl_password = "secret";
-	EXPECT(!OfferFor(p).downloadable && OfferFor(p).why.find("password") != std::string::npos, "an archive with a password");
+	EXPECT(!OfferFor(p).shown && !OfferFor(p).downloadable && OfferFor(p).why.find("password") != std::string::npos, "an archive with a password: not offered");
 	p = e;
 	p.dl_kind = "folder";
 	p.dl_url = "https://drive.google.com/drive/folders/abc";
 	o = OfferFor(p);
-	EXPECT(!o.shown && !o.downloadable && o.page == p.dl_url && o.why.find("folder") != std::string::npos, "a folder: not offered");
+	EXPECT(o.shown && !o.downloadable && o.page == p.dl_url && o.why.find("folder") != std::string::npos, "a folder: its address shown");
 	p = e;
 	p.state = "withdrawn";
 	EXPECT(!OfferFor(p).shown, "a withdrawn pack");
@@ -211,7 +211,7 @@ static void TestOffers()
 	p = e;
 	p.dl_url = "https://1drv.ms/u/c/f4/ERKy?e=F";
 	o = OfferFor(p);
-	EXPECT(!o.shown && !o.downloadable && o.page == p.dl_url, "a host that needs a browser: not offered");
+	EXPECT(o.shown && !o.downloadable && o.page == p.dl_url, "a host that needs a browser");
 }
 
 #ifdef CRUX2_CATALOG_YAML
