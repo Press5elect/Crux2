@@ -161,6 +161,7 @@ int main(int argc, char** argv)
 	MakePack(usb / "PS2" / "textures" / "SCES-50002" / "replacements", 7, 'c');        // in PS2/textures
 	Write(usb / "textures" / "SLES-50003.zip", 4096, 'z');                              // a ZIP at the top
 	fs::create_directories(console / "SLUS-20009" / "dumps");                           // dumps only: no pack
+	fs::create_directories(console / "SLUS-20010" / "replacements");                    // PCSX2's empty one: no pack
 	Write(console / "notes" / "replacements" / "x.png", 10, 'n');                       // no serial: no pack
 	Write(console / "readme.txt", 10, 'r');
 	{

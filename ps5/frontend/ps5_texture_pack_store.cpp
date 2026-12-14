@@ -337,6 +337,10 @@ std::vector<Pack> Find(Files& files, const std::vector<Place>& places)
 						state = Pack::Deleting;
 					else
 						continue;
+					// (An empty "replacements", as PCSX2 makes beside its texture dumps, is no pack.)
+					std::vector<Entry> held;
+					if (state == Pack::Whole && files.List(Join(Join(textures, e.name), sub.name), &held) && held.empty())
+						continue;
 					Pack pack;
 					pack.serial = *serial;
 					pack.path = Join(Join(textures, e.name), sub.name);
