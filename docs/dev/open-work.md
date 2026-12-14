@@ -750,6 +750,30 @@ Left, with the reason:
   Today 2.06% of the profile's counts are discarded, 1.91% in `_cpuEventTest_Shared`; a new profile at the
   next console session brings it back to 0.
 
+## More texture packs and GameHacking.org cheats (2026-12-14): built, untested on a console
+
+- **The PS2 texture pack catalog** (`[PS5] TextureCatalog`, off; `ps5_texture_catalog*.h/.cpp`): the
+  catalog's repository as a ZIP from codeload.github.com, kept a week in `cache/texture-catalog.zip`, its
+  `data/packs/*.yaml` read with libzip and rapidyaml. Of its 1037 packs (2026-12-14), 619 are offered and 187
+  are downloadable on the console; 153 are the collection's (their creators are named on the collection's
+  packs instead). `OfferFor` decides: withdrawn, withheld or serial-less packs are left out; paid,
+  ads-first, folders, passwords and unknown hosts are listed with their page only.
+- **Hosts** (`ps5_texture_catalog_logic.h`, resolved in `ps5_texture_catalog.cpp`): Google Drive
+  (`drive.usercontent.google.com/download?...&confirm=t`), Pixeldrain (`/api/file/<id>?download`), Dropbox
+  (`dl=1`), MEGA (the `g` API, then AES-128-CTR as the bytes come: `ps5_aes128.h`, checked against FIPS-197
+  and SP 800-38A), MediaFire (the page's download button), GitHub (a release's asset, or the tree's ZIP),
+  the Internet Archive (an item's largest archive). 1drv, gofile and yandex links are page-only. Each host's
+  answer is untested from the console: a host that sends a page instead of the file makes the unpacking fail
+  ("not an archive"); a big Google Drive file may need its own confirm token.
+- **GameHacking.org** (`[PS5] GameHackingCheats`, off; `ps5_gamehacking*.h/.cpp`): from a game's "Download
+  cheats for this game" only. The PS2 list asked by title (`/system/ps2/<title>`, two spellings at most), the
+  rows of the game's exact serial kept (two pages at most), the page's `codID[]` ids sent to
+  `/inc/sub.exportCodes.php` (format PCSX2), three seconds between requests; saved as
+  `SERIAL_CRC_gamehacking.pnach`; "nothing" remembered a week in `cache/gamehacking/`. The site was behind
+  Cloudflare's block for this PC (HTTP 403), so the list's and pages' shapes are those other tools parse
+  (tested with made-up pages, `tests/online/gamehacking_logic_test.cpp`). To see on a console: whether
+  Cloudflare lets it in at all (the toast says so when not), and whether the list's rows carry the serial.
+
 ## Known problems
 
 - paraLLEl-GS is slower than PCSX2's renderer in the heaviest game tested, and its picture is

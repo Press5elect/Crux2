@@ -8,7 +8,9 @@
 // archive is kept on the console but the files it holds.
 
 #include "ps5_texture_packs.h"
+#include "ps5_aes128.h"
 #include "ps5_priority.h"
+#include "ps5_texture_catalog.h"
 #include "ps5_texture_packs_extract.h"
 #include "ps5_texture_packs_fetch.h"
 #include "ps5_texture_packs_logic.h"
@@ -205,6 +207,81 @@ std::vector<Pack> PacksIn(const std::string& json)
 	return packs;
 }
 
+bool HasSerial(const std::vector<std::string>& serials, const std::string& serial)
+{
+	return std::any_of(serials.begin(), serials.end(), [&](const std::string& s) { return IEquals(s, serial); });
+}
+
+bool SharesSerial(const std::vector<std::string>& a, const std::vector<std::string>& b)
+{
+	return std::any_of(a.begin(), a.end(), [&](const std::string& s) { return HasSerial(b, s); });
+}
+
+// The catalog's part (with [PS5] TextureCatalog on): its packs that the collection does not have,
+// for one game (`serial`) or all, added to `packs`; the collection's packs get their creators.
+// A catalog that cannot be had leaves the collection's list as it is (the log says why).
+void WithCatalog(std::vector<Pack>* packs, const std::string* serial, bool again)
+{
+	if (!PS5TextureCatalog::Enabled())
+		return;
+	std::vector<PS5TextureCatalog::Entry> entries;
+	std::string error;
+	if (!PS5TextureCatalog::Load(again, &entries, &error))
+	{
+		ps5px_log("texture packs: the catalog: %s", error.c_str());
+		return;
+	}
+	std::vector<Pack> added;
+	for (const PS5TextureCatalog::Entry& e : entries)
+	{
+		if (serial && !HasSerial(e.serials, *serial))
+			continue;
+		const PS5TextureCatalog::Offer offer = PS5TextureCatalog::OfferFor(e);
+		const std::string creators = PS5TextureCatalog::CreatorsText(e.creators);
+		if (offer.collection)
+		{
+			for (Pack& pack : *packs)
+			{
+				if (!pack.catalog && pack.creators.empty() && SharesSerial(pack.serials, e.serials))
+					pack.creators = creators;
+			}
+			continue;
+		}
+		if (!offer.shown)
+			continue;
+		Pack pack;
+		pack.file = "catalog:" + e.key;
+		pack.title = !e.name.empty() ? e.name : e.game;
+		pack.serials = e.serials;
+		pack.catalog = true;
+		pack.downloadable = offer.downloadable;
+		pack.url = offer.url;
+		pack.from = offer.downloadable ? PS5TextureCatalog::HostName(offer.host) : std::string();
+		pack.creators = creators;
+		pack.page = offer.page;
+		pack.why = offer.why;
+		added.push_back(std::move(pack));
+	}
+	// (The ones the console downloads first.)
+	std::stable_partition(added.begin(), added.end(), [](const Pack& p) { return p.downloadable; });
+	for (Pack& pack : added)
+		packs->push_back(std::move(pack));
+}
+
+// A MEGA file's bytes are encrypted (AES-128 in counter mode, its key in the link): they are
+// decrypted as the unpacking reads them, in order.
+PS5TexturePacksFetch::Read Decrypting(const PS5TexturePacksFetch::Read& read, const PS5TextureCatalog::Resolved& resolved)
+{
+	if (!resolved.mega)
+		return read;
+	auto ctr = std::make_shared<PS5Aes128::Ctr>(resolved.key, resolved.counter);
+	return [read, ctr](void* buffer, size_t size) -> long {
+		const long got = read(buffer, size);
+		if (got > 0)
+			ctr->Apply(buffer, static_cast<size_t>(got));
+		return got;
+	};
+}
 } // namespace
 
 std::vector<Place> Places()
@@ -232,18 +309,17 @@ void FindFor(const std::string& serial, bool again, std::function<void(std::vect
 		{
 			for (Pack& pack : PacksIn(json))
 			{
-				for (const std::string& s : pack.serials)
-				{
-					if (IEquals(s, serial))
-					{
-						found.push_back(std::move(pack));
-						break;
-					}
-				}
+				if (HasSerial(pack.serials, serial))
+					found.push_back(std::move(pack));
 			}
 			error.clear();
 		}
-		ps5px_log("texture packs: %zu for %s in the collection%s%s", found.size(), serial.c_str(), error.empty() ? "" : ": ", error.c_str());
+		const size_t in_collection = found.size();
+		WithCatalog(&found, &serial, again);
+		if (!found.empty())
+			error.clear();
+		ps5px_log("texture packs: %zu for %s in the collection, %zu in the catalog%s%s", in_collection, serial.c_str(), found.size() - in_collection,
+			error.empty() ? "" : ": ", error.c_str());
 		OnGraphicsThread([then, found = std::move(found), error]() { then(found, error); });
 	});
 	if (!started)
@@ -260,7 +336,12 @@ void FindAll(bool again, std::function<void(std::vector<Pack>, std::string error
 			found = PacksIn(json);
 			error.clear();
 		}
-		ps5px_log("texture packs: %zu packs in the collection%s%s", found.size(), error.empty() ? "" : ": ", error.c_str());
+		const size_t in_collection = found.size();
+		WithCatalog(&found, nullptr, again);
+		if (!found.empty())
+			error.clear();
+		ps5px_log("texture packs: %zu packs in the collection, %zu in the catalog%s%s", in_collection, found.size() - in_collection,
+			error.empty() ? "" : ": ", error.c_str());
 		then(std::move(found), error);
 	});
 	if (!started)
@@ -269,6 +350,8 @@ void FindAll(bool again, std::function<void(std::vector<Pack>, std::string error
 
 bool Start(const Pack& pack, const Place& place, unsigned connections, std::function<void(bool ok, std::string sentence)> done)
 {
+	if (!pack.downloadable)
+		return false;
 	bool expected = false;
 	if (!s_busy.compare_exchange_strong(expected, true))
 		return false;
@@ -284,13 +367,31 @@ bool Start(const Pack& pack, const Place& place, unsigned connections, std::func
 		PS5TexturePacksFetch::Options options;
 		options.url = fmt::format("https://archive.org/download/{}/{}", COLLECTION, EncodeForURL(pack.file));
 		options.size = pack.size;
+		PS5TextureCatalog::Resolved resolved;
+		if (pack.catalog)
+		{
+			// (Its host is asked where the archive is: MEGA's API, MediaFire's page, a GitHub release.)
+			if (!PS5TextureCatalog::Resolve(pack.url, &resolved))
+			{
+				const std::string sentence = fmt::format("{}: {} did not give its download ({}). Its page: {}", pack.title,
+					pack.from.empty() ? std::string("its host") : pack.from, resolved.error, pack.page);
+				ps5px_log("texture packs: %s", sentence.c_str());
+				s_busy = false;
+				OnGraphicsThread([done, sentence]() { done(false, sentence); });
+				return;
+			}
+			options.url = resolved.url;
+			options.size = resolved.size;
+			const std::lock_guard lock(s_doing_mutex);
+			s_total = resolved.size;
+		}
 		options.connections = std::clamp(connections, 1u, PS5TexturePacksPieces::CONNECTIONS_MOST);
 		options.ca_bundle = ps5px_ca_bundle();
 		options.stop = [] { return s_stop.load(); };
 		options.received = &s_received;
 		options.active = &s_active;
 		options.log = [](const std::string& line) { ps5px_log("%s", line.c_str()); };
-		ps5px_log("texture packs: %s (%s) into %s, %u connections", pack.file.c_str(), SizeText(pack.size).c_str(), place.root.c_str(),
+		ps5px_log("texture packs: %s (%s) into %s, %u connections", pack.file.c_str(), SizeText(options.size).c_str(), place.root.c_str(),
 			options.connections);
 
 		PS5TexturePacksExtract::MakeFolders(place.root);
@@ -298,7 +399,7 @@ bool Start(const Pack& pack, const Place& place, unsigned connections, std::func
 		const PS5TexturePacksFetch::Outcome fetched = PS5TexturePacksFetch::Run(options, [&](const PS5TexturePacksFetch::Read& read) {
 			// (Unpacked onto the console's storage: through the write broker with the setting on.)
 			PS5Broker::Session broker("texture pack download");
-			result = PS5TexturePacksExtract::Extract(read, place.root, pack.serials, [] { return s_stop.load(); }, &broker);
+			result = PS5TexturePacksExtract::Extract(Decrypting(read, resolved), place.root, pack.serials, [] { return s_stop.load(); }, &broker);
 		});
 
 		std::string sentence;

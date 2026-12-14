@@ -54,6 +54,8 @@ set(PS5PX_FRONTEND_SOURCES
 	ps5_auto_quality.cpp
 	ps5_card_sync.cpp
 	ps5_texture_packs.cpp
+	ps5_texture_catalog.cpp
+	ps5_gamehacking.cpp
 	ps5_texture_packs_extract.cpp
 	ps5_texture_pack_manager.cpp
 	ps5_texture_pack_store.cpp

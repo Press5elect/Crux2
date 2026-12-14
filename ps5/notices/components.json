@@ -1312,6 +1312,21 @@
 				"url": "https://github.com/BlackBearReloaded/ps5-homebrew-ui",
 				"revision": "aed286b81cdf"
 			}
+		},
+		{
+			"id": "ps2ktxpak-catalog",
+			"name": "The PS2 texture pack catalog (its data/packs files): not in the package. With \"More texture packs\" on, the console fetches it from GitHub to know which packs there are, for which serials, by whom and where they are downloaded (ps5/frontend/ps5_texture_catalog.cpp)",
+			"licence": "MIT",
+			"copyright": "Copyright (c) 2026 ps2ktxpak contributors",
+			"modifications": "-",
+			"texts": {
+				"ps2ktxpak-catalog-LICENSE.txt": "ps5/licenses/ps2ktxpak-catalog-LICENSE.txt"
+			},
+			"artifacts": [],
+			"source": {
+				"url": "https://github.com/ps2ktxpak/catalog",
+				"revision": "main, fetched by the console (at most once a week)"
+			}
 		}
 	]
 }

@@ -201,10 +201,16 @@ PackRow gameRow(const std::string& serial)
 	{
 		const std::vector<const OfferedPack*> offers = offersFor(serial);
 		uint64_t size = 0;
+		bool catalog = false;
 		for (const OfferedPack* o : offers)
+		{
 			size += o->size;
+			catalog |= !o->from.empty() || !o->downloadable;
+		}
+		// (With the catalog's packs, whose size is known only when their download starts.)
 		r.sub = serial + DOT +
 				(offers.empty() ? std::string(s_m.shelf->collectionState() == 2 ? "no pack installed, none in the collection" : "no pack installed") :
+				 catalog        ? count(offers.size(), "pack", "packs") + " known" :
 								  count(offers.size(), "pack", "packs") + " in the collection, " + formatSize(size));
 	}
 	else
@@ -437,9 +443,16 @@ std::vector<PackItem> itemsFor(const PackRow* row)
 			PackItem it;
 			it.offered = true;
 			it.offer = *o;
-			it.label = ICON_FA_CLOUD_ARROW_DOWN "   " + o->title;
-			it.sub = formatSize(o->size) + " to download from the Internet Archive" +
-					 (items.empty() ? std::string() : DOT + std::string("installed already: downloading again brings it anew"));
+			it.label = std::string(o->downloadable ? ICON_FA_CLOUD_ARROW_DOWN "   " : ICON_FA_LINK "   ") + o->title;
+			if (!o->downloadable)
+				it.sub = "not downloaded by the console: " + o->why;
+			else
+				it.sub = (o->size > 0 ? formatSize(o->size) + " " : std::string()) + "to download from " +
+						 (o->from.empty() ? std::string("the Internet Archive") : o->from) +
+						 (items.empty() ? std::string() : DOT + std::string("installed already: downloading again brings it anew"));
+			if (!o->creators.empty())
+				it.sub += std::string(DOT) + "by " + o->creators;
+			it.warn = !o->downloadable;
 			items.push_back(std::move(it));
 		}
 	}
@@ -545,7 +558,7 @@ void downloadMenu(const OfferedPack& offer, int fromPlace)
 	std::vector<int> targets;
 	std::vector<std::string> keys;
 	std::vector<std::string> names;
-	const uint64_t need = offer.size + offer.size / 20;
+	const uint64_t need = offer.size + offer.size / 20; // (0 when its size is not known yet)
 	for (size_t i = 0; i < s_m.places.size(); i++)
 	{
 		const PackPlace& p = s_m.places[i];
@@ -566,7 +579,7 @@ void downloadMenu(const OfferedPack& offer, int fromPlace)
 		if (targets[i] == fromPlace)
 			current = static_cast<int>(i);
 	}
-	pick("Download " + offer.title + " (" + formatSize(offer.size) + ") to", names, current, [keys, offer, need](int choice) {
+	pick("Download " + offer.title + (offer.size > 0 ? " (" + formatSize(offer.size) + ")" : std::string()) + " to", names, current, [keys, offer, need](int choice) {
 		if (choice < 0 || choice >= static_cast<int>(keys.size()) || s_m.shelf == nullptr)
 			return;
 		ifRoom(keys[static_cast<size_t>(choice)], need, "Download anyway", [offer](int place) {
@@ -596,7 +609,10 @@ void packMenu(const PackItem& item)
 {
 	if (item.offered)
 	{
-		downloadMenu(item.offer, 0);
+		if (!item.offer.downloadable)
+			message(item.offer.title, "The console does not download this pack: " + item.offer.why + ".\n\nIts page: " + item.offer.page);
+		else
+			downloadMenu(item.offer, 0);
 		return;
 	}
 	const InstalledPack pack = item.pack;
@@ -676,11 +692,12 @@ void packMenu(const PackItem& item)
 				});
 			});
 		}
-		const std::vector<const OfferedPack*> offers = offersFor(pack.serial);
+		std::vector<const OfferedPack*> offers = offersFor(pack.serial);
+		offers.erase(std::remove_if(offers.begin(), offers.end(), [](const OfferedPack* o) { return !o->downloadable; }), offers.end());
 		if (!offers.empty() && pack.place >= 0 && pack.place < static_cast<int>(s_m.places.size()) && s_m.places[static_cast<size_t>(pack.place)].downloads)
 		{
 			const OfferedPack offer = *offers.front();
-			names.push_back(ICON_FA_CLOUD_ARROW_DOWN "   Download again from the collection");
+			names.push_back(ICON_FA_CLOUD_ARROW_DOWN "   Download again from " + (offer.from.empty() ? std::string("the collection") : offer.from));
 			acts.push_back([offer, key = placeKey(pack.place)] {
 				const int place = placeFind(key);
 				if (place < 0)

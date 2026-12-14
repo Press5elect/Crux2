@@ -6,6 +6,17 @@ where Settings > Network > Updates > What's New reads it: keep the `## vX.Y.Z (d
 not shown). The full notes of each published release are in
 [`docs/releases/`](docs/releases/README.md).
 
+## Unreleased
+
+- Added: More Texture Packs (Settings > Games and saves > Texture packs, off): the packs of the PS2
+  texture pack catalog (github.com/ps2ktxpak/catalog) that the Internet Archive collection does not have
+  are offered too, with their creators. Free packs on Google Drive, MEGA, MediaFire, Pixeldrain, Dropbox,
+  GitHub or the Internet Archive are downloaded and unpacked like the collection's (MEGA's decrypted as they
+  come); paid packs, folders and packs with a password are listed with their page.
+- Added: Cheats from GameHacking.org (Settings > Games and saves > Cheats, off): a game's "Download cheats
+  for this game" also asks GameHacking.org for that game's codes, matched by its serial, as PCSX2 cheats.
+  One game at a time, never all games; a game with none is not asked again for a week.
+
 ## v1.0.27 (2026-12-13)
 
 - Added: Load Older Save States (Settings > Games and saves > Save states, on): a save state

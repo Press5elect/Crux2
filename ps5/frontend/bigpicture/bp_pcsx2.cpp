@@ -3566,22 +3566,39 @@ public:
 			if (packs.empty())
 			{
 				bp::message("No HD texture pack", error.empty() ?
-					fmt::format("The collection has no pack for {}.", serial) :
+					fmt::format("No HD texture pack is known for {}.", serial) :
 					fmt::format("The list of the collection could not be had: {}.", error));
 				return;
 			}
 			std::vector<std::string> names;
 			for (const PS5TexturePacks::Pack& p : packs)
-				names.push_back(fmt::format("{}   \xc2\xb7   {}", p.title, PS5TexturePacksLogic::SizeText(p.size)));
+			{
+				// (The catalog's: its host, or that it is only shown; its size is known when it starts.)
+				std::string line = p.title;
+				if (p.size > 0)
+					line += "   \xc2\xb7   " + PS5TexturePacksLogic::SizeText(p.size);
+				if (!p.downloadable)
+					line += "   \xc2\xb7   page only";
+				else if (!p.from.empty())
+					line += "   \xc2\xb7   " + p.from;
+				if (!p.creators.empty())
+					line += "   \xc2\xb7   by " + p.creators;
+				names.push_back(std::move(line));
+			}
 			bp::pick("Which pack?", names, 0, [this, packs, serial, crc](int choice) {
 				if (choice < 0 || choice >= static_cast<int>(packs.size()))
 					return;
 				const PS5TexturePacks::Pack pack = packs[static_cast<size_t>(choice)];
+				if (!pack.downloadable)
+				{
+					bp::message(pack.title, fmt::format("The console does not download this pack: {}.\n\nIts page: {}", pack.why, pack.page));
+					return;
+				}
 				const std::vector<PS5TexturePacks::Place> places = PS5TexturePacks::Places();
 				std::vector<std::string> where;
 				for (const PS5TexturePacks::Place& place : places)
 					where.push_back(place.name);
-				bp::pick(fmt::format("Where? ({})", PS5TexturePacksLogic::SizeText(pack.size)), where, 0, [this, pack, places, serial, crc](int at) {
+				bp::pick(pack.size > 0 ? fmt::format("Where? ({})", PS5TexturePacksLogic::SizeText(pack.size)) : std::string("Where?"), where, 0, [this, pack, places, serial, crc](int at) {
 					if (at < 0 || at >= static_cast<int>(places.size()))
 						return;
 					const PS5TexturePacks::Place place = places[static_cast<size_t>(at)];
@@ -3685,7 +3702,7 @@ public:
 	{
 		std::vector<bp::OfferedPack> out;
 		for (const PS5TexturePacks::Pack& p : PS5TexturePackManager::Collection())
-			out.push_back({p.file, p.title, p.size, p.serials});
+			out.push_back({p.file, p.title, p.size, p.serials, p.downloadable, p.from, p.creators, p.page, p.why});
 		return out;
 	}
 
@@ -4536,6 +4553,10 @@ public:
 					ps5px_download_all_cheats();
 				},
 				A | bp::Option::NoGame));
+			rows.push_back(Toggle("Cheats from GameHacking.org",
+				"A game's \"Download cheats for this game\" also asks GameHacking.org for its codes, exported as PCSX2 cheats "
+				"(one game at a time, never all games). The site may turn the console away with its browser check.",
+				"PS5", "GameHackingCheats", false, A));
 			{
 				bp::Option patches = Action("Download PCSX2's patches",
 					"Downloads PCSX2's game patches (widescreen, no-interlacing, 60 fps and more) from GitHub.",

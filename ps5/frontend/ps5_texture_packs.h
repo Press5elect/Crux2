@@ -12,6 +12,11 @@
 // the place you choose: the console (textures/ in the title folder) or a USB drive
 // (<drive>/Crux2/textures), where PS5Extras finds packs already. When it is whole, the game's own
 // "Load texture packs" is switched on, and a game that runs gets its textures at once.
+//
+// With "More texture packs" on ([PS5] TextureCatalog), the packs of the PS2 texture pack catalog
+// are offered too: those of a free file on a host the console downloads from (Google Drive,
+// Pixeldrain, MEGA, MediaFire, Dropbox, GitHub, the Internet Archive) are downloaded the same way;
+// the others (paid, a folder, a password) are listed with their page.
 
 #pragma once
 
@@ -26,10 +31,19 @@ inline constexpr const char* COLLECTION = "pcsx2-hd-texture-packs";
 
 struct Pack
 {
-	std::string file;  // the archive's name in the collection
+	std::string file;  // the archive's name in the collection ("catalog:<key>" for the catalog's)
 	std::string title; // the name without ".rar"
-	uint64_t size = 0; // of the archive
+	uint64_t size = 0; // of the archive (0: not known until its download starts)
 	std::vector<std::string> serials;
+	// With [PS5] TextureCatalog on, the PS2 texture pack catalog (ps5_texture_catalog.h) adds the
+	// packs the collection does not have, and names the creators of the collection's.
+	bool catalog = false;      // one of the catalog's, not the collection's
+	bool downloadable = true;  // false: shown with its page, for a browser
+	std::string url;           // where its download starts (the catalog's)
+	std::string from;          // its host ("Google Drive"); the collection's: empty
+	std::string creators;      // "name and name"; empty when not known
+	std::string page;          // its page (the catalog's)
+	std::string why;           // why the console does not download it ("a paid pack: from its creator")
 };
 
 /// A textures folder a pack can be unpacked into.

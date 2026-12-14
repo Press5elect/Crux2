@@ -1058,6 +1058,11 @@ Page graphicsPage(int layer, bool forGame)
 		"How many connections a texture pack is downloaded over at once, each bringing a piece of it. More is faster while the "
 		"Internet Archive slows each connection down; 1 is one stream, as before. Takes effect with the next download.",
 		"PS5", "TexturePackConnections", 10, 1, 16, 1, "", Option::OneGame | Option::Front));
+	rows.push_back(toggle("More texture packs",
+		"Also offers the packs of the PS2 texture pack catalog (github.com/ps2ktxpak/catalog) that the collection does not have. "
+		"Free packs on Google Drive, MEGA, MediaFire, Pixeldrain, Dropbox, GitHub or the Internet Archive are downloaded the same "
+		"way; paid packs and folders are listed with their page.",
+		"PS5", "TextureCatalog", false, Option::OneGame | Option::Front));
 	rows.push_back(hw(toggle("Dump textures", "Dumps replaceable textures to disk. Will reduce performance.", GS,
 		"DumpReplaceableTextures", false, ADV)));
 	rows.push_back(when(toggle("Dump mipmaps", "Includes mipmaps when dumping textures.", GS, "DumpReplaceableMipmaps", false, ADV), GS, "DumpReplaceableTextures", false));

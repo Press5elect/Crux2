@@ -48,3 +48,18 @@ flags=(-g -O1 -Wall -Wextra -Werror -std=c++20 -fsanitize=address,undefined -fno
 clang++ "${flags[@]}" "$here/texture_packs_test.cpp" "$front/ps5_texture_packs_extract.cpp" "$front/ps5_broker.cpp" -pthread "$work/libarchive/libarchive/libarchive.a" -lz \
     -o "$work/texture_packs_test"
 "$work/texture_packs_test" "$work/archives" "$work/out"
+
+# The catalog's pack files read (frontend/ps5_texture_catalog_yaml.h) with the rapidyaml the title
+# links (.deps/src/rapidyaml), when it is there.
+ryml="$ps5/../.deps/src/rapidyaml"
+if [[ -d $ryml ]]; then
+    if [[ ! -f $work/ryml/libryml.a ]]; then
+        cmake -S "$ryml" -B "$work/ryml" -G Ninja -DCMAKE_BUILD_TYPE=Release -DRYML_BUILD_TESTS=OFF >"$work/ryml.log" 2>&1
+        cmake --build "$work/ryml" --target ryml >>"$work/ryml.log" 2>&1
+    fi
+    clang++ "${flags[@]}" -DCRUX2_CATALOG_YAML -I "$ryml/src" -I "$ryml/ext/c4core/src" -I "$work/ryml/src" "$here/catalog_test.cpp" \
+        "$work/ryml/libryml.a" -o "$work/catalog_yaml_test"
+    "$work/catalog_yaml_test"
+else
+    echo "no rapidyaml source: the catalog's YAML is not tested (ps5/tools/build-deps.sh fetches it)"
+fi

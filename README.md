@@ -74,7 +74,7 @@ Games can be launched from the title's own folder, the console's internal or M.2
 
 - **Namco System 246, System 256 and Super System 256** arcade support, based on PCSX2x6. A System 256 DVD title has been tested by the maintainer; other arcade media and game types have not all been tested.
 - **RetroAchievements**, cheats, patches and game-specific fixes.
-- Texture packs and Crux2's **Runtime Texture Enhancement (RTE)** texture-upscaling path. Some of the newer filters remain untested in Crux2 on a console and are disabled by default.
+- Texture packs, downloaded on the console from the Internet Archive collection and, with **More texture packs** on (off by default), from the hosts the PS2 texture pack catalog lists (Google Drive, MEGA, MediaFire, Pixeldrain, Dropbox, GitHub), and Crux2's **Runtime Texture Enhancement (RTE)** texture-upscaling path. Some of the newer filters remain untested in Crux2 on a console and are disabled by default.
 - Memory-card management, save-state management, automatic backups and memory-card synchronisation.
 - PS2 network adapter and hard-drive support.
 
@@ -221,7 +221,7 @@ The arcade setup is more involved than adding a PS2 ISO. Follow the dedicated [A
 - **Memory cards:** Crux2 creates standard 8 MB cards and can keep a separate card for each game. A memory-card manager can import supported save files, copy saves between cards and export saves as `.psu`.
 - **Backups:** back up memory cards and save states to a USB drive or a writable network share. Automatic memory-card backups are also available.
 - **RetroAchievements:** sign in with your RetroAchievements account to see achievements and leaderboards. Hardcore mode and achievement sounds are not supported in this build.
-- **Cheats and patches:** use PCSX2-compatible `.pnach` files, download supported collections, or enter raw cheat lines in the interface. Cheats and patches must be enabled for the game.
+- **Cheats and patches:** use PCSX2-compatible `.pnach` files, download supported collections, or enter raw cheat lines in the interface. With **Cheats from GameHacking.org** on (off by default), a game's *Download cheats for this game* also fetches that game's codes from GameHacking.org, one game at a time; the site's Cloudflare check may turn the console away. Cheats and patches must be enabled for the game.
 
 Back up important cards and states before experimenting with cheats, patches, per-game settings or older save formats.
 
