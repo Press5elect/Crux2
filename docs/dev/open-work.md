@@ -750,7 +750,7 @@ Left, with the reason:
   Today 2.06% of the profile's counts are discarded, 1.91% in `_cpuEventTest_Shared`; a new profile at the
   next console session brings it back to 0.
 
-## More texture packs and GameHacking.org cheats (2026-12-14): cheats work on a console, packs to check
+## More texture packs and GameHacking.org cheats (2026-12-14): cheats and MEGA/MediaFire packs work on a console
 
 - **The PS2 texture pack catalog** (`[PS5] TextureCatalog`, on since the first console test listed no catalog packs with it off; `ps5_texture_catalog*.h/.cpp`): the
   catalog's repository as a ZIP from codeload.github.com, kept a week in `cache/texture-catalog.zip`, its
@@ -763,9 +763,11 @@ Left, with the reason:
   (`drive.usercontent.google.com/download?...&confirm=t`), Pixeldrain (`/api/file/<id>?download`), Dropbox
   (`dl=1`), MEGA (the `g` API, then AES-128-CTR as the bytes come: `ps5_aes128.h`, checked against FIPS-197
   and SP 800-38A), MediaFire (the page's download button), GitHub (a release's asset, or the tree's ZIP),
-  the Internet Archive (an item's largest archive). 1drv, gofile and yandex links are page-only. Each host's
-  answer is untested from the console: a host that sends a page instead of the file makes the unpacking fail
-  ("not an archive"); a big Google Drive file may need its own confirm token.
+  the Internet Archive (an item's largest archive). 1drv, gofile and yandex links are page-only. MEGA and
+  MediaFire packs downloaded and unpacked on the console (2026-12-14, the owner's test of `e2050f9`); Google
+  Drive, Pixeldrain, Dropbox, GitHub and catalog Internet Archive items are untested from the console: a host
+  that sends a page instead of the file makes the unpacking fail ("not an archive"); a big Google Drive file
+  may need its own confirm token.
 - **Archive codecs (2026-12-14)**: the console's libarchive is built with liblzma (the ports' XZ Utils 5.4.6),
   bzip2 and zstd (`build-deps.sh`, marker `libarchive-codecs`), after packs failed with "LZMA codec missing". 7z
   cannot be read as a stream (its index is at the end: libarchive's "Seek error", seen in
