@@ -16,7 +16,7 @@
 // With "More texture packs" on ([PS5] TextureCatalog), the packs of the PS2 texture pack catalog
 // are offered too: those of a free file on a host the console downloads from (Google Drive,
 // Pixeldrain, MEGA, MediaFire, Dropbox, GitHub, the Internet Archive) are downloaded the same way;
-// the others (paid, a folder, a password) are listed with their page.
+// the other free ones (a folder, a password) are listed with their page; paid packs are not listed.
 
 #pragma once
 
@@ -43,7 +43,7 @@ struct Pack
 	std::string from;          // its host ("Google Drive"); the collection's: empty
 	std::string creators;      // "name and name"; empty when not known
 	std::string page;          // its page (the catalog's)
-	std::string why;           // why the console does not download it ("a paid pack: from its creator")
+	std::string why;           // why the console does not download it ("its host shows ads before the download: in a browser")
 };
 
 /// A textures folder a pack can be unpacked into.

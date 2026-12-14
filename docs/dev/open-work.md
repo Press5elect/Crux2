@@ -754,9 +754,9 @@ Left, with the reason:
 
 - **The PS2 texture pack catalog** (`[PS5] TextureCatalog`, on since the first console test listed no catalog packs with it off; `ps5_texture_catalog*.h/.cpp`): the
   catalog's repository as a ZIP from codeload.github.com, kept a week in `cache/texture-catalog.zip`, its
-  `data/packs/*.yaml` read with libzip and rapidyaml. Of its 1037 packs (2026-12-14), 619 are offered and 187
+  `data/packs/*.yaml` read with libzip and rapidyaml. Of its 1037 packs (2026-12-14), 511 are offered and 187
   are downloadable on the console; 153 are the collection's (their creators are named on the collection's
-  packs instead). `OfferFor` decides: withdrawn, withheld or serial-less packs are left out; paid,
+  packs instead). `OfferFor` decides: withdrawn, withheld, serial-less and paid packs are left out (108 paid);
   ads-first, folders, passwords and unknown hosts are listed with their page only.
 - **Hosts** (`ps5_texture_catalog_logic.h`, resolved in `ps5_texture_catalog.cpp`): Google Drive
   (`drive.usercontent.google.com/download?...&confirm=t`), Pixeldrain (`/api/file/<id>?download`), Dropbox

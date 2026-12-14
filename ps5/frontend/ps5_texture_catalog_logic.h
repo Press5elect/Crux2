@@ -11,9 +11,9 @@
 // - a free pack whose download is a file on a host a console can fetch from without a browser
 //   (Google Drive, MediaFire, MEGA, Pixeldrain, Dropbox, GitHub, the Internet Archive, or a plain
 //   archive address): downloaded and unpacked as the collection's packs are;
-// - any other pack (paid, free with ads, a folder, a forum thread, a host that needs a browser): its
-//   name, creators and the page to get it from, which the console only shows. A paid pack is never
-//   downloaded from anywhere.
+// - any other free pack (free with ads, a folder, a forum thread, a host that needs a browser): its
+//   name, creators and the page to get it from, which the console only shows.
+// A paid pack is not offered at all: the console can neither buy nor download it.
 // A pack whose only copy is the Internet Archive collection Crux2 already offers
 // (archive.org/details/pcsx2-hd-texture-packs) is not offered twice: its creators are named on the
 // collection's pack instead.
@@ -69,7 +69,7 @@ struct Offer
 	Host host = Host::None;
 	std::string url;           // where the download starts (downloadable)
 	std::string page;          // the page to show when it is not downloadable
-	std::string why;           // why it is not, as a sentence's end ("paid: from its creator")
+	std::string why;           // why it is not, as a sentence's end ("its host shows ads: in a browser")
 };
 
 inline const char* HostName(Host host)
@@ -587,13 +587,10 @@ inline Offer OfferFor(const Entry& e)
 		o.collection = true;
 		return o;
 	}
+	if (e.cost == "paid")
+		return o; // (nothing a console can do with it)
 	o.shown = true;
 	o.page = !e.page.empty() ? e.page : e.dl_url;
-	if (e.cost == "paid")
-	{
-		o.why = "a paid pack: from its creator";
-		return o;
-	}
 	if (e.cost == "free_with_ads")
 	{
 		o.why = "its host shows ads before the download: in a browser";

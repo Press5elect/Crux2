@@ -186,7 +186,7 @@ static void TestOffers()
 	Entry p = e;
 	p.cost = "paid";
 	o = OfferFor(p);
-	EXPECT(o.shown && !o.downloadable && o.page == "https://gbatemp.net/threads/x" && o.why.find("paid") != std::string::npos, "a paid pack: its page only");
+	EXPECT(!o.shown && !o.downloadable && !o.collection, "a paid pack: not offered");
 	p = e;
 	p.cost.clear();
 	EXPECT(!OfferFor(p).downloadable, "a pack not known to be free is not downloaded");
