@@ -32246,7 +32246,7 @@ index ea33fa9..ff4007d 100644
  			if (m_cfc2_pc != apc)
  				DevCon.WriteLn("CTC2 at %08X paired with CFC2 %08X", apc, m_cfc2_pc);
 diff --git a/pcsx2/x86/ix86-32/iR5900.cpp b/pcsx2/x86/ix86-32/iR5900.cpp
-index 4f64705..f27418b 100644
+index 4f64705..b1290eb 100644
 --- a/pcsx2/x86/ix86-32/iR5900.cpp
 +++ b/pcsx2/x86/ix86-32/iR5900.cpp
 @@ -18,6 +18,9 @@
@@ -32290,7 +32290,7 @@ index 4f64705..f27418b 100644
 +// Crux2 ([EmuCore/Speedhacks] PS5WaitLoopShifts, on by default; with WaitLoop; after LWTS-Dev's pcsx2-performance):
 +// a one-block wait loop may also shift (SLL, SRL, SRA, their doubleword and variable forms), as a loop that tests a
 +// status bit by shifting it does; the same rule holds: a register it reads from before the loop is never written.
-+static bool s_ps5_wait_loop_shifts = true;
++bool g_ps5_wait_loop_shifts = true; // also read by the boot log's emulation line (ps5_host.cpp)
 +#endif
 +bool g_ps5_ee_lean = true;
 +#ifdef __PROSPERO__
@@ -32332,8 +32332,8 @@ index 4f64705..f27418b 100644
  	Console.WriteLn(Color_StrongBlack, "EE/iR5900 Recompiler Reset");
 +#ifdef __PROSPERO__
 +	s_ps5_wait_loop_span = Host::GetBoolSettingValue("EmuCore/Speedhacks", "PS5WaitLoopSpan", true);
-+	s_ps5_wait_loop_shifts = Host::GetBoolSettingValue("EmuCore/Speedhacks", "PS5WaitLoopShifts", true);
-+	Console.WriteLn("EE: wait loops with shifts %s (PS5WaitLoopShifts)", s_ps5_wait_loop_shifts ? "on" : "off");
++	g_ps5_wait_loop_shifts = Host::GetBoolSettingValue("EmuCore/Speedhacks", "PS5WaitLoopShifts", true);
++	Console.WriteLn("EE: wait loops with shifts %s (PS5WaitLoopShifts)", g_ps5_wait_loop_shifts ? "on" : "off");
 +	g_ps5_ee_lean = Host::GetBoolSettingValue("EmuCore/CPU/Recompiler", "PS5LeanEECode", true);
 +	{
 +		// The Big Picture list's choices: off, 256, 1024 or 4096 EE cycles.
@@ -32654,7 +32654,7 @@ index 4f64705..f27418b 100644
  			}
 +#ifdef __PROSPERO__
 +			// shifts: by an amount (rs is 0), or by a register (sa is 0)
-+			else if (s_ps5_wait_loop_shifts && _Opcode_ == 0 &&
++			else if (g_ps5_wait_loop_shifts && _Opcode_ == 0 &&
 +					 ((((_Funct_ & 074) == 000 || (_Funct_ & 070) == 070) && _Funct_ != 001 && _Funct_ != 071 && _Funct_ != 075 && _Rs_ == 0) ||
 +						 (((_Funct_ & 074) == 004 || (_Funct_ & 074) == 024) && _Funct_ != 005 && _Funct_ != 025 && _Sa_ == 0)))
 +			{

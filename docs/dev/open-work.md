@@ -18,7 +18,7 @@ item is done or something new is learned; delete what no longer applies.
   `iR5900MultDiv.cpp` were upstream's own fixes of PMADDUW with `$zero` and DIV's quotient, which Crux2 had fixed,
   upstream's side taken; `FPU.cpp` and `VUops.cpp` keep Crux2's soft-float paths with upstream's `sqrtf` and ACC
   clamp in the others; `GSDeviceVK.cpp` keeps frame generation's extra pictures on upstream's now optional push
-  descriptors; save states stay 9A5D; not run on a console). PS2Recomp is
+  descriptors; save states stay 9A5D; run on the console on 2026-12-15 in the profiling build 139323b8b0082f32: four PS2 games, 27 minutes, both new v1.0.28 settings on, no crash or hang). PS2Recomp is
   left at `e563698`: its upstream's next commit (`ccc1655`, one commit of 14,000 lines) conflicts with
   def-jam-vendetta-recomp's patch in 16 files, so `check-sources.sh` reports it behind until that patch is
   rebased (crux2recomp's own job). None of it has run on a console. On 2026-12-12 upstream was 26 commits

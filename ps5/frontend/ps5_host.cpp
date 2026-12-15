@@ -108,6 +108,7 @@ extern "C" void ps5px_events_line(char* line, unsigned size, double seconds);
 extern bool g_ps5_same_micro_skip; // MTVU.cpp
 extern int g_ps5_vif1_batch; // Vif1_Dma.cpp (set by iR5900.cpp's reset)
 extern bool g_ps5_ee_lean; // iR5900.cpp
+extern bool g_ps5_wait_loop_shifts; // iR5900.cpp
 void Crux2RteGameClosed(); // GSTextureCache_RTE.cpp: a game's upscaled textures let go
 // The driver's acquire wait statistics (ps5/patches/mesa-27/0022); weak: a driver without it has none.
 extern "C" int wsi_videoout_take_wait_stats(uint64_t* values, int count) __attribute__((weak));
@@ -1640,17 +1641,19 @@ void Host::OnGameChanged(const std::string& title, const std::string& elf_overri
 		static constexpr const char* blending[] = {"minimum", "basic", "medium", "high", "full", "maximum"};
 		const Pcsx2Config::GSOptions& gs = EmuConfig.GS;
 		const int level = std::clamp(static_cast<int>(gs.AccurateBlendingUnit), 0, 5);
-		ps5px_log("graphics: %gx resolution, blending %s, auto flush %d, rasterizer ordered view %s, texture barriers per draw %s",
+		ps5px_log("graphics: %gx resolution, blending %s, auto flush %d, rasterizer ordered view %s, texture barriers per draw %s, "
+			"complete frames without deinterlacing %s",
 			gs.UpscaleMultiplier, blending[level], static_cast<int>(gs.UserHacks_AutoFlush), gs.HWROV ? "on" : "off",
-			gs.HWROVBarriersVK ? "on" : "off");
+			gs.HWROVBarriersVK ? "on" : "off",
+			!gs.PS5CompleteFrames ? "off" : gs.InterlaceMode == GSInterlaceMode::Automatic ? "on" : "on (unused: deinterlacing not Automatic)");
 		// What the EE's work costs, as this game has it: its clock, cycle skip, Graphics DMA Batching and Lean EE
 		// Code (the last two read by the recompiler's reset, iR5900.cpp, before the game's ELF loads).
 		static constexpr const char* rates[] = {"50%", "60%", "75%", "100%", "130%", "180%", "300%"};
 		static constexpr const char* skips[] = {"off", "mild", "moderate", "maximum"};
 		const Pcsx2Config::SpeedhackOptions& sh = EmuConfig.Speedhacks;
-		ps5px_log("emulation: EE cycle rate %s, cycle skip %s, graphics DMA batching %d cycles, lean EE code %s",
+		ps5px_log("emulation: EE cycle rate %s, cycle skip %s, graphics DMA batching %d cycles, lean EE code %s, wait loop detection %s",
 			rates[std::clamp(sh.EECycleRate + 3, 0, 6)], skips[std::clamp(static_cast<int>(sh.EECycleSkip), 0, 3)], g_ps5_vif1_batch,
-			g_ps5_ee_lean ? "on" : "off");
+			g_ps5_ee_lean ? "on" : "off", !sh.WaitLoop ? "off" : g_ps5_wait_loop_shifts ? "on, with shifts" : "on");
 	}
 	// The game's native module, if one was made for its executable (on the emulation thread, as here).
 	PS5Native::GameChanged();

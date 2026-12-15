@@ -28,6 +28,10 @@ not shown). The full notes of each published release are in
   downloaded before this have no note, so they read "not installed: another pack of this game is".
 - Fixed: the EE recompiler's PMADDUW with $zero as a source multiplied whatever two vector registers
   held instead of adding nothing to HI:LO (PCSX2's fix, also in LWTS-Dev's pcsx2-performance).
+- Changed: the profile-guided optimisation profile was made again on the new PCSX2's sources (four games
+  played) and merged with the last one.
+- Added: the boot log's lines at a game's start say whether Wait Loop Detection (with shifts) and Complete
+  Frames Without Deinterlacing are on.
 - Changed: built on PCSX2 master of 2026-12-15 (`1c58e78`; 40 commits after v1.0.27's): fixes in the EE,
   VU and IOP recompilers (register allocation, clamping, delay-slot swaps, JALR's link register, DIV's
   quotient) and interpreters (FPU ACC clamping on MADDA/MSUBA, square roots in single precision, VU

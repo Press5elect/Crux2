@@ -147,7 +147,10 @@ hottest emulation code is the recompilers' output, which neither touches.
 
 `PS5PX_PGO_SPLIT=1` (cold splitting, cache-directed sort, a second round's counts) is off by
 default: measured on the console on 2026-10-12, it played worse than the first round's profile
-alone. The committed profile is `b6efc751da44` (2026-12-11): a profiling build of the PCSX2 `cf68d51` sources
+alone. The committed profile is `b6b7b6263fd7` (2026-12-15): a profiling build of the PCSX2 `1c58e78` sources
+(139323b8b0082f32, both v1.0.28 settings on) played on the console for 27 minutes, four PS2 games with Texture
+Upscaling (Real-ESRGAN, 6x) on, merged with `b6efc751da44` below (a function whose code changed takes the new
+run's counts only). Before it, `b6efc751da44` (2026-12-11): a profiling build of the PCSX2 `cf68d51` sources
 (e2c421704c443e88) played on the console for 43 minutes, five PS2 games and one arcade game with Texture
 Upscaling on, merged with `8d4da7d30b0b` below. Measured on the PC with `-Wbackend-plugin` in 13 hot files
 (the GS renderer, texture cache, Vulkan device, VU interpreter, microVU, VIF unpack, EE recompiler): 771
