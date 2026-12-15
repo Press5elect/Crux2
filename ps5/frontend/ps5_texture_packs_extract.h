@@ -34,6 +34,7 @@ struct Result
 	int files = 0;
 	uint64_t bytes = 0;  // written
 	int skipped = 0;     // entries not written (folders, unsafe paths)
+	std::vector<std::string> serials; // the serials' folders files were written into ("SLUS-21376"), each once
 	std::string error;   // why it stopped, when it did
 };
 
