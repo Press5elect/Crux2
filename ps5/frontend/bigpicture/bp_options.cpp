@@ -1066,9 +1066,8 @@ Page graphicsPage(int layer, bool forGame)
 		"PS5", "TexturePackConnections", 10, 1, 16, 1, "", Option::OneGame | Option::Front));
 	rows.push_back(toggle("More texture packs",
 		"Also offers the packs of the PS2 texture pack catalog (github.com/ps2ktxpak/catalog) that the collection does not have. "
-		"Free packs on Google Drive, MEGA, MediaFire, Pixeldrain, Dropbox, GitHub or the Internet Archive are downloaded the same "
-		"way; folders and packs that need a browser are listed with their page; paid packs and packs with a password are not "
-		"shown.",
+		"Free packs on the Internet Archive, MEGA, MediaFire or Google Drive are downloaded the same way; packs elsewhere, paid "
+		"ones and ones with a password are not shown.",
 		"PS5", "TextureCatalog", true, Option::OneGame | Option::Front));
 	rows.push_back(hw(toggle("Dump textures", "Dumps replaceable textures to disk. Will reduce performance.", GS,
 		"DumpReplaceableTextures", false, ADV)));

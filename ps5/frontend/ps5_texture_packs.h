@@ -14,10 +14,8 @@
 // "Load texture packs" is switched on, and a game that runs gets its textures at once.
 //
 // With "More texture packs" on ([PS5] TextureCatalog), the packs of the PS2 texture pack catalog
-// are offered too: those of a free file on a host the console downloads from (Google Drive,
-// Pixeldrain, MEGA, MediaFire, Dropbox, GitHub, the Internet Archive) are downloaded the same way;
-// the other free ones (a folder, a browser's host) are listed with their page; paid packs and
-// packs with a password are not listed.
+// are offered too: those of a free file on the Internet Archive, MEGA, MediaFire or Google Drive,
+// downloaded the same way. No other catalog pack is listed (PS5TextureCatalog::OfferFor).
 
 #pragma once
 

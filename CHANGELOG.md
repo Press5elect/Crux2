@@ -10,10 +10,9 @@ not shown). The full notes of each published release are in
 
 - Added: More Texture Packs (Settings > Games and saves > Texture packs, on): the packs of the PS2
   texture pack catalog (github.com/ps2ktxpak/catalog) that the Internet Archive collection does not have
-  are offered too, with their creators. Free packs on Google Drive, MEGA, MediaFire, Pixeldrain, Dropbox,
-  GitHub or the Internet Archive are downloaded and unpacked like the collection's (MEGA's decrypted as they
-  come); folders and packs that need a browser are listed with their page; paid packs and packs
-  with a password are not shown.
+  are offered too, with their creators. Free packs on the Internet Archive, MEGA, MediaFire or Google
+  Drive are downloaded and unpacked like the collection's (MEGA's decrypted as they come); packs
+  elsewhere, paid ones and ones with a password are not shown.
 - Added: Cheats from GameHacking.org (Settings > Games and saves > Cheats, on): a game's "Download cheats
   for this game" also asks GameHacking.org for that game's codes, matched by its serial, as PCSX2 cheats,
   saying each step as it goes. One game at a time, never all games; a game with none is not asked again

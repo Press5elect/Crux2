@@ -183,6 +183,18 @@ static void TestOffers()
 	e.page = "https://gbatemp.net/threads/x";
 	Offer o = OfferFor(e);
 	EXPECT(o.shown && o.downloadable && o.host == Host::GoogleDrive && o.url.rfind("https://drive.usercontent.google.com/", 0) == 0, "a free file on Drive");
+	{
+		// The hosts offered (the owner's decision, 2026-12-15): the Internet Archive, MEGA, MediaFire, Google Drive.
+		Entry h = e;
+		h.dl_url = "https://mega.nz/file/EAcESKZA#t_ewOEiDUC5WdomGhIhpxQLOpSB7phnXkAA3Tqu-spI";
+		EXPECT(OfferFor(h).shown && OfferFor(h).downloadable, "a free file on MEGA: offered");
+		h.dl_url = "https://www.mediafire.com/file/y8zw7/pack.zip/file";
+		EXPECT(OfferFor(h).shown && OfferFor(h).downloadable, "a free file on MediaFire: offered");
+		h.dl_url = "https://pixeldrain.com/u/VYbosyNJ";
+		EXPECT(!OfferFor(h).shown && !OfferFor(h).downloadable, "a free file on Pixeldrain: not offered");
+		h.dl_url = "https://dropbox.com/scl/fi/hbg/x.rar?rlkey=w0s&dl=0";
+		EXPECT(!OfferFor(h).shown, "a free file on Dropbox: not offered");
+	}
 	Entry p = e;
 	p.cost = "paid";
 	o = OfferFor(p);
@@ -197,7 +209,7 @@ static void TestOffers()
 	p.dl_kind = "folder";
 	p.dl_url = "https://drive.google.com/drive/folders/abc";
 	o = OfferFor(p);
-	EXPECT(o.shown && !o.downloadable && o.page == p.dl_url && o.why.find("folder") != std::string::npos, "a folder: its address shown");
+	EXPECT(!o.shown && !o.downloadable && o.page == p.dl_url && o.why.find("folder") != std::string::npos, "a folder: not offered");
 	p = e;
 	p.state = "withdrawn";
 	EXPECT(!OfferFor(p).shown, "a withdrawn pack");
@@ -211,7 +223,7 @@ static void TestOffers()
 	p = e;
 	p.dl_url = "https://1drv.ms/u/c/f4/ERKy?e=F";
 	o = OfferFor(p);
-	EXPECT(o.shown && !o.downloadable && o.page == p.dl_url, "a host that needs a browser");
+	EXPECT(!o.shown && !o.downloadable && o.page == p.dl_url, "a host that needs a browser: not offered");
 }
 
 #ifdef CRUX2_CATALOG_YAML

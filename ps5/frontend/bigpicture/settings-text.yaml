@@ -3492,7 +3492,7 @@ pages:
             text: "written"
           - id: "PS5.TextureCatalog"
             label: "More Texture Packs"
-            desc: "Also offers the packs of the PS2 texture pack catalog (github.com/ps2ktxpak/catalog) that the collection does not have. Free packs on Google Drive, MEGA, MediaFire, Pixeldrain, Dropbox, GitHub or the Internet Archive are downloaded the same way; folders and packs that need a browser are listed with their page; paid packs and packs with a password are not shown."
+            desc: "Also offers the packs of the PS2 texture pack catalog (github.com/ps2ktxpak/catalog) that the collection does not have. Free packs on the Internet Archive, MEGA, MediaFire or Google Drive are downloaded the same way; packs elsewhere, paid ones and ones with a password are not shown."
             kind: "toggle"
             area: "Games and saves"
             section: "Texture packs"
