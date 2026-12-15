@@ -887,7 +887,7 @@ Page graphicsPage(int layer, bool forGame)
 		"With Automatic deinterlacing: a game that draws its whole picture every field but sends it as an interlaced signal "
 		"is shown as drawn, sharper and without the shimmer of deinterlacing, once eight fields in a row were whole. Anything "
 		"less certain is deinterlaced. Not yet tested on a console: a game that combs or shakes with it on needs it off.",
-		GS, "PS5CompleteFrames", false));
+		GS, "PS5CompleteFrames", true));
 	rows.push_back(adv(list("Bilinear filtering", "Smooths out the image when upscaling the console to the screen.", GS,
 		"linear_present_mode", 2, {"Off (pixels)", "Bilinear (soft)", "Bilinear (sharp)"})));
 	rows.push_back(toggle("Widescreen patches", "Automatically loads and applies widescreen patches on game start. Can cause issues.",
@@ -1369,7 +1369,7 @@ Page advancedPage(int layer)
 		"Also skips wait loops that shift a value (a loop testing a status bit by shifting it), under the same rule as wait loop "
 		"detection: nothing the loop reads from before it is changed by it. Not yet tested on a console: a game that hangs or "
 		"misbehaves with it on needs it off.",
-		SPEED, "PS5WaitLoopShifts", false, f | Option::NextStart), SPEED, "WaitLoop", true));
+		SPEED, "PS5WaitLoopShifts", true, f | Option::NextStart), SPEED, "WaitLoop", true));
 	rows.push_back(toggle("Enable fast memory access", "Uses backpatching to avoid register flushing on every memory access.", REC, "EnableFastmem", true, f));
 	rows.push_back(toggle("Pause on TLB miss", "Pauses the virtual machine when a TLB miss occurs, instead of ignoring it and continuing.", REC, "PauseOnTLBMiss", false, f));
 	rows.push_back(toggle("Lean EE Code", "The EE recompiler writes shorter code for a division by a constant, ANDI masks, load and store addresses and a repeated LUI, with the same results. Off: the code as PCSX2 writes it, to compare a game's EE usage both ways.", REC, "PS5LeanEECode", true, f | Option::NextStart));

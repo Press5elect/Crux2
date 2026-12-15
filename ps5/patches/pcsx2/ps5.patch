@@ -3944,7 +3944,7 @@ index a3c11b8..ae100bd 100644
  
  #include "Memory.h"
 diff --git a/pcsx2/Config.h b/pcsx2/Config.h
-index 21adcf1..5f60efc 100644
+index 21adcf1..5ff4456 100644
 --- a/pcsx2/Config.h
 +++ b/pcsx2/Config.h
 @@ -9,9 +9,12 @@
@@ -4049,7 +4049,7 @@ index 21adcf1..5f60efc 100644
  		std::string HWDumpDirectory;
 +		std::string PS5Look; // PS5: the look's preset: under resources/shaders/slang, or a path of the user's ("" none)
 +		bool PS5SidePicture = false; // PS5: a soft picture beside a picture narrower than the screen
-+		bool PS5CompleteFrames = false; // PS5 (after LWTS-Dev's pcsx2-performance): whole frames sent as fields shown without deinterlacing
++		bool PS5CompleteFrames = true; // PS5 (after LWTS-Dev's pcsx2-performance): whole frames sent as fields shown without deinterlacing
 +		// PS5 (Crux2): RTE's texture upscaling (GS/Renderers/HW/GSTextureCache_RTE.cpp): the hash cache's textures
 +		// drawn again larger on the GPU. Factor 0 (off), 2, 4 or 6; filter 0 edge-keeping (edge-directed Lanczos-2),
 +		// 1 AMD FSR 1 (EASU), 2 FSR 1 with its sharpening (RCAS), 3 FSRCNN, 4 Real-ESRGAN (always spread);
@@ -32246,7 +32246,7 @@ index ea33fa9..ff4007d 100644
  			if (m_cfc2_pc != apc)
  				DevCon.WriteLn("CTC2 at %08X paired with CFC2 %08X", apc, m_cfc2_pc);
 diff --git a/pcsx2/x86/ix86-32/iR5900.cpp b/pcsx2/x86/ix86-32/iR5900.cpp
-index 4f64705..d3b2ee3 100644
+index 4f64705..f27418b 100644
 --- a/pcsx2/x86/ix86-32/iR5900.cpp
 +++ b/pcsx2/x86/ix86-32/iR5900.cpp
 @@ -18,6 +18,9 @@
@@ -32287,10 +32287,10 @@ index 4f64705..d3b2ee3 100644
 +// skipped to the next event like a one-block wait loop. s_ps5_spin_next: the not-taken address of the block being
 +// compiled when it is such a loop's exit test (0: not one).
 +static bool s_ps5_wait_loop_span = false;
-+// Crux2 ([EmuCore/Speedhacks] PS5WaitLoopShifts, off by default; with WaitLoop; after LWTS-Dev's pcsx2-performance):
++// Crux2 ([EmuCore/Speedhacks] PS5WaitLoopShifts, on by default; with WaitLoop; after LWTS-Dev's pcsx2-performance):
 +// a one-block wait loop may also shift (SLL, SRL, SRA, their doubleword and variable forms), as a loop that tests a
 +// status bit by shifting it does; the same rule holds: a register it reads from before the loop is never written.
-+static bool s_ps5_wait_loop_shifts = false;
++static bool s_ps5_wait_loop_shifts = true;
 +#endif
 +bool g_ps5_ee_lean = true;
 +#ifdef __PROSPERO__
@@ -32332,7 +32332,7 @@ index 4f64705..d3b2ee3 100644
  	Console.WriteLn(Color_StrongBlack, "EE/iR5900 Recompiler Reset");
 +#ifdef __PROSPERO__
 +	s_ps5_wait_loop_span = Host::GetBoolSettingValue("EmuCore/Speedhacks", "PS5WaitLoopSpan", true);
-+	s_ps5_wait_loop_shifts = Host::GetBoolSettingValue("EmuCore/Speedhacks", "PS5WaitLoopShifts", false);
++	s_ps5_wait_loop_shifts = Host::GetBoolSettingValue("EmuCore/Speedhacks", "PS5WaitLoopShifts", true);
 +	Console.WriteLn("EE: wait loops with shifts %s (PS5WaitLoopShifts)", s_ps5_wait_loop_shifts ? "on" : "off");
 +	g_ps5_ee_lean = Host::GetBoolSettingValue("EmuCore/CPU/Recompiler", "PS5LeanEECode", true);
 +	{
