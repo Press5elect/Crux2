@@ -616,6 +616,26 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
   adaptive texture cache, EE above 300%, the disc worker delay HLE, the CHD reader rewrite, its save state
   record.
 
+## From LWTS-Dev's pcsx2-performance, second look (2026-12-15): three taken, untested on a console
+
+The fork's 2026-12-13 checkpoint, Preview 2 and Preview 3 (base PCSX2 `a81f1aa`, 189 commits before the pin).
+- **Taken**: `recPMADDUW` (iMMI.cpp) with rs or rt `$zero` (their inputs not allocated, so EEREC_S/T named
+  stale registers): HI:LO alone is summed; the shuffles checked against the instruction for a million random
+  HI:LO on the PC. **Wait Loop Detection With Shifts** (`[EmuCore/Speedhacks] PS5WaitLoopShifts`, off, with
+  WaitLoop; logged `EE: wait loops with shifts`): PCSX2's one-block wait-loop scan (iR5900.cpp, StartRecomp)
+  also takes SLL/SRL/SRA, the doubleword and variable forms, with the scan's own reads/loads rule.
+  **Complete Frames Without Deinterlacing** (`[EmuCore/GS] PS5CompleteFrames`, off; logged `GS: complete
+  frames`): `PS5FlushPrimDraw` notes opaque, unconditional, textured single sprites at least 400 rows tall;
+  `GSRenderer::PS5UseCompleteFrame` skips the deinterlacer after eight alternating fields in which one covered
+  the displayed buffer (Automatic only, FFMD 0, one circuit, no scan mask or MAGV, the same layout); the MAD
+  history is cleared at each switch. To see on a console: a game that renders full frames in interlaced
+  mode (sharper, no shimmer), one that renders real fields (no change), a menu to game switch; and for the
+  wait loops, EE % and a game's behaviour with it on.
+- **Not taken**: the EE/IOP, VU, VIF and GIF rewrites (their own six-game run: no gain, some scenes 5-8%
+  slower; the VIF and GIF batching sits on their rewritten code), XeFG (D3D12, Intel), GS banks (no game
+  uses them), the 480p presets and display fit. Left for later: the checkpoint's wraparound and queued-state
+  fixes, each to be pulled out of the rewrite and checked against the pin; early readback submission.
+
 ## Code read-through for bugs (2026-12-13): two rounds fixed, untested on a console
 
 Nine areas read by separate readers (network, `bp_pcsx2.cpp`, host and platform, input and audio,
