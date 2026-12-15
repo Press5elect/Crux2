@@ -399,7 +399,7 @@ bool Start(const Pack& pack, const Place& place, unsigned connections, std::func
 		PS5TextureCatalog::Resolved resolved;
 		if (pack.catalog)
 		{
-			// (Its host is asked where the archive is: MEGA's API, MediaFire's page, a GitHub release.)
+			// (Its host is asked where the archive is: MEGA's API, MediaFire's page, an Internet Archive item.)
 			if (!PS5TextureCatalog::Resolve(pack.url, &resolved))
 			{
 				const std::string sentence = fmt::format("{}: {} did not give its download ({}). Its page: {}", pack.title,

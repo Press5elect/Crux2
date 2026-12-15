@@ -88,7 +88,10 @@ static void TestHosts()
 	EXPECT(HostOf("https://drive.google.com/file/d/1G_FlX3Wi721zDuEZq5kQtZMnmCTqiQh1/view") == Host::GoogleDrive, "Google Drive");
 	EXPECT(HostOf("https://www.mediafire.com/file/abc/x.zip/file") == Host::MediaFire, "MediaFire, with www.");
 	EXPECT(HostOf("https://mega.nz/file/EAcESKZA#t_ewOEiDUC5WdomGhIhpxQLOpSB7phnXkAA3Tqu-spI") == Host::Mega, "MEGA");
-	EXPECT(HostOf("https://example.org/packs/Some%20Pack.7z") == Host::Direct, "an archive's own address");
+	// Only the four hosts packs are offered from (the owner's decision, 2026-12-15).
+	for (const char* url : {"https://example.org/packs/Some%20Pack.7z", "https://pixeldrain.com/u/VYbosyNJ", "https://dropbox.com/scl/fi/hbg/x.rar?dl=0",
+			 "https://github.com/a/b/releases/download/v1/SLUS-21812.zip"})
+		EXPECT(HostOf(url) == Host::None && StartAddress(url).empty(), url);
 	EXPECT(HostOf("https://example.org/packs/") == Host::None && HostOf("http://example.org/a.zip") == Host::None, "a page, or not https");
 	EXPECT(HostOf("https://1drv.ms/u/c/x/y") == Host::None, "a host that needs a browser");
 
@@ -99,10 +102,6 @@ static void TestHosts()
 			 "https://drive.usercontent.google.com/download?id=1G_FlX3Wi721zDuEZq5kQtZMnmCTqiQh1&export=download&authuser=0"})
 		EXPECT(StartAddress(url) == want, url);
 	EXPECT(StartAddress("https://drive.google.com/drive/folders/1abcdefghijklmnopqrstuvwxyz").empty(), "a Drive folder: not downloadable");
-	EXPECT(StartAddress("https://pixeldrain.com/u/VYbosyNJ") == "https://pixeldrain.com/api/file/VYbosyNJ?download", "Pixeldrain");
-	EXPECT(StartAddress("https://pixeldrain.com/l/abc123").empty(), "a Pixeldrain list");
-	EXPECT(StartAddress("https://dropbox.com/scl/fi/hbg/SLES-53393.rar?rlkey=w0s&dl=0") == "https://dropbox.com/scl/fi/hbg/SLES-53393.rar?rlkey=w0s&dl=1", "Dropbox: dl=1");
-	EXPECT(StartAddress("https://www.dropbox.com/scl/fo/abc/x?dl=0").empty(), "a Dropbox folder");
 	EXPECT(StartAddress("https://www.mediafire.com/folder/k8yncbpnlckw3/x#2ie0").empty(), "a MediaFire folder");
 	EXPECT(StartAddress("https://www.mediafire.com/file/y8zw7/pack.zip/file") == "https://www.mediafire.com/file/y8zw7/pack.zip/file", "a MediaFire file: its page, read first");
 	EXPECT(StartAddress("https://mega.nz/folder/abcdefgh#xyz").empty(), "a MEGA folder");
@@ -140,19 +139,8 @@ static void TestHosts()
 	EXPECT(Hex(aes, 16) == "10101010101010101010101010101010" && Hex(ctr, 16) == "10111213141516170000000000000000", "MEGA's key and counter");
 	EXPECT(MegaError(-9).find("no longer") != std::string::npos && MegaError(-99).find("-99") != std::string::npos, "MEGA's errors");
 
-	GitHubRef g = ParseGitHub("https://github.com/Blakeline/XboxTexturePack.TheWarriors/releases/tag/release");
-	EXPECT(g.owner == "Blakeline" && g.repo == "XboxTexturePack.TheWarriors" && g.tag == "release" && g.direct.empty(), "a release's tag");
-	EXPECT(GitHubReleaseApi(g) == "https://api.github.com/repos/Blakeline/XboxTexturePack.TheWarriors/releases/tags/release", "its description");
-	g = ParseGitHub("https://github.com/a/b");
-	EXPECT(g.owner == "a" && g.tag.empty() && GitHubReleaseApi(g) == "https://api.github.com/repos/a/b/releases/latest" &&
-			   GitHubTreeZip(g) == "https://codeload.github.com/a/b/zip/HEAD",
-		"a repository: its latest release, else its files");
-	EXPECT(ParseGitHub("https://github.com/a/b/releases/download/v1/SLUS-21812.zip").direct == "https://github.com/a/b/releases/download/v1/SLUS-21812.zip", "an asset");
-	EXPECT(ParseGitHub("https://github.com/a/b/blob/main/packs/x.7z").direct == "https://github.com/a/b/raw/main/packs/x.7z", "a file of the tree");
-	EXPECT(ParseGitHub("https://gitlab.com/a/b").owner.empty(), "not GitHub");
-
 	std::string file;
-	EXPECT(ArchiveOrgItem("https://archive.org/details/the-lords-of-the-rings-texture-pack", &file) == "the-lords-of-the-rings-texture-pack" && file.empty(), "an item");
+	EXPECT(ArchiveOrgItem("https://archive.org/details/some-texture-pack", &file) == "some-texture-pack" && file.empty(), "an item");
 	EXPECT(ArchiveOrgItem("https://archive.org/download/item/sub/Pack%20One.zip", &file) == "item" && file == "sub/Pack%20One.zip", "an item's file");
 	EXPECT(PickArchive({{"a.txt", "", 9}, {"b.zip", "", 5}, {"c.7z", "", 7}, {"d.torrent", "", 99}}) == 2, "the largest archive");
 	EXPECT(PickArchive({{"a.txt", "", 9}}) == -1, "no archive");

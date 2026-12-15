@@ -11,8 +11,7 @@
 // - a free pack whose download is a file on the Internet Archive, MEGA, MediaFire or Google Drive:
 //   downloaded and unpacked as the collection's packs are.
 // No other pack is offered (the owner's decision, 2026-12-15): not paid ones, not ones with a
-// password, not ones on other hosts (Pixeldrain, Dropbox, GitHub, a plain address) and not ones
-// that need a browser. Classify still says what the console could do with each, for the log.
+// password, not ones on other hosts and not ones that need a browser.
 // A pack whose only copy is the Internet Archive collection Crux2 already offers
 // (archive.org/details/pcsx2-hd-texture-packs) is not offered twice: its creators are named on the
 // collection's pack instead.
@@ -50,13 +49,9 @@ enum class Host
 {
 	None,       // not an address a console can download from
 	ArchiveOrg, // archive.org/details/<item> or /download/<item>/<file>
-	GitHub,     // a repository, a release or one of its files
 	GoogleDrive,
-	Pixeldrain,
 	Mega,
 	MediaFire,
-	Dropbox,
-	Direct,     // any https address of a .zip, .7z or .rar
 };
 
 /// What Crux2 does with an entry.
@@ -76,13 +71,9 @@ inline const char* HostName(Host host)
 	switch (host)
 	{
 		case Host::ArchiveOrg: return "the Internet Archive";
-		case Host::GitHub: return "GitHub";
 		case Host::GoogleDrive: return "Google Drive";
-		case Host::Pixeldrain: return "Pixeldrain";
 		case Host::Mega: return "MEGA";
 		case Host::MediaFire: return "MediaFire";
-		case Host::Dropbox: return "Dropbox";
-		case Host::Direct: return "the creator's site";
 		case Host::None: break;
 	}
 	return "the web";
@@ -200,20 +191,12 @@ inline Host HostOf(std::string_view url)
 		return Host::None;
 	if (host == "archive.org" || host == "ia800000.us.archive.org" || (host.size() > 12 && detail::EndsWithI(host, ".archive.org")))
 		return Host::ArchiveOrg;
-	if (host == "github.com" || host == "codeload.github.com" || host == "objects.githubusercontent.com" || host == "raw.githubusercontent.com")
-		return Host::GitHub;
 	if (host == "drive.google.com" || host == "drive.usercontent.google.com" || host == "docs.google.com")
 		return Host::GoogleDrive;
-	if (host == "pixeldrain.com")
-		return Host::Pixeldrain;
 	if (host == "mega.nz" || host == "mega.co.nz")
 		return Host::Mega;
 	if (host == "mediafire.com")
 		return Host::MediaFire;
-	if (host == "dropbox.com" || host == "dl.dropboxusercontent.com")
-		return Host::Dropbox;
-	if (IsArchiveName(detail::PathOf(url)))
-		return Host::Direct;
 	return Host::None;
 }
 
@@ -241,93 +224,6 @@ inline std::string GoogleDriveId(std::string_view url)
 inline std::string GoogleDriveDownload(std::string_view id)
 {
 	return "https://drive.usercontent.google.com/download?id=" + std::string(id) + "&export=download&confirm=t";
-}
-
-/// Pixeldrain's file page ("/u/<id>") as its download address; empty for a list ("/l/").
-inline std::string PixeldrainDownload(std::string_view url)
-{
-	const std::vector<std::string> parts = detail::Parts(detail::PathOf(url));
-	if (parts.size() >= 2 && (parts[0] == "u" || (parts[0] == "api" && parts.size() >= 3 && parts[1] == "file")))
-	{
-		const std::string& id = parts[0] == "u" ? parts[1] : parts[2];
-		if (detail::IdChars(id))
-			return "https://pixeldrain.com/api/file/" + id + "?download";
-	}
-	return {};
-}
-
-/// A Dropbox file link as the file itself (dl=1); empty for a folder.
-inline std::string DropboxDownload(std::string_view url)
-{
-	const std::string_view path = detail::PathOf(url);
-	if (path.find("/fo/") != std::string_view::npos || path.rfind("/sh/", 0) == 0)
-		return {};
-	std::string out(url.substr(0, url.find('#')));
-	if (const size_t at = out.find("dl=0"); at != std::string::npos)
-		out.replace(at, 4, "dl=1");
-	else if (out.find("dl=1") == std::string::npos)
-		out += (out.find('?') == std::string::npos ? "?dl=1" : "&dl=1");
-	return out;
-}
-
-/// What a GitHub address points at.
-struct GitHubRef
-{
-	std::string owner, repo;
-	std::string tag;    // a release's tag ("releases/tag/<tag>"); empty: the latest release
-	std::string direct; // an address that is the file itself (a release's asset, an archive, a file of the tree)
-};
-
-/// Empty owner when the address is not a repository's.
-inline GitHubRef ParseGitHub(std::string_view url)
-{
-	GitHubRef ref;
-	const std::string host = detail::HostOf(url);
-	const std::vector<std::string> parts = detail::Parts(detail::PathOf(url));
-	if (host == "codeload.github.com" || host == "objects.githubusercontent.com" || host == "raw.githubusercontent.com")
-	{
-		if (parts.size() >= 2)
-		{
-			ref.owner = parts[0];
-			ref.repo = parts[1];
-		}
-		ref.direct = std::string(url);
-		return ref;
-	}
-	if (host != "github.com" || parts.size() < 2)
-		return ref;
-	ref.owner = parts[0];
-	ref.repo = parts[1];
-	if (detail::EndsWithI(ref.repo, ".git"))
-		ref.repo.resize(ref.repo.size() - 4);
-	const std::string base = "https://github.com/" + ref.owner + "/" + ref.repo;
-	if (parts.size() >= 5 && parts[2] == "releases" && parts[3] == "download")
-		ref.direct = std::string(url.substr(0, url.find('#')));
-	else if (parts.size() >= 5 && parts[2] == "releases" && parts[3] == "tag")
-		ref.tag = parts[4];
-	else if (parts.size() >= 4 && parts[2] == "archive")
-		ref.direct = std::string(url.substr(0, url.find('#')));
-	else if (parts.size() >= 5 && (parts[2] == "blob" || parts[2] == "raw") && IsArchiveName(parts.back()))
-	{
-		std::string rest;
-		for (size_t i = 3; i < parts.size(); i++)
-			rest += "/" + parts[i];
-		ref.direct = base + "/raw" + rest;
-	}
-	return ref;
-}
-
-/// The address of a GitHub release's description: the tag's, or the latest.
-inline std::string GitHubReleaseApi(const GitHubRef& ref)
-{
-	const std::string repo = "https://api.github.com/repos/" + ref.owner + "/" + ref.repo + "/releases/";
-	return ref.tag.empty() ? repo + "latest" : repo + "tags/" + ref.tag;
-}
-
-/// The repository's files as one ZIP (a pack kept in a repository's tree, not in a release).
-inline std::string GitHubTreeZip(const GitHubRef& ref)
-{
-	return "https://codeload.github.com/" + ref.owner + "/" + ref.repo + "/zip/HEAD";
 }
 
 /// An Internet Archive item and, when the address names one, its file ("/download/<item>/<file>").
@@ -538,7 +434,7 @@ inline bool InCollection(const Entry& e)
 }
 
 /// The address the download of a file link starts at, for the hosts that need no page read first;
-/// the link itself for those that do (MEGA, MediaFire, a GitHub release, an Internet Archive item:
+/// the link itself for those that do (MEGA, MediaFire, an Internet Archive item:
 /// ps5_texture_catalog.cpp asks them); empty when the console cannot download it (a folder).
 inline std::string StartAddress(std::string_view url)
 {
@@ -549,8 +445,6 @@ inline std::string StartAddress(std::string_view url)
 			const std::string id = GoogleDriveId(url);
 			return id.empty() ? std::string() : GoogleDriveDownload(id);
 		}
-		case Host::Pixeldrain: return PixeldrainDownload(url);
-		case Host::Dropbox: return DropboxDownload(url);
 		case Host::Mega:
 		{
 			std::string id, key;
@@ -563,13 +457,11 @@ inline std::string StartAddress(std::string_view url)
 					   std::string(url.substr(0, url.find('#'))) :
 					   std::string();
 		}
-		case Host::GitHub: return ParseGitHub(url).owner.empty() ? std::string() : std::string(url);
 		case Host::ArchiveOrg:
 		{
 			std::string file;
 			return ArchiveOrgItem(url, &file).empty() ? std::string() : std::string(url);
 		}
-		case Host::Direct: return std::string(url.substr(0, url.find('#')));
 		case Host::None: break;
 	}
 	return {};
@@ -627,18 +519,12 @@ inline Offer Classify(const Entry& e)
 	return o;
 }
 
-/// The hosts a catalog pack is offered from.
-inline bool OfferedHost(Host host)
-{
-	return host == Host::ArchiveOrg || host == Host::Mega || host == Host::MediaFire || host == Host::GoogleDrive;
-}
-
 /// What Crux2 does with an entry (see the top of this file): only a pack the console downloads from
 /// the Internet Archive, MEGA, MediaFire or Google Drive is offered.
 inline Offer OfferFor(const Entry& e)
 {
 	Offer o = Classify(e);
-	if (!o.downloadable || !OfferedHost(o.host))
+	if (!o.downloadable)
 	{
 		o.shown = false;
 		o.downloadable = false;
