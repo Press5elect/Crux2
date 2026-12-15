@@ -14,7 +14,7 @@ to do next. Rewrite it in place at the next handover.
 - Last build: release v1.0.28 (identity `cc25d1f39f17d9c3`, build 147, commit `943359b`), prepared
   2026-12-15: `dist/release-v1.0.28/`, notes in [`../releases/v1.0.28.md`](../releases/v1.0.28.md); the tag
   and the GitHub release wait for the owner. The release ZIP has not run on a console; test builds of the
-  same work did (GameHacking.org cheats, MEGA and MediaFire packs), not at the new PCSX2 pin.
+  same work did (GameHacking.org cheats, MEGA and MediaFire packs; the new pin in the profiling build that made profile `b6b7b6263fd7`).
 
 ## The last work
 
