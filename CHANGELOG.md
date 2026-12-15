@@ -33,10 +33,10 @@ not shown). The full notes of each published release are in
   quotient) and interpreters (FPU ACC clamping on MADDA/MSUBA, square roots in single precision, VU
   register masks, RNEXT), unknown opcodes logged instead of stopping, and Vulkan push descriptors made
   optional. Save states are unchanged. Not yet tested on a console.
-- Added: Wait Loop Detection With Shifts (Settings > Advanced, off): wait loops that shift a value, as a
+- Added: Wait Loop Detection With Shifts (Settings > Advanced, on): wait loops that shift a value, as a
   loop testing a status bit does, are skipped to the next event too (after LWTS-Dev's
   pcsx2-performance). Not yet tested on a console.
-- Added: Complete Frames Without Deinterlacing (Settings > Graphics, off): with Automatic
+- Added: Complete Frames Without Deinterlacing (Settings > Graphics, on): with Automatic
   deinterlacing, a game that draws its whole picture every field but sends it interlaced is shown as
   drawn once eight fields in a row were whole (after LWTS-Dev's pcsx2-performance). Not yet tested on
   a console.

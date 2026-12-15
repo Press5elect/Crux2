@@ -626,10 +626,10 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
 The fork's 2026-12-13 checkpoint, Preview 2 and Preview 3 (base PCSX2 `a81f1aa`, 189 commits before the pin).
 - **Taken**: `recPMADDUW` (iMMI.cpp) with rs or rt `$zero` (their inputs not allocated, so EEREC_S/T named
   stale registers): HI:LO alone is summed; the shuffles checked against the instruction for a million random
-  HI:LO on the PC. **Wait Loop Detection With Shifts** (`[EmuCore/Speedhacks] PS5WaitLoopShifts`, off, with
+  HI:LO on the PC. **Wait Loop Detection With Shifts** (`[EmuCore/Speedhacks] PS5WaitLoopShifts`, on (the owner's decision of 2026-12-15), with
   WaitLoop; logged `EE: wait loops with shifts`): PCSX2's one-block wait-loop scan (iR5900.cpp, StartRecomp)
   also takes SLL/SRL/SRA, the doubleword and variable forms, with the scan's own reads/loads rule.
-  **Complete Frames Without Deinterlacing** (`[EmuCore/GS] PS5CompleteFrames`, off; logged `GS: complete
+  **Complete Frames Without Deinterlacing** (`[EmuCore/GS] PS5CompleteFrames`, on (the owner's decision of 2026-12-15); logged `GS: complete
   frames`): `PS5FlushPrimDraw` notes opaque, unconditional, textured single sprites at least 400 rows tall;
   `GSRenderer::PS5UseCompleteFrame` skips the deinterlacer after eight alternating fields in which one covered
   the displayed buffer (Automatic only, FFMD 0, one circuit, no scan mask or MAGV, the same layout); the MAD
