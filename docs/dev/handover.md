@@ -8,12 +8,12 @@ to do next. Rewrite it in place at the next handover.
 ## State
 
 - The work branch; everything below is in v1.0.28 (`## v1.0.28 (2026-12-15)` in
-  [`CHANGELOG.md`](../../CHANGELOG.md)), squash-merged to main. The last published release is v1.0.27 (2026-12-13).
+  [`CHANGELOG.md`](../../CHANGELOG.md)), squash-merged to main. The last published release is v1.0.28 (2026-12-15).
 - PCSX2 at the pin `1c58e78` (moved after v1.0.27 from `cf68d51`) plus `ps5/patches/pcsx2/ps5.patch`, which
   applies to a fresh checkout at the pin. RADV from Mesa `f8990a0` (`radv-crux2`), RTE `630e615`.
 - Last build: release v1.0.28 (identity `89079c964f8badec`, build 148, commit `dff9b94`), prepared
-  2026-12-15: `dist/release-v1.0.28/`, notes in [`../releases/v1.0.28.md`](../releases/v1.0.28.md); the tag
-  and the GitHub release wait for the owner. The release ZIP has not run on a console; test builds of the
+  2026-12-15: `dist/release-v1.0.28/`, notes in [`../releases/v1.0.28.md`](../releases/v1.0.28.md); published 2026-12-15 on main's
+  `c67c8da` (the ZIP's SHA-256 read back and matching). The release ZIP has not run on a console; test builds of the
   same work did (GameHacking.org cheats, MEGA and MediaFire packs; the new pin in the profiling build that made profile `b6b7b6263fd7`).
 
 ## The last work
