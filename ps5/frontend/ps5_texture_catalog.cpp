@@ -256,52 +256,6 @@ bool ResolveMediaFire(const std::string& page_url, Resolved* out)
 	return true;
 }
 
-bool ResolveGitHub(const std::string& link, Resolved* out)
-{
-	const GitHubRef ref = ParseGitHub(link);
-	if (!ref.direct.empty())
-	{
-		out->url = ref.direct;
-		return true;
-	}
-	std::string answer;
-	long code = 0;
-	if (!Ask(GitHubReleaseApi(ref), &answer, &code, &out->error, MOST_PAGE_BYTES, nullptr, false, true))
-		return false;
-	std::vector<Listed> assets;
-	rapidjson::Document doc;
-	doc.Parse(answer.c_str(), answer.size());
-	if (code == 200 && !doc.HasParseError() && doc.IsObject() && doc.HasMember("assets") && doc["assets"].IsArray())
-	{
-		for (const rapidjson::Value& a : doc["assets"].GetArray())
-		{
-			if (!a.IsObject() || !a.HasMember("name") || !a["name"].IsString() || !a.HasMember("browser_download_url") || !a["browser_download_url"].IsString())
-				continue;
-			Listed l;
-			l.name = a["name"].GetString();
-			l.url = a["browser_download_url"].GetString();
-			if (a.HasMember("size") && a["size"].IsUint64())
-				l.size = a["size"].GetUint64();
-			assets.push_back(std::move(l));
-		}
-	}
-	const int pick = PickArchive(assets);
-	if (pick >= 0)
-	{
-		out->url = assets[static_cast<size_t>(pick)].url;
-		out->size = assets[static_cast<size_t>(pick)].size;
-		return true;
-	}
-	if (!ref.tag.empty())
-	{
-		out->error = fmt::format("the GitHub release has no archive (status {})", code);
-		return false;
-	}
-	// No release with an archive: the repository's own files are the pack.
-	out->url = GitHubTreeZip(ref);
-	return true;
-}
-
 bool ResolveArchiveOrg(const std::string& link, Resolved* out)
 {
 	std::string file;
@@ -404,12 +358,8 @@ bool Resolve(const std::string& url, Resolved* out)
 	{
 		case Host::Mega: ok = ResolveMega(url, out); break;
 		case Host::MediaFire: ok = ResolveMediaFire(url, out); break;
-		case Host::GitHub: ok = ResolveGitHub(url, out); break;
 		case Host::ArchiveOrg: ok = ResolveArchiveOrg(url, out); break;
 		case Host::GoogleDrive:
-		case Host::Pixeldrain:
-		case Host::Dropbox:
-		case Host::Direct:
 			out->url = url;
 			ok = true;
 			break;

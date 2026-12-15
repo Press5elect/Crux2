@@ -38,7 +38,7 @@ struct Resolved
 	uint8_t counter[16] = {};
 	std::string error;        // why it could not be had
 };
-/// For an Offer's url (OfferFor): MEGA's API, MediaFire's page, a GitHub release, an Internet
+/// For an Offer's url (OfferFor): MEGA's API, MediaFire's page, an Internet
 /// Archive item's files are asked; the other hosts' addresses are the archive's already.
 bool Resolve(const std::string& url, Resolved* out);
 } // namespace PS5TextureCatalog
