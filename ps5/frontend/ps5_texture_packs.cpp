@@ -353,11 +353,12 @@ void FindAll(bool again, std::function<void(std::vector<Pack>, std::string error
 		then({}, "a thread could not be started");
 }
 
-// The pack's name added to the note of each of its serials' folders it was unpacked into (see
-// PACKS_NOTE): only this pack is then shown as installed, not the game's others.
-static void NoteDownloaded(const Pack& pack, const std::string& root)
+// The pack's name added to the note of each serial's folder it was unpacked into (see PACKS_NOTE):
+// only this pack is then shown as installed, not the game's others (nor another region's folder
+// the pack names but did not fill).
+static void NoteDownloaded(const Pack& pack, const std::string& root, const std::vector<std::string>& written)
 {
-	for (const std::string& serial : pack.serials)
+	for (const std::string& serial : written)
 	{
 		const std::string folder = Path::Combine(Path::Combine(root, serial), "replacements");
 		if (!FileSystem::DirectoryExists(folder.c_str()))
@@ -437,7 +438,7 @@ bool Start(const Pack& pack, const Place& place, unsigned connections, std::func
 		const bool whole = result.ok && fetched.complete;
 		if (whole)
 		{
-			NoteDownloaded(pack, place.root);
+			NoteDownloaded(pack, place.root, result.serials);
 			sentence = fmt::format("{}: {} textures ({}) on {}. The game uses them now.", pack.title, result.files, SizeText(result.bytes), place.name);
 		}
 		else if (stopped)

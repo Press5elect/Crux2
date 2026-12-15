@@ -3944,7 +3944,7 @@ index a3c11b8..ae100bd 100644
  
  #include "Memory.h"
 diff --git a/pcsx2/Config.h b/pcsx2/Config.h
-index 21adcf1..d4f4414 100644
+index 21adcf1..5f60efc 100644
 --- a/pcsx2/Config.h
 +++ b/pcsx2/Config.h
 @@ -9,9 +9,12 @@
@@ -4043,12 +4043,13 @@ index 21adcf1..d4f4414 100644
  		u8 Dithering = 2;
  		u8 MaxAnisotropy = 0;
  		u8 TVShader = 0;
-@@ -940,6 +996,21 @@ struct Pcsx2Config
+@@ -940,6 +996,22 @@ struct Pcsx2Config
  
  		std::string Adapter;
  		std::string HWDumpDirectory;
 +		std::string PS5Look; // PS5: the look's preset: under resources/shaders/slang, or a path of the user's ("" none)
 +		bool PS5SidePicture = false; // PS5: a soft picture beside a picture narrower than the screen
++		bool PS5CompleteFrames = false; // PS5 (after LWTS-Dev's pcsx2-performance): whole frames sent as fields shown without deinterlacing
 +		// PS5 (Crux2): RTE's texture upscaling (GS/Renderers/HW/GSTextureCache_RTE.cpp): the hash cache's textures
 +		// drawn again larger on the GPU. Factor 0 (off), 2, 4 or 6; filter 0 edge-keeping (edge-directed Lanczos-2),
 +		// 1 AMD FSR 1 (EASU), 2 FSR 1 with its sharpening (RCAS), 3 FSRCNN, 4 Real-ESRGAN (always spread);
@@ -4065,7 +4066,7 @@ index 21adcf1..d4f4414 100644
  		std::string SWDumpDirectory;
  
  		GSOptions();
-@@ -1136,6 +1207,10 @@ struct Pcsx2Config
+@@ -1136,6 +1208,10 @@ struct Pcsx2Config
  		static constexpr s8 MIN_EE_CYCLE_RATE = -3;
  		static constexpr s8 MAX_EE_CYCLE_RATE = 3;
  		static constexpr u8 MAX_EE_CYCLE_SKIP = 3;
@@ -4076,7 +4077,7 @@ index 21adcf1..d4f4414 100644
  
  		BITFIELD32()
  		bool
-@@ -1149,6 +1224,20 @@ struct Pcsx2Config
+@@ -1149,6 +1225,20 @@ struct Pcsx2Config
  
  		s8 EECycleRate; // EE cycle rate selector (1.0, 1.5, 2.0)
  		u8 EECycleSkip; // EE Cycle skip factor (0, 1, 2, or 3)
@@ -4097,7 +4098,7 @@ index 21adcf1..d4f4414 100644
  
  		SpeedhackOptions();
  		void LoadSave(SettingsWrapper& conf);
-@@ -1390,6 +1479,19 @@ struct Pcsx2Config
+@@ -1390,6 +1480,19 @@ struct Pcsx2Config
  	SavestateOptions Savestate;
  	SPU2Options SPU2;
  	DEV9Options DEV9;
@@ -4117,7 +4118,7 @@ index 21adcf1..d4f4414 100644
  	USBOptions USB;
  	PadOptions Pad;
  
-@@ -1533,11 +1635,15 @@ namespace EmuFolders
+@@ -1533,11 +1636,15 @@ namespace EmuFolders
  #define CHECK_VU_SIGN_OVERFLOW(vunum) (((vunum) == 0) ? EmuConfig.Cpu.Recompiler.vu0SignOverflow : EmuConfig.Cpu.Recompiler.vu1SignOverflow)
  #define CHECK_VU_UNDERFLOW(vunum) (((vunum) == 0) ? EmuConfig.Cpu.Recompiler.vu0Underflow : EmuConfig.Cpu.Recompiler.vu1Underflow)
  
@@ -11618,7 +11619,7 @@ index 0000000..16d1bcf
 +
 +#endif
 diff --git a/pcsx2/GS/GSState.cpp b/pcsx2/GS/GSState.cpp
-index 317e247..7c53764 100644
+index 317e247..53f84d1 100644
 --- a/pcsx2/GS/GSState.cpp
 +++ b/pcsx2/GS/GSState.cpp
 @@ -6,6 +6,10 @@
@@ -11632,7 +11633,17 @@ index 317e247..7c53764 100644
  
  #include "common/Console.h"
  #include "common/BitUtils.h"
-@@ -225,7 +229,8 @@ void GSState::SetPrimHandlers()
+@@ -199,6 +203,9 @@ void GSState::Reset(bool hardware_reset)
+ 	m_vertex->next = 0;
+ 	m_index->tail = 0;
+ 	m_scanmask_used = 0;
++#ifdef __PROSPERO__
++	m_ps5_display_write_count = 0;
++#endif
+ 	m_texflush_flag = false;
+ 	m_channel_shuffle = false;
+ 	m_dirty_gs_regs = 0;
+@@ -225,7 +232,8 @@ void GSState::SetPrimHandlers()
  	m_fpGIFRegHandlerXYZ[P][2] = &GSState::GIFRegHandlerXYZ2<P, 0, auto_flush>; \
  	m_fpGIFRegHandlerXYZ[P][3] = &GSState::GIFRegHandlerXYZ2<P, 1, auto_flush>; \
  	m_fpGIFPackedRegHandlerSTQRGBAXYZF2[P] = &GSState::GIFPackedRegHandlerSTQRGBAXYZF2<P, auto_flush>; \
@@ -11642,7 +11653,7 @@ index 317e247..7c53764 100644
  
  	SetHandlerXYZ(GS_POINTLIST, true);
  	SetHandlerXYZ(GS_LINELIST, auto_flush);
-@@ -1495,6 +1500,13 @@ void GSState::GIFPackedRegHandlerSTQRGBAXYZF2(const GIFPackedReg* RESTRICT r, u3
+@@ -1495,6 +1503,13 @@ void GSState::GIFPackedRegHandlerSTQRGBAXYZF2(const GIFPackedReg* RESTRICT r, u3
  
  	const GIFPackedReg* RESTRICT r_end = r + size;
  
@@ -11656,7 +11667,7 @@ index 317e247..7c53764 100644
  	while (r < r_end)
  	{
  		const GSVector4i st = GSVector4i::loadl(&r[0].U64[0]);
-@@ -1517,6 +1529,10 @@ void GSState::GIFPackedRegHandlerSTQRGBAXYZF2(const GIFPackedReg* RESTRICT r, u3
+@@ -1517,6 +1532,10 @@ void GSState::GIFPackedRegHandlerSTQRGBAXYZF2(const GIFPackedReg* RESTRICT r, u3
  		r += 3;
  	}
  
@@ -11667,7 +11678,7 @@ index 317e247..7c53764 100644
  	m_q = r[-3].STQ.Q; // remember the last one, STQ outputs this to the temp Q each time
  }
  
-@@ -1529,6 +1545,13 @@ void GSState::GIFPackedRegHandlerSTQRGBAXYZ2(const GIFPackedReg* RESTRICT r, u32
+@@ -1529,6 +1548,13 @@ void GSState::GIFPackedRegHandlerSTQRGBAXYZ2(const GIFPackedReg* RESTRICT r, u32
  
  	const GIFPackedReg* RESTRICT r_end = r + size;
  
@@ -11681,7 +11692,7 @@ index 317e247..7c53764 100644
  	while (r < r_end)
  	{
  		const GSVector4i st = GSVector4i::loadl(&r[0].U64[0]);
-@@ -1550,9 +1573,32 @@ void GSState::GIFPackedRegHandlerSTQRGBAXYZ2(const GIFPackedReg* RESTRICT r, u32
+@@ -1550,9 +1576,32 @@ void GSState::GIFPackedRegHandlerSTQRGBAXYZ2(const GIFPackedReg* RESTRICT r, u32
  		r += 3;
  	}
  
@@ -11714,7 +11725,7 @@ index 317e247..7c53764 100644
  void GSState::GIFPackedRegHandlerNOP(const GIFPackedReg* RESTRICT r, u32 size)
  {
  }
-@@ -1749,6 +1795,12 @@ void GSState::ApplyTEX0(GIFRegTEX0& TEX0)
+@@ -1749,6 +1798,12 @@ void GSState::ApplyTEX0(GIFRegTEX0& TEX0)
  		}
  
  		m_mem.m_clut.Write(m_env.CTXT[i].TEX0, m_env.TEXCLUT);
@@ -11727,7 +11738,7 @@ index 317e247..7c53764 100644
  	}
  
  	u64 mask = 0x1fffffffffull; // TBP0 TBW PSM TW TH TCC TFX
-@@ -1967,7 +2019,12 @@ void GSState::GIFRegHandlerSCANMSK(const GIFReg* RESTRICT r)
+@@ -1967,7 +2022,12 @@ void GSState::GIFRegHandlerSCANMSK(const GIFReg* RESTRICT r)
  	m_env.SCANMSK = r->SCANMSK;
  
  	if (m_env.SCANMSK.MSK & 2)
@@ -11740,7 +11751,7 @@ index 317e247..7c53764 100644
  
  	if (m_prev_env.SCANMSK.MSK != m_env.SCANMSK.MSK)
  		m_dirty_gs_regs |= (1 << DIRTY_REG_SCANMSK);
-@@ -2318,6 +2375,9 @@ void GSState::GIFRegHandlerHWREG(const GIFReg* RESTRICT r)
+@@ -2318,6 +2378,9 @@ void GSState::GIFRegHandlerHWREG(const GIFReg* RESTRICT r)
  
  void GSState::Flush(GSFlushReason reason)
  {
@@ -11750,7 +11761,7 @@ index 317e247..7c53764 100644
  	SetDrawBuffDirty();
  
  	FlushWrite();
-@@ -2328,6 +2388,9 @@ void GSState::Flush(GSFlushReason reason)
+@@ -2328,6 +2391,9 @@ void GSState::Flush(GSFlushReason reason)
  
  void GSState::FlushDraw(GSFlushReason reason)
  {
@@ -11760,7 +11771,7 @@ index 317e247..7c53764 100644
  	FlushWrite();
  
  	if (m_index->tail > 0)
-@@ -2416,11 +2479,12 @@ void GSState::FlushWrite()
+@@ -2416,11 +2482,12 @@ void GSState::FlushWrite()
  			// Just setting the height should be okay...
  			r.w = std::max(r.y + calculated_height, psm_s.bs.y);
  
@@ -11778,7 +11789,7 @@ index 317e247..7c53764 100644
  		}
  	}
  
-@@ -2428,12 +2492,24 @@ void GSState::FlushWrite()
+@@ -2428,12 +2495,24 @@ void GSState::FlushWrite()
  
  	const GSLocalMemory::writeImage wi = GSLocalMemory::m_psm[m_env.BITBLTBUF.DPSM].wi;
  
@@ -11805,7 +11816,7 @@ index 317e247..7c53764 100644
  	if (m_tr.start >= m_tr.total)
  		m_env.TRXDIR.XDIR = 3;
  }
-@@ -2521,19 +2597,30 @@ void GSState::FlushPrim()
+@@ -2521,19 +2600,30 @@ void GSState::FlushPrim()
  		m_texflush_flag = PRIM->TME ? false : m_texflush_flag;
  
  		// internal frame rate detection based on sprite blits to the display framebuffer
@@ -11838,7 +11849,7 @@ index 317e247..7c53764 100644
  
  		const u32 head = vtx_buff.head;
  		const u32 tail = vtx_buff.tail;
-@@ -2588,88 +2675,12 @@ void GSState::FlushPrim()
+@@ -2588,88 +2678,12 @@ void GSState::FlushPrim()
  #endif
  		// Update scissor, it may have been modified by a previous draw
  		m_env.CTXT[PRIM->CTXT].UpdateScissor();
@@ -11933,7 +11944,7 @@ index 317e247..7c53764 100644
  
  		idx_buff.tail = 0;
  		vtx_buff.head = 0;
-@@ -2702,6 +2713,318 @@ void GSState::FlushPrim()
+@@ -2702,6 +2716,336 @@ void GSState::FlushPrim()
  		}
  	}
  }
@@ -12009,6 +12020,24 @@ index 317e247..7c53764 100644
 +			DumpTransferImages();
 +	}
 +
++#ifdef __PROSPERO__
++	// PS5: a draw that may fill a displayed buffer whole (GSState.h, PS5CompleteFrames; after LWTS-Dev's pcsx2-performance).
++	if (!skip_draw && GSConfig.PS5CompleteFrames && m_index->tail == 2 && m_vt.m_primclass == GS_SPRITE_CLASS && PRIM->TME && PRIM->FST &&
++		!PRIM->ABE && !m_scanmask_used && m_ps5_display_write_count < m_ps5_display_writes.size())
++	{
++		const GIFRegTEST& test = m_context->TEST;
++		const GIFRegFRAME& frame = m_context->FRAME;
++		if ((!test.ZTE || test.ZTST == ZTST_ALWAYS) && (!test.ATE || test.ATST == ATST_ALWAYS) && !test.DATE && !frame.FBMSK &&
++			m_vt.m_max.p.y - m_vt.m_min.p.y >= 400.0f && m_vt.m_max.t.y - m_vt.m_min.t.y >= m_vt.m_max.p.y - m_vt.m_min.p.y &&
++			m_vt.m_max.t.y <= static_cast<float>(1u << m_context->TEX0.TH) && m_context->CLAMP.WMT < 2 && m_context->CLAMP.WMS < 2 &&
++			m_vt.m_max.t.x - m_vt.m_min.t.x >= m_vt.m_max.p.x - m_vt.m_min.p.x && m_vt.m_max.t.x <= static_cast<float>(1u << m_context->TEX0.TW))
++		{
++			const GSVector4i rect(static_cast<int>(std::ceil(m_vt.m_min.p.x)), static_cast<int>(std::ceil(m_vt.m_min.p.y)),
++				static_cast<int>(std::floor(m_vt.m_max.p.x)), static_cast<int>(std::floor(m_vt.m_max.p.y)));
++			m_ps5_display_writes[m_ps5_display_write_count++] = {frame.FBP, frame.FBW, frame.PSM, rect.rintersect(m_context->scissor.in)};
++		}
++	}
++#endif
 +	if (!skip_draw)
 +		Draw();
 +
@@ -12252,7 +12281,7 @@ index 317e247..7c53764 100644
  GSVector4i GSState::GetTEX0Rect(const GSDrawingContext& prev_ctx)
  {
  	GSVector4i ret = GSVector4i::zero();
-@@ -2926,23 +3249,12 @@ void GSState::Write(const u8* mem, int len)
+@@ -2926,23 +3270,12 @@ void GSState::Write(const u8* mem, int len)
  
  		r = m_tr.rect;
  
@@ -12281,7 +12310,7 @@ index 317e247..7c53764 100644
  
  		GL_CACHE("Write! %u ...  => 0x%x W:%d F:%s (DIR %d%d), dPos(%d %d) size(%d %d) draw %lld", s_transfer_n,
  				blit.DBP, blit.DBW, GSUtil::GetPSMName(blit.DPSM),
-@@ -2954,12 +3266,21 @@ void GSState::Write(const u8* mem, int len)
+@@ -2954,12 +3287,21 @@ void GSState::Write(const u8* mem, int len)
  			// received all data in one piece, no need to buffer it
  			InvalidateVideoMem(blit, r);
  
@@ -12305,7 +12334,7 @@ index 317e247..7c53764 100644
  			m_env.TRXDIR.XDIR = 3;
  			return;
  		}
-@@ -3000,7 +3321,11 @@ void GSState::InitReadFIFO(u8* mem, int len)
+@@ -3000,7 +3342,11 @@ void GSState::InitReadFIFO(u8* mem, int len)
  		InvalidateLocalMem(m_env.BITBLTBUF, r);
  
  	// Read the image all in one go.
@@ -12317,7 +12346,7 @@ index 317e247..7c53764 100644
  
  	if (GSConfig.SaveTransferImages && GSConfig.ShouldDump(s_n, g_perfmon.GetFrame()))
  	{
-@@ -3349,6 +3674,44 @@ void GSState::ReadbackTextureCache()
+@@ -3349,6 +3695,44 @@ void GSState::ReadbackTextureCache()
  {
  }
  
@@ -12362,7 +12391,7 @@ index 317e247..7c53764 100644
  template void GSState::Transfer<0>(const u8* mem, u32 size);
  template void GSState::Transfer<1>(const u8* mem, u32 size);
  template void GSState::Transfer<2>(const u8* mem, u32 size);
-@@ -3411,8 +3774,43 @@ void GSState::Transfer(const u8* mem, u32 size)
+@@ -3411,8 +3795,43 @@ void GSState::Transfer(const u8* mem, u32 size)
  
  						switch (path.type)
  						{
@@ -12406,7 +12435,7 @@ index 317e247..7c53764 100644
  								u32 reg = 0;
  
  								do
-@@ -3423,6 +3821,10 @@ void GSState::Transfer(const u8* mem, u32 size)
+@@ -3423,6 +3842,10 @@ void GSState::Transfer(const u8* mem, u32 size)
  
  									reg = reg & ((int)(reg - path.nreg) >> 31); // resets reg back to 0 when it becomes equal to path.nreg
  								} while (--total > 0);
@@ -12417,7 +12446,7 @@ index 317e247..7c53764 100644
  							}
  							break;
  							case GIFPath::TYPE_ADONLY: // very common
-@@ -3833,6 +4235,8 @@ void GSState::UpdateVertexKick()
+@@ -3833,6 +4256,8 @@ void GSState::UpdateVertexKick()
  
  	m_fpGIFPackedRegHandlersC[GIF_REG_STQRGBAXYZF2] = m_fpGIFPackedRegHandlerSTQRGBAXYZF2[prim];
  	m_fpGIFPackedRegHandlersC[GIF_REG_STQRGBAXYZ2] = m_fpGIFPackedRegHandlerSTQRGBAXYZ2[prim];
@@ -12426,7 +12455,7 @@ index 317e247..7c53764 100644
  }
  
  static void GrowBuffer(void** pbuff, size_t old_size, size_t new_size, bool vertices)
-@@ -5461,7 +5865,49 @@ __forceinline void GSState::HandleAutoFlush()
+@@ -5461,7 +5886,49 @@ __forceinline void GSState::HandleAutoFlush()
  	// Because one page of the texture gets buffered in the Texture Cache (the PS2's one) if any of those pixels are overwritten, you still read the old data.
  	// So we need to calculate if a page boundary is being crossed for the format it is in and if the same part of the texture being written and read inside the draw.
  	int tex_layer = 0;
@@ -12476,7 +12505,7 @@ index 317e247..7c53764 100644
  	{
  		int  n = 1;
  		u32 buff[3];
-@@ -5868,7 +6314,7 @@ __forceinline void GSState::VertexKick(u32 skip)
+@@ -5868,7 +6335,7 @@ __forceinline void GSState::VertexKick(u32 skip)
  	u32 next = vtx_buff.next;
  	u32 xy_tail = vtx_buff.xy_tail;
  
@@ -12485,7 +12514,7 @@ index 317e247..7c53764 100644
  	{
  		if (GSConfig.UserHacks_Limit24BitDepth == GSLimit24BitDepth::PrioritizeUpper)
  			m_v.XYZ.Z = ((m_v.XYZ.Z >> 8) & ~0xFF) | (m_v.XYZ.Z & 0xFF);
-@@ -6091,11 +6537,8 @@ __forceinline void GSState::VertexKick(u32 skip)
+@@ -6091,11 +6558,8 @@ __forceinline void GSState::VertexKick(u32 skip)
  
  	// Update rectangle for the current draw. Needs exclusive endpoints.
  	const GSVector4i draw_rect = bbox.sra32<4>() + GSVector4i(0, 0, 1, 1);
@@ -12500,7 +12529,7 @@ index 317e247..7c53764 100644
  	constexpr u32 max_vertices = MaxVerticesForPrim(prim);
  	if (max_vertices != 0 && vtx_buff.tail >= max_vertices)
 diff --git a/pcsx2/GS/GSState.h b/pcsx2/GS/GSState.h
-index 3e0b354..13df7e4 100644
+index 3e0b354..ce0d65c 100644
 --- a/pcsx2/GS/GSState.h
 +++ b/pcsx2/GS/GSState.h
 @@ -52,12 +52,15 @@ private:
@@ -12549,7 +12578,26 @@ index 3e0b354..13df7e4 100644
  	bool m_isPackedUV_HackFlag = false;
  	bool m_channel_shuffle = false;
  	bool m_using_temp_z = false;
-@@ -547,6 +572,42 @@ public:
+@@ -308,6 +333,18 @@ public:
+ 
+ 	u32 m_target_offset = 0;
+ 	u8 m_scanmask_used = 0;
++#ifdef __PROSPERO__
++	// PS5 ([EmuCore/GS] PS5CompleteFrames): this field's draws that may have filled a displayed buffer whole: one
++	// opaque, unconditional, textured sprite at least 400 rows tall (a clear or a field stretched to full height is
++	// not one; triangles' bounds prove nothing). GSRenderer::PS5UseCompleteFrame reads and empties them.
++	struct PS5DisplayWrite
++	{
++		u32 base, width, format;
++		GSVector4i rect;
++	};
++	std::array<PS5DisplayWrite, 8> m_ps5_display_writes = {};
++	unsigned m_ps5_display_write_count = 0;
++#endif
+ 	u32 m_dirty_gs_regs = 0;
+ 	int m_backed_up_ctx = 0;
+ 	std::vector<GSUploadQueue> m_draw_transfers;
+@@ -547,6 +584,42 @@ public:
  	template <u32 primclass>
  	void RewriteVerticesIfLargeSTImpl(const GSVector4& large_val, bool check_clamp_mode);
  	void RewriteVerticesIfLargeST(const GSVector4& large_val, bool check_clamp_mode);
@@ -13612,23 +13660,26 @@ index 31d8cc2..fb3e311 100644
 +void PS5NoteTextureMemoryShort();
 +#endif
 diff --git a/pcsx2/GS/Renderers/Common/GSRenderer.cpp b/pcsx2/GS/Renderers/Common/GSRenderer.cpp
-index 35ab6fc..bd73f54 100644
+index 35ab6fc..fd74571 100644
 --- a/pcsx2/GS/Renderers/Common/GSRenderer.cpp
 +++ b/pcsx2/GS/Renderers/Common/GSRenderer.cpp
-@@ -14,6 +14,12 @@
+@@ -14,7 +14,14 @@
  #include "PerformanceMetrics.h"
  #include "pcsx2/Config.h"
  #include "VMManager.h"
+-
 +#ifdef __PROSPERO__
 +#include "ps5_auto_quality.h"
 +#include "ps5_pacing.h"
 +#include "ps5_pgs.h"
 +#include "ps5_ui.h"
 +#endif
- 
++
++#include "common/Console.h"
  #include "common/FileSystem.h"
  #include "common/Image.h"
-@@ -25,6 +31,7 @@
+ #include "common/Path.h"
+@@ -25,6 +32,7 @@
  #include "IconsFontAwesome.h"
  
  #include <algorithm>
@@ -13636,7 +13687,7 @@ index 35ab6fc..bd73f54 100644
  #include <array>
  #include <deque>
  #include <thread>
-@@ -38,6 +45,22 @@ static constexpr std::array<PresentShader, 8> s_tv_shader_indices = {
+@@ -38,6 +46,22 @@ static constexpr std::array<PresentShader, 8> s_tv_shader_indices = {
  	PresentShader::COMPLEX_FILTER, PresentShader::LOTTES_FILTER,
  	PresentShader::SUPERSAMPLE_4xRGSS, PresentShader::SUPERSAMPLE_AUTO};
  
@@ -13659,7 +13710,7 @@ index 35ab6fc..bd73f54 100644
  static std::deque<std::thread> s_screenshot_threads;
  static std::mutex s_screenshot_threads_mutex;
  
-@@ -59,7 +82,148 @@ GSRenderer::GSRenderer()
+@@ -59,10 +83,210 @@ GSRenderer::GSRenderer()
  	s_last_draw_rect = GSVector4::zero();
  }
  
@@ -13805,10 +13856,72 @@ index 35ab6fc..bd73f54 100644
 +#else
  GSRenderer::~GSRenderer() = default;
 +#endif
++
++#ifdef __PROSPERO__
++bool GSRenderer::PS5UseCompleteFrame(int field, bool feedback)
++{
++	const unsigned writes = std::exchange(m_ps5_display_write_count, 0u);
++	const auto& a = PCRTCDisplays.PCRTCDisplays[0];
++	const auto& b = PCRTCDisplays.PCRTCDisplays[1];
++	const int index = a.enabled ? 0 : 1;
++	const auto& circuit = PCRTCDisplays.PCRTCDisplays[index];
++	const auto& regs = m_regs->DISP[index];
++	const GSVector4i rect = circuit.framebufferRect;
++	// One circuit (or both showing the same), a whole frame read (FFMD 0), no feedback, scan mask or doubled rows.
++	const bool full = circuit.enabled && !feedback && !m_scanmask_used && !m_regs->SMODE2.FFMD && !regs.DISPLAY.MAGV &&
++		rect.height() >= 400 && rect.width() > 0 && !PCRTCDisplays.FrameWrap();
++	const bool single = a.enabled != b.enabled || (a.enabled && b.enabled && m_regs->DISP[0].DISPFB.U64 == m_regs->DISP[1].DISPFB.U64 &&
++		m_regs->DISP[0].DISPLAY.U64 == m_regs->DISP[1].DISPLAY.U64);
++	bool covered = false;
++	if (GSConfig.PS5CompleteFrames && GSConfig.InterlaceMode == GSInterlaceMode::Automatic && full && single && isReallyInterlaced() &&
++		m_regs->SMODE2.INT)
++	{
++		for (unsigned i = 0; i < writes && !covered; i++)
++		{
++			const PS5DisplayWrite& w = m_ps5_display_writes[i];
++			covered = w.base == regs.DISPFB.FBP && w.width == regs.DISPFB.FBW && w.format == regs.DISPFB.PSM && w.rect.rcontains(rect);
++		}
++	}
++	if (!covered)
++	{
++		m_ps5_complete_fields = 0;
++	}
++	else
++	{
++		// Double buffering is fine; a repeated parity or a change of either field's layout is not.
++		const PS5FieldLayout layout{regs.DISPLAY.U64, regs.DISPFB.U64, m_regs->SMODE1.U64, m_regs->SYNCV.U64, m_regs->PMODE.U64};
++		const int parity = field & 1;
++		if (m_ps5_last_field == parity || (m_ps5_complete_fields >= 2 && m_ps5_field_layout[parity] != layout))
++			m_ps5_complete_fields = 0;
++		m_ps5_last_field = parity;
++		m_ps5_field_layout[parity] = layout;
++		m_ps5_complete_fields = std::min(m_ps5_complete_fields + 1u, 8u);
++	}
++	const bool direct = m_ps5_complete_fields == 8;
++	if (direct != m_ps5_direct)
++	{
++		// (The adaptive deinterlacers' history is of the other kind of picture.)
++		if (GSTexture* mad = g_gs_device->GetMAD())
++			g_gs_device->ClearRenderTarget(mad, 0);
++		Console.WriteLn("GS: complete frames %s (PS5CompleteFrames)", direct ? "shown as they are" : "deinterlaced again");
++		m_ps5_direct = direct;
++	}
++	return direct;
++}
++#endif
  
  void GSRenderer::Reset(bool hardware_reset)
  {
-@@ -81,6 +245,26 @@ void GSRenderer::UpdateRenderFixes()
++#ifdef __PROSPERO__
++	m_ps5_complete_fields = 0;
++	m_ps5_last_field = -1;
++	m_ps5_direct = false;
++	m_ps5_display_write_count = 0;
++#endif
+ 	// Clear the current display texture.
+ 	if (hardware_reset)
+ 		g_gs_device->ClearCurrent();
+@@ -81,11 +305,36 @@ void GSRenderer::UpdateRenderFixes()
  
  bool GSRenderer::Merge(int field)
  {
@@ -13835,7 +13948,26 @@ index 35ab6fc..bd73f54 100644
  	GSVector2i fs(0, 0);
  	GSTexture* tex[3] = { nullptr, nullptr, nullptr };
  	float tex_scale[3] = { 0.0f, 0.0f, 0.0f };
-@@ -444,7 +628,13 @@ static GSVector4i CalculateDrawSrcRect(const GSTexture* src, const GSVector2i re
+ 	int y_offset[3] = { 0, 0, 0 };
+ 	const bool feedback_merge = m_regs->EXTWRITE.WRITE == 1;
++#ifdef __PROSPERO__
++	const bool ps5_direct = PS5UseCompleteFrame(field, feedback_merge);
++#else
++	constexpr bool ps5_direct = false;
++#endif
+ 
+ 	// Need to do this here, if the user has Anti-Blur enabled, these offsets can get wiped out/changed.
+ 	const bool game_deinterlacing = (PCRTCDisplays.PCRTCDisplays[0].prevFramebufferOffsets.y != PCRTCDisplays.PCRTCDisplays[0].framebufferOffsets.y) !=
+@@ -236,7 +485,7 @@ bool GSRenderer::Merge(int field)
+ 	const u32 c = (m_regs->BGCOLOR.U32[0] & 0x00FFFFFFu) | (m_regs->PMODE.ALP << 24);
+ 	g_gs_device->Merge(tex, src_gs_read, dst, fs, m_regs->PMODE, m_regs->EXTBUF, c);
+ 
+-	if ((tex[0] || tex[1]) && isReallyInterlaced() && GSConfig.InterlaceMode != GSInterlaceMode::Off)
++	if ((tex[0] || tex[1]) && isReallyInterlaced() && GSConfig.InterlaceMode != GSInterlaceMode::Off && !ps5_direct)
+ 	{
+ 		const float offset = is_bob ? (tex[1] ? tex_scale[1] : tex_scale[0]) : 0.0f;
+ 
+@@ -444,7 +693,13 @@ static GSVector4i CalculateDrawSrcRect(const GSTexture* src, const GSVector2i re
  {
  	const GSVector2i size(src->GetSize());
  	const GSVector2 scale = GSVector2(size.x, size.y) / GSVector2(real_size.x, real_size.y).max(GSVector2(0.1f, 0.1f));
@@ -13849,7 +13981,7 @@ index 35ab6fc..bd73f54 100644
  	const int left = static_cast<int>(static_cast<float>(GSConfig.Crop[0] * scale.x) * upscale);
  	const int top = static_cast<int>(static_cast<float>(GSConfig.Crop[1] * scale.y) * upscale);
  	const int right =  size.x - static_cast<int>(static_cast<float>(GSConfig.Crop[2] * scale.x) * upscale);
-@@ -604,7 +794,13 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
+@@ -604,7 +859,13 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
  	const bool fb_sprite_frame = (fb_sprite_blits > 0);
  
  	bool skip_frame = false;
@@ -13864,7 +13996,7 @@ index 35ab6fc..bd73f54 100644
  	{
  		bool is_unique_frame;
  		switch (PerformanceMetrics::GetInternalFPSMethod())
-@@ -633,6 +829,10 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
+@@ -633,6 +894,10 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
  
  	const bool blank_frame = !Merge(field);
  
@@ -13875,7 +14007,7 @@ index 35ab6fc..bd73f54 100644
  	m_last_draw_n = s_n;
  	m_last_transfer_n = s_transfer_n;
  	m_background_blurred = false;
-@@ -659,6 +859,9 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
+@@ -659,6 +924,9 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
  		GSVector4i src_rect;
  		GSVector4 src_uv, draw_rect;
  		GSTexture* current = g_gs_device->GetCurrent();
@@ -13885,7 +14017,7 @@ index 35ab6fc..bd73f54 100644
  		if (current && !blank_frame)
  		{
  			src_rect = CalculateDrawSrcRect(current, m_real_size);
-@@ -668,18 +871,55 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
+@@ -668,18 +936,55 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
  				GetVideoMode() == GSVideoMode::SDTV_480P);
  			s_last_draw_rect = draw_rect;
  
@@ -13944,7 +14076,7 @@ index 35ab6fc..bd73f54 100644
  				}
  				else if (!cas_log_once)
  				{
-@@ -689,8 +929,123 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
+@@ -689,8 +994,123 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
  					cas_log_once = true;
  				}
  			}
@@ -13953,12 +14085,12 @@ index 35ab6fc..bd73f54 100644
 +			// only when PS5Antialias made a picture this frame.)
 +			g_gs_device->PS5NoteAntialiasShown(current);
 +#endif
- 		}
++		}
 +#ifdef __PROSPERO__
 +		else
 +		{
 +			g_gs_device->PS5NoteAntialiasShown(nullptr);
-+		}
+ 		}
 +#endif
 +
 +#ifdef __PROSPERO__
@@ -14068,7 +14200,7 @@ index 35ab6fc..bd73f54 100644
  		if (BeginPresentFrame(false))
  		{
  			if (current && !blank_frame)
-@@ -709,8 +1064,13 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
+@@ -709,8 +1129,13 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
  			GPUPipelineStatistics gpu_stats = g_gs_device->GetAndResetAccumulatedGPUPipelineStatistics();
  			PerformanceMetrics::OnGPUPresent(gpu_time, gpu_stats.vs_invocations, gpu_stats.ps_invocations);
  		}
@@ -14082,7 +14214,7 @@ index 35ab6fc..bd73f54 100644
  	}
  
  	// snapshot
-@@ -774,6 +1134,15 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
+@@ -774,6 +1199,15 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
  					(m_dump_frames == 1) ? TRANSLATE_SV("GS", "single frame") : TRANSLATE_SV("GS", "multi-frame"), compression_str,
  					Path::GetFileName(m_dump->GetPath())),
  				Host::OSD_INFO_DURATION);
@@ -14098,7 +14230,7 @@ index 35ab6fc..bd73f54 100644
  		}
  
  		const bool internal_resolution = (GSConfig.ScreenshotSize >= GSScreenshotSize::InternalResolution);
-@@ -804,7 +1173,18 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
+@@ -804,7 +1238,18 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
  			Host::AddKeyedOSDMessage("GSDump",
  				fmt::format(TRANSLATE_FS("GS", "Saved GS dump to '{}'."), Path::GetFileName(m_dump->GetPath())),
  				Host::OSD_INFO_DURATION);
@@ -14117,7 +14249,7 @@ index 35ab6fc..bd73f54 100644
  		}
  		else if (!last)
  		{
-@@ -960,6 +1340,15 @@ std::string GSGetBaseVideoFilename()
+@@ -960,6 +1405,15 @@ std::string GSGetBaseVideoFilename()
  
  void GSRenderer::StopGSDump()
  {
@@ -14133,7 +14265,7 @@ index 35ab6fc..bd73f54 100644
  	m_snapshot = {};
  	m_dump_frames = 0;
  }
-@@ -1000,7 +1389,11 @@ void GSRenderer::PresentCurrentFrame()
+@@ -1000,7 +1454,11 @@ void GSRenderer::PresentCurrentFrame()
  			GetVideoMode() == GSVideoMode::SDTV_480P);
  		s_last_draw_rect = draw_rect;
  		const bool refresh_blur = !m_background_blurred;
@@ -14145,7 +14277,7 @@ index 35ab6fc..bd73f54 100644
  		m_background_blurred = blur_scale > 0.0f && g_gs_device->GaussianBlur(current, src_uv, draw_rect, blur_scale, refresh_blur);
  	}
  
-@@ -1011,9 +1404,35 @@ void GSRenderer::PresentCurrentFrame()
+@@ -1011,9 +1469,35 @@ void GSRenderer::PresentCurrentFrame()
  			const u64 current_time = Common::Timer::GetCurrentValue();
  			const float shader_time = static_cast<float>(Common::Timer::ConvertValueToSeconds(current_time - m_shader_time_start));
  
@@ -14184,7 +14316,7 @@ index 35ab6fc..bd73f54 100644
  		}
  
  		EndPresentFrame();
-@@ -1037,6 +1456,20 @@ void GSTranslateWindowToDisplayCoordinates(float window_x, float window_y, float
+@@ -1037,6 +1521,20 @@ void GSTranslateWindowToDisplayCoordinates(float window_x, float window_y, float
  	*display_y = rel_y / draw_height;
  }
  
@@ -14206,7 +14338,7 @@ index 35ab6fc..bd73f54 100644
  {
  	s_display_alignment = alignment;
 diff --git a/pcsx2/GS/Renderers/Common/GSRenderer.h b/pcsx2/GS/Renderers/Common/GSRenderer.h
-index b9a2cc7..b2d8d91 100644
+index b9a2cc7..478aa9f 100644
 --- a/pcsx2/GS/Renderers/Common/GSRenderer.h
 +++ b/pcsx2/GS/Renderers/Common/GSRenderer.h
 @@ -7,6 +7,10 @@
@@ -14220,10 +14352,27 @@ index b9a2cc7..b2d8d91 100644
  class GSRenderer : public GSState
  {
  private:
-@@ -26,6 +30,29 @@ private:
+@@ -26,6 +30,46 @@ private:
  	u64 m_last_draw_n = 0;
  	u64 m_last_transfer_n = 0;
  
++#ifdef __PROSPERO__
++	// PS5 ([EmuCore/GS] PS5CompleteFrames, after LWTS-Dev's pcsx2-performance): an interlaced signal whose buffer the
++	// game filled whole for eight fields in a row (alternating, the same layout) is shown as it is, not deinterlaced.
++	struct PS5FieldLayout
++	{
++		u64 display, dispfb, smode1, syncv, pmode;
++		bool operator!=(const PS5FieldLayout& o) const
++		{
++			return display != o.display || dispfb != o.dispfb || smode1 != o.smode1 || syncv != o.syncv || pmode != o.pmode;
++		}
++	};
++	unsigned m_ps5_complete_fields = 0;
++	int m_ps5_last_field = -1;
++	bool m_ps5_direct = false;
++	PS5FieldLayout m_ps5_field_layout[2] = {};
++	bool PS5UseCompleteFrame(int field, bool feedback);
++#endif
 +#ifdef __PROSPERO__
 +	// PS5: frame generation: which picture is due at each refresh, and what was done so far (for
 +	// one line in the log when the game closes).
@@ -25343,7 +25492,7 @@ index 255b6ea..be7ca63 100644
 +#endif
  } // namespace Patch
 diff --git a/pcsx2/Pcsx2Config.cpp b/pcsx2/Pcsx2Config.cpp
-index 51c34b9..0046ba4 100644
+index 51c34b9..a09ec54 100644
 --- a/pcsx2/Pcsx2Config.cpp
 +++ b/pcsx2/Pcsx2Config.cpp
 @@ -367,7 +367,7 @@ void Pcsx2Config::SpeedhackOptions::Set(SpeedHack id, int value)
@@ -25440,12 +25589,13 @@ index 51c34b9..0046ba4 100644
  		OpEqu(Dithering) &&
  		OpEqu(MaxAnisotropy) &&
  		OpEqu(SWExtraThreads) &&
-@@ -904,6 +926,14 @@ bool Pcsx2Config::GSOptions::OptionsAreEqual(const GSOptions& right) const
+@@ -904,6 +926,15 @@ bool Pcsx2Config::GSOptions::OptionsAreEqual(const GSOptions& right) const
  		OpEqu(Adapter) &&
  
  		OpEqu(HWDumpDirectory) &&
 +		OpEqu(PS5Look) &&
 +		OpEqu(PS5SidePicture) &&
++		OpEqu(PS5CompleteFrames) &&
 +		OpEqu(PS5TextureUpscale) &&
 +		OpEqu(PS5TextureUpscaleFilter) &&
 +		OpEqu(PS5TextureUpscaleSharpness) &&
@@ -25455,7 +25605,7 @@ index 51c34b9..0046ba4 100644
  		OpEqu(SWDumpDirectory));
  }
  
-@@ -1071,7 +1101,29 @@ void Pcsx2Config::GSOptions::LoadSave(SettingsWrapper& wrap)
+@@ -1071,7 +1102,29 @@ void Pcsx2Config::GSOptions::LoadSave(SettingsWrapper& wrap)
  	SettingsWrapIntEnumEx(GSDumpCompression, "GSDumpCompression");
  	SettingsWrapIntEnumEx(HWDownloadMode, "HWDownloadMode");
  	SettingsWrapIntEnumEx(CASMode, "CASMode");
@@ -25485,12 +25635,13 @@ index 51c34b9..0046ba4 100644
  	SettingsWrapBitfieldEx(Dithering, "dithering_ps2");
  	SettingsWrapBitfieldEx(MaxAnisotropy, "MaxAnisotropy");
  	SettingsWrapBitfieldEx(SWExtraThreads, "extrathreads");
-@@ -1124,6 +1176,21 @@ void Pcsx2Config::GSOptions::LoadSave(SettingsWrapper& wrap)
+@@ -1124,6 +1177,22 @@ void Pcsx2Config::GSOptions::LoadSave(SettingsWrapper& wrap)
  
  	SettingsWrapEntry(Adapter);
  	SettingsWrapEntry(HWDumpDirectory);
 +	SettingsWrapEntryEx(PS5Look, "Look");
 +	SettingsWrapEntryEx(PS5SidePicture, "SidePicture");
++	SettingsWrapEntryEx(PS5CompleteFrames, "PS5CompleteFrames");
 +	SettingsWrapEntryEx(PS5TextureUpscale, "TextureUpscale");
 +	SettingsWrapEntryEx(PS5TextureUpscaleFilter, "TextureUpscaleFilter");
 +	SettingsWrapEntryEx(PS5TextureUpscaleSharpness, "TextureUpscaleSharpness");
@@ -25507,7 +25658,7 @@ index 51c34b9..0046ba4 100644
  	if (!HWDumpDirectory.empty() && !Path::IsAbsolute(HWDumpDirectory))
  		HWDumpDirectory = Path::Combine(EmuFolders::DataRoot, HWDumpDirectory);
  	SettingsWrapEntry(SWDumpDirectory);
-@@ -1369,7 +1436,13 @@ void Pcsx2Config::DEV9Options::LoadSave(SettingsWrapper& wrap)
+@@ -1369,7 +1438,13 @@ void Pcsx2Config::DEV9Options::LoadSave(SettingsWrapper& wrap)
  			LoadIPHelper(Mask, maskStr);
  			LoadIPHelper(Gateway, gatewayStr);
  			LoadIPHelper(DNS1, dns1Str);
@@ -25521,7 +25672,7 @@ index 51c34b9..0046ba4 100644
  		}
  
  		SettingsWrapEntry(AutoMask);
-@@ -2031,6 +2104,7 @@ void Pcsx2Config::LoadSaveCore(SettingsWrapper& wrap)
+@@ -2031,6 +2106,7 @@ void Pcsx2Config::LoadSaveCore(SettingsWrapper& wrap)
  	GS.LoadSave(wrap);
  	SPU2.LoadSave(wrap);
  	DEV9.LoadSave(wrap);
@@ -25529,7 +25680,7 @@ index 51c34b9..0046ba4 100644
  	Gamefixes.LoadSave(wrap);
  	Profiler.LoadSave(wrap);
  	Savestate.LoadSave(wrap);
-@@ -2410,3 +2484,12 @@ std::string EmuFolders::GetOverridableResourcePath(std::string_view name)
+@@ -2410,3 +2486,12 @@ std::string EmuFolders::GetOverridableResourcePath(std::string_view name)
  
  	return upath;
  }
@@ -31809,6 +31960,46 @@ index 8eccd72..180f2c8 100644
  
  #endif // FPU_RECOMPILE
  
+diff --git a/pcsx2/x86/iMMI.cpp b/pcsx2/x86/iMMI.cpp
+index 8d10bfa..82adca2 100644
+--- a/pcsx2/x86/iMMI.cpp
++++ b/pcsx2/x86/iMMI.cpp
+@@ -2215,15 +2215,27 @@ void recPMADDUW()
+ {
+ 	EE::Profiler.EmitOp(eeOpcode::PMADDUW);
+ 
+-	int info = eeRecompileCodeXMM((((_Rs_) && (_Rt_)) ? XMMINFO_READS : 0) | (((_Rs_) && (_Rt_)) ? XMMINFO_READT : 0) | (_Rd_ ? XMMINFO_WRITED : 0) | XMMINFO_WRITELO | XMMINFO_WRITEHI | XMMINFO_READLO | XMMINFO_READHI);
+-	xSHUF.PS(xRegisterSSE(EEREC_LO), xRegisterSSE(EEREC_HI), 0x88);
+-	xPSHUF.D(xRegisterSSE(EEREC_LO), xRegisterSSE(EEREC_LO), 0xd8); // LO = {LO[0], HI[0], LO[2], HI[2]}
++	// Crux2 (after LWTS-Dev's pcsx2-performance): with rs or rt $zero the product is 0 and neither input is
++	// allocated, so EEREC_S/EEREC_T name no register of this instruction: the sums are HI:LO alone.
++	const bool multiply = _Rs_ && _Rt_;
++	int info = eeRecompileCodeXMM((multiply ? XMMINFO_READS | XMMINFO_READT : 0) | (_Rd_ ? XMMINFO_WRITED : 0) | XMMINFO_WRITELO | XMMINFO_WRITEHI | XMMINFO_READLO | XMMINFO_READHI);
++	xSHUF.PS(xRegisterSSE(EEREC_LO), xRegisterSSE(EEREC_HI), 0x88); // LO = {LO[0], LO[2], HI[0], HI[2]}
+ 	int dst = _Rd_ ? EEREC_D : EEREC_HI;
+-	xPMUL.UDQ(xRegisterSSE(dst), xRegisterSSE(EEREC_S), xRegisterSSE(EEREC_T));
+-	xPADD.Q(xRegisterSSE(dst), xRegisterSSE(EEREC_LO));
+-	// interleave & sign extend
+-	xPSHUF.D(xRegisterSSE(EEREC_LO), xRegisterSSE(dst), 0x88);
+-	xPSHUF.D(xRegisterSSE(EEREC_HI), xRegisterSSE(dst), 0xdd);
++	if (multiply)
++	{
++		xPSHUF.D(xRegisterSSE(EEREC_LO), xRegisterSSE(EEREC_LO), 0xd8); // LO = {LO[0], HI[0], LO[2], HI[2]}
++		xPMUL.UDQ(xRegisterSSE(dst), xRegisterSSE(EEREC_S), xRegisterSSE(EEREC_T));
++		xPADD.Q(xRegisterSSE(dst), xRegisterSSE(EEREC_LO));
++		// interleave & sign extend
++		xPSHUF.D(xRegisterSSE(EEREC_LO), xRegisterSSE(dst), 0x88);
++		xPSHUF.D(xRegisterSSE(EEREC_HI), xRegisterSSE(dst), 0xdd);
++	}
++	else
++	{
++		if (_Rd_)
++			xPSHUF.D(xRegisterSSE(dst), xRegisterSSE(EEREC_LO), 0xd8); // Rd = {LO[0], HI[0], LO[2], HI[2]}
++		xPSHUF.D(xRegisterSSE(EEREC_HI), xRegisterSSE(EEREC_LO), 0xee); // HI = {HI[0], HI[2], ...}
++	}
+ 	xPMOVSX.DQ(xRegisterSSE(EEREC_LO), xRegisterSSE(EEREC_LO));
+ 	xPMOVSX.DQ(xRegisterSSE(EEREC_HI), xRegisterSSE(EEREC_HI));
+ 
 diff --git a/pcsx2/x86/iR3000A.cpp b/pcsx2/x86/iR3000A.cpp
 index d483fc0..c51aea8 100644
 --- a/pcsx2/x86/iR3000A.cpp
@@ -32084,7 +32275,7 @@ index ea33fa9..ff4007d 100644
  			if (m_cfc2_pc != apc)
  				DevCon.WriteLn("CTC2 at %08X paired with CFC2 %08X", apc, m_cfc2_pc);
 diff --git a/pcsx2/x86/ix86-32/iR5900.cpp b/pcsx2/x86/ix86-32/iR5900.cpp
-index 026197c..844ff03 100644
+index 026197c..54a8c5d 100644
 --- a/pcsx2/x86/ix86-32/iR5900.cpp
 +++ b/pcsx2/x86/ix86-32/iR5900.cpp
 @@ -18,6 +18,9 @@
@@ -32115,7 +32306,7 @@ index 026197c..844ff03 100644
  
  #define PC_GETBLOCK(x) PC_GETBLOCK_(x, recLUT)
  
-@@ -92,6 +97,18 @@ static BASEBLOCKEX* s_pCurBlockEx = nullptr;
+@@ -92,6 +97,22 @@ static BASEBLOCKEX* s_pCurBlockEx = nullptr;
  u32 s_nEndBlock = 0; // what pc the current block ends
  u32 s_branchTo;
  static bool s_nBlockFF;
@@ -32125,6 +32316,10 @@ index 026197c..844ff03 100644
 +// skipped to the next event like a one-block wait loop. s_ps5_spin_next: the not-taken address of the block being
 +// compiled when it is such a loop's exit test (0: not one).
 +static bool s_ps5_wait_loop_span = false;
++// Crux2 ([EmuCore/Speedhacks] PS5WaitLoopShifts, off by default; with WaitLoop; after LWTS-Dev's pcsx2-performance):
++// a one-block wait loop may also shift (SLL, SRL, SRA, their doubleword and variable forms), as a loop that tests a
++// status bit by shifting it does; the same rule holds: a register it reads from before the loop is never written.
++static bool s_ps5_wait_loop_shifts = false;
 +#endif
 +bool g_ps5_ee_lean = true;
 +#ifdef __PROSPERO__
@@ -32134,7 +32329,7 @@ index 026197c..844ff03 100644
  
  // save states for branches
  GPR_reg64 s_saveConstRegs[32];
-@@ -638,10 +655,46 @@ static void recReserve()
+@@ -638,10 +659,48 @@ static void recReserve()
  alignas(16) static u16 manual_page[Ps2MemSize::TotalRam >> 12];
  alignas(16) static u8 manual_counter[Ps2MemSize::TotalRam >> 12];
  
@@ -32166,6 +32361,8 @@ index 026197c..844ff03 100644
  	Console.WriteLn(Color_StrongBlack, "EE/iR5900 Recompiler Reset");
 +#ifdef __PROSPERO__
 +	s_ps5_wait_loop_span = Host::GetBoolSettingValue("EmuCore/Speedhacks", "PS5WaitLoopSpan", true);
++	s_ps5_wait_loop_shifts = Host::GetBoolSettingValue("EmuCore/Speedhacks", "PS5WaitLoopShifts", false);
++	Console.WriteLn("EE: wait loops with shifts %s (PS5WaitLoopShifts)", s_ps5_wait_loop_shifts ? "on" : "off");
 +	g_ps5_ee_lean = Host::GetBoolSettingValue("EmuCore/CPU/Recompiler", "PS5LeanEECode", true);
 +	{
 +		// The Big Picture list's choices: off, 256, 1024 or 4096 EE cycles.
@@ -32181,7 +32378,7 @@ index 026197c..844ff03 100644
  
  	if (CHECK_EXTRAMEM != extraRam)
  	{
-@@ -655,7 +708,28 @@ static void recResetRaw()
+@@ -655,7 +714,28 @@ static void recResetRaw()
  	xSetPtr(SysMemory::GetEERec());
  	_DynGen_Dispatchers();
  	vtlb_DynGenDispatchers();
@@ -32210,7 +32407,7 @@ index 026197c..844ff03 100644
  
  	ClearRecLUT(recLutReserve_RAM.data(),
  		Ps2MemSize::ExposedRam + Ps2MemSize::Rom + Ps2MemSize::Rom1 + Ps2MemSize::Rom2);
-@@ -674,7 +748,6 @@ static void recResetRaw()
+@@ -674,7 +754,6 @@ static void recResetRaw()
  	vtlb_ClearLoadStoreInfo();
  
  	g_branch = 0;
@@ -32218,7 +32415,7 @@ index 026197c..844ff03 100644
  
  	memset(manual_page, 0, sizeof(manual_page));
  	memset(manual_counter, 0, sizeof(manual_counter));
-@@ -807,6 +880,10 @@ void R5900::Dynarec::OpcodeImpl::recBREAK()
+@@ -807,6 +886,10 @@ void R5900::Dynarec::OpcodeImpl::recBREAK()
  // Size is in dwords (4 bytes)
  void recClear(u32 addr, u32 size)
  {
@@ -32229,7 +32426,7 @@ index 026197c..844ff03 100644
  	if ((addr) >= maxrecmem || !(recLUT[(addr) >> 16] + (addr & ~0xFFFFUL)))
  		return;
  	addr = HWADDR(addr);
-@@ -1317,11 +1394,6 @@ static u32 scaleblockcycles()
+@@ -1317,11 +1400,6 @@ static u32 scaleblockcycles()
  
  #if 0 // Enable this to get some runtime statistics about the scaling result in practice
  	static u32 scaled_overall = 0, unscaled_overall = 0;
@@ -32241,7 +32438,7 @@ index 026197c..844ff03 100644
  	u32 unscaled = DEFAULT_SCALED_BLOCKS();
  	if (!unscaled) unscaled = 1;
  
-@@ -1341,11 +1413,6 @@ u32 scaleblockcycles_clear()
+@@ -1341,11 +1419,6 @@ u32 scaleblockcycles_clear()
  
  #if 0 // Enable this to get some runtime statistics about the scaling result in practice
  	static u32 scaled_overall = 0, unscaled_overall = 0;
@@ -32253,7 +32450,7 @@ index 026197c..844ff03 100644
  	u32 unscaled = DEFAULT_SCALED_BLOCKS();
  	if (!unscaled) unscaled = 1;
  
-@@ -1388,7 +1455,11 @@ static void iBranchTest(u32 newpc)
+@@ -1388,7 +1461,11 @@ static void iBranchTest(u32 newpc)
  	//    cpuRegs.cycle += blockcycles;
  	//    if ( cpuRegs.cycle > g_nextEventCycle ) { DoEvents(); }
  
@@ -32265,7 +32462,7 @@ index 026197c..844ff03 100644
  	{
  		xMOV(rax, ptr64[&cpuRegs.nextEventCycle]);
  		xADD(ptr64[&cpuRegs.cycle], scaleblockcycles());
-@@ -1401,7 +1472,12 @@ static void iBranchTest(u32 newpc)
+@@ -1401,7 +1478,12 @@ static void iBranchTest(u32 newpc)
  	else
  	{
  		xMOV(rax, ptr64[&cpuRegs.cycle]);
@@ -32279,7 +32476,7 @@ index 026197c..844ff03 100644
  		xMOV(ptr64[&cpuRegs.cycle], rax); // update cycles
  		xSUB(rax, ptr64[&cpuRegs.nextEventCycle]);
  
-@@ -1987,7 +2063,7 @@ static void PreBlockCheck(u32 blockpc)
+@@ -1987,7 +2069,7 @@ static void PreBlockCheck(u32 blockpc)
  			std::fprintf(fp, " %s: %08X%08X%08X%08X", R3000A::disRNameGPR[i], cpuRegs.GPR.r[i].UL[3], cpuRegs.GPR.r[i].UL[2], cpuRegs.GPR.r[i].UL[1], cpuRegs.GPR.r[i].UL[0]);
  		}
  #if 1
@@ -32288,7 +32485,7 @@ index 026197c..844ff03 100644
  		for (int i = 0; i < 32; i++)
  			std::fprintf(fp, " %08X", fpuRegs.fpr[i].UL);
  #endif
-@@ -2023,6 +2099,9 @@ static void PreBlockCheck(u32 blockpc)
+@@ -2023,6 +2105,9 @@ static void PreBlockCheck(u32 blockpc)
  void dyna_block_discard(u32 start, u32 sz)
  {
  	eeRecPerfLog.Write(Color_StrongGray, "Clearing Manual Block @ 0x%08X  [size=%d]", start, sz * 4);
@@ -32298,7 +32495,7 @@ index 026197c..844ff03 100644
  	recClear(start, sz);
  }
  
-@@ -2031,6 +2110,9 @@ void dyna_block_discard(u32 start, u32 sz)
+@@ -2031,6 +2116,9 @@ void dyna_block_discard(u32 start, u32 sz)
  // and the block is re-assigned for write protection.
  void dyna_page_reset(u32 start, u32 sz)
  {
@@ -32308,7 +32505,7 @@ index 026197c..844ff03 100644
  	recClear(start & ~0xfffUL, 0x400);
  	manual_counter[start >> 12]++;
  	mmap_MarkCountedRamPage(start);
-@@ -2189,8 +2271,157 @@ static bool recSkipTimeoutLoop(s32 reg, bool is_timeout_loop)
+@@ -2189,8 +2277,157 @@ static bool recSkipTimeoutLoop(s32 reg, bool is_timeout_loop)
  	return true;
  }
  
@@ -32466,7 +32663,7 @@ index 026197c..844ff03 100644
  	u32 i = 0;
  	u32 willbranch3 = 0;
  
-@@ -2316,6 +2547,13 @@ static void recRecompile(const u32 startpc)
+@@ -2316,6 +2553,13 @@ static void recRecompile(const u32 startpc)
  	const int n1 = isBreakpointNeeded(i);
  	const int n2 = isMemcheckNeeded(i);
  	const int n = std::max<int>(n1, n2);
@@ -32480,7 +32677,36 @@ index 026197c..844ff03 100644
  	if (n != 0)
  	{
  		s_nEndBlock = i + n * 4;
-@@ -2551,6 +2789,19 @@ StartRecomp:
+@@ -2539,6 +2783,28 @@ StartRecomp:
+ 			{
+ 				loads |= 1 << _Rt_;
+ 			}
++#ifdef __PROSPERO__
++			// shifts: by an amount (rs is 0), or by a register (sa is 0)
++			else if (s_ps5_wait_loop_shifts && _Opcode_ == 0 &&
++					 ((((_Funct_ & 074) == 000 || (_Funct_ & 070) == 070) && _Funct_ != 001 && _Funct_ != 071 && _Funct_ != 075 && _Rs_ == 0) ||
++						 (((_Funct_ & 074) == 004 || (_Funct_ & 074) == 024) && _Funct_ != 005 && _Funct_ != 025 && _Sa_ == 0)))
++			{
++				const bool variable = (_Funct_ & 074) == 004 || (_Funct_ & 074) == 024;
++				const u32 inputs = (1u << _Rt_) | (variable ? 1u << _Rs_ : 0u);
++				if ((loads & inputs) == inputs)
++				{
++					loads |= 1 << _Rd_;
++					continue;
++				}
++				else
++					reads |= inputs;
++				if (reads & 1 << _Rd_)
++				{
++					s_nBlockFF = false;
++					break;
++				}
++			}
++#endif
+ 			else
+ 			{
+ 				s_nBlockFF = false;
+@@ -2551,6 +2817,19 @@ StartRecomp:
  		is_timeout_loop = false;
  	}
  

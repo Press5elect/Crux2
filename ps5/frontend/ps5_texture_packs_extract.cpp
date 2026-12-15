@@ -10,6 +10,7 @@
 #include <archive.h>
 #include <archive_entry.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
@@ -333,6 +334,9 @@ Result Extract(const Read& read, const std::string& root, const std::vector<std:
 			unlink(aside.c_str());
 		(void)chmod(path.c_str(), 0666);
 		result.files++;
+		if (const std::string serial = target.substr(0, target.find('/'));
+			std::find(result.serials.begin(), result.serials.end(), serial) == result.serials.end())
+			result.serials.push_back(serial);
 	}
 	archive_read_free(a);
 	if (!spool.empty())

@@ -74,7 +74,7 @@ Games can be launched from the title's own folder, the console's internal or M.2
 
 - **Namco System 246, System 256 and Super System 256** arcade support, based on PCSX2x6. A System 256 DVD title has been tested by the maintainer; other arcade media and game types have not all been tested.
 - **RetroAchievements**, cheats, patches and game-specific fixes.
-- Texture packs, downloaded on the console from the Internet Archive collection and, with **More texture packs** (on by default), from the hosts the PS2 texture pack catalog lists (Google Drive, MEGA, MediaFire, Pixeldrain, Dropbox, GitHub), and Crux2's **Runtime Texture Enhancement (RTE)** texture-upscaling path. Some of the newer filters remain untested in Crux2 on a console and are disabled by default.
+- Texture packs, downloaded on the console from the Internet Archive collection and, with **More texture packs** (on by default), from the PS2 texture pack catalog's packs on the Internet Archive, MEGA, MediaFire and Google Drive, and Crux2's **Runtime Texture Enhancement (RTE)** texture-upscaling path. Some of the newer filters remain untested in Crux2 on a console and are disabled by default.
 - Memory-card management, save-state management, automatic backups and memory-card synchronisation.
 - PS2 network adapter and hard-drive support.
 

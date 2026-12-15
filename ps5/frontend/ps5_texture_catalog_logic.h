@@ -8,12 +8,11 @@
 // PS2 texture packs that exist: one file a pack, with the game's serials, who made it, whether it
 // is free, and where its creator put it. Crux2 reads it (ps5_texture_catalog.cpp) and offers, for a
 // game of the library:
-// - a free pack whose download is a file on a host a console can fetch from without a browser
-//   (Google Drive, MediaFire, MEGA, Pixeldrain, Dropbox, GitHub, the Internet Archive, or a plain
-//   archive address): downloaded and unpacked as the collection's packs are;
-// - any other free pack (free with ads, a folder, a forum thread, a host that needs a browser): its
-//   name, creators and the page to get it from, which the console only shows.
-// Paid packs and packs whose archive has a password are not offered at all.
+// - a free pack whose download is a file on the Internet Archive, MEGA, MediaFire or Google Drive:
+//   downloaded and unpacked as the collection's packs are.
+// No other pack is offered (the owner's decision, 2026-12-15): not paid ones, not ones with a
+// password, not ones on other hosts (Pixeldrain, Dropbox, GitHub, a plain address) and not ones
+// that need a browser. Classify still says what the console could do with each, for the log.
 // A pack whose only copy is the Internet Archive collection Crux2 already offers
 // (archive.org/details/pcsx2-hd-texture-packs) is not offered twice: its creators are named on the
 // collection's pack instead.
@@ -628,14 +627,22 @@ inline Offer Classify(const Entry& e)
 	return o;
 }
 
-/// What Crux2 does with an entry (see the top of this file): paid packs and packs with a password are
-/// not offered; the others the console cannot download are listed with their page.
+/// The hosts a catalog pack is offered from.
+inline bool OfferedHost(Host host)
+{
+	return host == Host::ArchiveOrg || host == Host::Mega || host == Host::MediaFire || host == Host::GoogleDrive;
+}
+
+/// What Crux2 does with an entry (see the top of this file): only a pack the console downloads from
+/// the Internet Archive, MEGA, MediaFire or Google Drive is offered.
 inline Offer OfferFor(const Entry& e)
 {
 	Offer o = Classify(e);
-	const bool password = e.dl_status == "resolved" && e.dl_kind == "file" && !e.dl_url.empty() && !e.dl_password.empty();
-	if (password)
+	if (!o.downloadable || !OfferedHost(o.host))
+	{
 		o.shown = false;
+		o.downloadable = false;
+	}
 	return o;
 }
 } // namespace PS5TextureCatalog

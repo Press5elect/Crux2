@@ -111,6 +111,7 @@ int main(int argc, char** argv)
 		bool partial = false;
 		Expect(CountFiles(root, &partial) == static_cast<size_t>(result.files) && !partial, std::string("every file in place: ") + name);
 		Expect(std::filesystem::is_directory(root + "/SLUS-21376"), std::string("under the serial's folder: ") + name);
+		Expect(result.serials == std::vector<std::string>{"SLUS-21376"}, std::string("the serial's folder named once: ") + name);
 	}
 #ifdef CRUX2_ARCHIVE_CODECS
 	// The codecs the console's libarchive has since 2026-12-14: 7z's LZMA, LZMA2 and bzip2, a .tar.xz
