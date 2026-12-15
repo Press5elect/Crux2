@@ -9,7 +9,7 @@ to do next. Rewrite it in place at the next handover.
 
 - The work branch; everything below is in v1.0.27 (`## v1.0.27 (2026-12-13)` in
   [`CHANGELOG.md`](../../CHANGELOG.md)), squash-merged to main. The last published release is v1.0.26 (2026-12-01).
-- PCSX2 at the pin `cf68d51` plus `ps5/patches/pcsx2/ps5.patch`, which applies to a fresh checkout at
+- PCSX2 at the pin `1c58e78` (moved after v1.0.27 from `cf68d51`) plus `ps5/patches/pcsx2/ps5.patch`, which applies to a fresh checkout at
   the pin. RADV from Mesa `f8990a0` (`radv-crux2`), RTE `630e615`.
 - Last build: release v1.0.27 (identity `ccafa7ff4fb48f3e`, build 169, commit `66b2594`), prepared
   2026-12-13: `dist/release-v1.0.27/`, notes in [`../releases/v1.0.27.md`](../releases/v1.0.27.md); the tag

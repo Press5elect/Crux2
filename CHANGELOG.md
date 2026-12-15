@@ -27,7 +27,12 @@ not shown). The full notes of each published release are in
   pack in the folder (`crux2-packs.txt`), and an empty `replacements` folder is no pack. Packs
   downloaded before this have no note, so they read "not installed: another pack of this game is".
 - Fixed: the EE recompiler's PMADDUW with $zero as a source multiplied whatever two vector registers
-  held instead of adding nothing to HI:LO (after LWTS-Dev's pcsx2-performance).
+  held instead of adding nothing to HI:LO (PCSX2's fix, also in LWTS-Dev's pcsx2-performance).
+- Changed: built on PCSX2 master of 2026-12-15 (`1c58e78`; 40 commits after v1.0.27's): fixes in the EE,
+  VU and IOP recompilers (register allocation, clamping, delay-slot swaps, JALR's link register, DIV's
+  quotient) and interpreters (FPU ACC clamping on MADDA/MSUBA, square roots in single precision, VU
+  register masks, RNEXT), unknown opcodes logged instead of stopping, and Vulkan push descriptors made
+  optional. Save states are unchanged. Not yet tested on a console.
 - Added: Wait Loop Detection With Shifts (Settings > Advanced, off): wait loops that shift a value, as a
   loop testing a status bit does, are skipped to the next event too (after LWTS-Dev's
   pcsx2-performance). Not yet tested on a console.

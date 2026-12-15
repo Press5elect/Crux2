@@ -13,7 +13,12 @@ item is done or something new is learned; delete what no longer applies.
   it has run on a console**; the host tests and the interface crawl pass.
 - After v1.0.26 (2026-12-07, Unreleased): PCSX2's pin moved to master `8f1e37b` (17 commits, `ps5.patch`
   applied without a conflict), then on 2026-12-11 to `cf68d51` (16 more; the one conflict, `VUops.cpp`, is
-  upstream's interpreter sticky-flag fix, which Crux2's accurate VU flags already do: Crux2's side kept) and the SDK's to `88d6e41`; texture upscaling by RTE (below). PS2Recomp is
+  upstream's interpreter sticky-flag fix, which Crux2's accurate VU flags already do: Crux2's side kept) and the SDK's to `88d6e41`; texture upscaling by RTE (below). PCSX2 moved again
+  after v1.0.27, on 2026-12-15, to `1c58e78` (40 commits; five files conflicted: `iMMI.cpp` and
+  `iR5900MultDiv.cpp` were upstream's own fixes of PMADDUW with `$zero` and DIV's quotient, which Crux2 had fixed,
+  upstream's side taken; `FPU.cpp` and `VUops.cpp` keep Crux2's soft-float paths with upstream's `sqrtf` and ACC
+  clamp in the others; `GSDeviceVK.cpp` keeps frame generation's extra pictures on upstream's now optional push
+  descriptors; save states stay 9A5D; not run on a console). PS2Recomp is
   left at `e563698`: its upstream's next commit (`ccc1655`, one commit of 14,000 lines) conflicts with
   def-jam-vendetta-recomp's patch in 16 files, so `check-sources.sh` reports it behind until that patch is
   rebased (crux2recomp's own job). None of it has run on a console. On 2026-12-12 upstream was 26 commits
@@ -777,17 +782,15 @@ Left, with the reason:
   `data/packs/*.yaml` read with libzip and rapidyaml. Of its 1037 packs (2026-12-14), 181 are offered, all
   downloadable on the console; 153 are the collection's (their creators are named on the collection's packs
   instead). `OfferFor` (on `Classify`) offers only a free file on the Internet Archive, MEGA, MediaFire or
-  Google Drive (`OfferedHost`; the owner's decision, 2026-12-15): withdrawn, withheld, serial-less, paid,
-  password, link-only packs and the other hosts are left out. The Pixeldrain, Dropbox, GitHub and plain
-  address resolvers stay in `ps5_texture_catalog*.h/.cpp` (tested, no longer reached), as do the link-only
-  rows in `bp_textures.cpp`.
+  Google Drive (the owner's decision, 2026-12-15): withdrawn, withheld, serial-less, paid, password and
+  link-only packs are left out. The Pixeldrain, Dropbox, GitHub and plain-address hosts were removed
+  (2026-12-15): `HostOf` names only the four. The link-only rows in `bp_textures.cpp` stay, no longer reached.
 - **Hosts** (`ps5_texture_catalog_logic.h`, resolved in `ps5_texture_catalog.cpp`): Google Drive
-  (`drive.usercontent.google.com/download?...&confirm=t`), Pixeldrain (`/api/file/<id>?download`), Dropbox
-  (`dl=1`), MEGA (the `g` API, then AES-128-CTR as the bytes come: `ps5_aes128.h`, checked against FIPS-197
-  and SP 800-38A), MediaFire (the page's download button), GitHub (a release's asset, or the tree's ZIP),
-  the Internet Archive (an item's largest archive). 1drv, gofile and yandex links are page-only. MEGA and
+  (`drive.usercontent.google.com/download?...&confirm=t`), MEGA (the `g` API, then AES-128-CTR as the bytes
+  come: `ps5_aes128.h`, checked against FIPS-197 and SP 800-38A), MediaFire (the page's download button), the
+  Internet Archive (an item's largest archive). MEGA and
   MediaFire packs downloaded and unpacked on the console (2026-12-14, the owner's test of `e2050f9`); Google
-  Drive, Pixeldrain, Dropbox, GitHub and catalog Internet Archive items are untested from the console: a host
+  Drive and catalog Internet Archive items are untested from the console: a host
   that sends a page instead of the file makes the unpacking fail ("not an archive"); a big Google Drive file
   may need its own confirm token.
 - **Archive codecs (2026-12-14)**: the console's libarchive is built with liblzma (the ports' XZ Utils 5.4.6),

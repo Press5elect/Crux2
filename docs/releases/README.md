@@ -6,15 +6,15 @@ stays at the repository's root because the build copies it into the title folder
 
 | Release | Published | Notes | Main points |
 | --- | --- | --- | --- |
-| v1.0.27 | pending | [`v1.0.27.md`](v1.0.27.md) | Texture upscaling on the GPU (RTE: Edge-Keeping, FSR 1, FSRCNN, Real-ESRGAN); older save states converted; two rounds of bug fixes; PCSX2 master of 2026-12-10 |
-| v1.0.26 | pending | [`v1.0.26.md`](v1.0.26.md) | Arcade games (Namco System 246/256, PCSX2x6's code) with a setup guide; PCSX2 master of 2026-11-30 |
-| v1.0.25 | pending | [`v1.0.25.md`](v1.0.25.md) | Graphics memory at 8x no longer runs out (driver frees what the GPU is done with; memory from the top); audio output on its own thread; VU1 state on its own cache lines; fast writes to console storage |
-| v1.0.24 | pending | [`v1.0.24.md`](v1.0.24.md) | The GS thread split in two (reading and drawing), on by default; per-game graphics switches read at each game's start; profile trained again |
-| v1.0.23 | pending | [`v1.0.23.md`](v1.0.23.md) | Interface freezes fixed (memory cards, texture packs, network shares); anti-aliasing per game, SSAA at the chosen resolution; games on the M.2 storage; Driver Core Kept Free on |
+| v1.0.27 | 2026-12-13 | [`v1.0.27.md`](v1.0.27.md) | Texture upscaling on the GPU (RTE: Edge-Keeping, FSR 1, FSRCNN, Real-ESRGAN); older save states converted; two rounds of bug fixes; PCSX2 master of 2026-12-10 |
+| v1.0.26 | 2026-12-01 | [`v1.0.26.md`](v1.0.26.md) | Arcade games (Namco System 246/256, PCSX2x6's code) with a setup guide; PCSX2 master of 2026-11-30 |
+| v1.0.25 | 2026-11-28 | [`v1.0.25.md`](v1.0.25.md) | Graphics memory at 8x no longer runs out (driver frees what the GPU is done with; memory from the top); audio output on its own thread; VU1 state on its own cache lines; fast writes to console storage |
+| v1.0.24 | 2026-11-24 | [`v1.0.24.md`](v1.0.24.md) | The GS thread split in two (reading and drawing), on by default; per-game graphics switches read at each game's start; profile trained again |
+| v1.0.23 | 2026-11-22 | [`v1.0.23.md`](v1.0.23.md) | Interface freezes fixed (memory cards, texture packs, network shares); anti-aliasing per game, SSAA at the chosen resolution; games on the M.2 storage; Driver Core Kept Free on |
 | v1.0.22 | 2026-11-17 | [`v1.0.22.md`](v1.0.22.md) | The graphics thread no longer spends half its time creating textures (two switches, on); about fifty interface bugs fixed; native modules made on Windows; PCSX2 master of 2026-11-17 |
 | v1.0.21 | 2026-11-16 | [`v1.0.21.md`](v1.0.21.md) | A game's settings open at once with many cheat files; the interface asks the emulator for less when a screen opens; covers from a second collection, by serial |
 | v1.0.20 | 2026-11-16 | [`v1.0.20.md`](v1.0.20.md) | The interface laid out anew (Home, the library's filter row, a game's page, the quick menu, settings in eight areas, search and pins); anti-aliasing in one row; the HD texture pack manager; a performance overlay in three sizes. Not yet run on a console |
-| v1.0.19 | pending | [`v1.0.19.md`](v1.0.19.md) | HDR10; network shares set up on the console; light gun (GunCon 2 setup, steady aim, PlayStation Move); trophy pop-ups; texture packs over 10 connections; startup video; recomp kit with the release; PCSX2 v2.9.179 |
+| v1.0.19 | 2026-11-15 | [`v1.0.19.md`](v1.0.19.md) | HDR10; network shares set up on the console; light gun (GunCon 2 setup, steady aim, PlayStation Move); trophy pop-ups; texture packs over 10 connections; startup video; recomp kit with the release; PCSX2 v2.9.179 |
 | v1.0.18 | 2026-11-01 | [`v1.0.18.md`](v1.0.18.md) | Settings > Folders; accurate floating point (FPU, VU0, VU1); MihawkGen frame generation; Show the movement; frame generation fixes at 30 fps and 120 Hz |
 | v1.0.17 | 2026-10-31 | [`v1.0.17.md`](v1.0.17.md) | VRR (experimental); graphics driver on a core of its own; less GS-thread work; Mesa main of 2026-10-31; PCSX2 v2.9.150 (includes the unpublished v1.0.16) |
 | v1.0.15 | 2026-10-25 | [`v1.0.15.md`](v1.0.15.md) | Every setting's description rewritten; version in the top bar; a lost wake-up fixed |
