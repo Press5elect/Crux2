@@ -6,7 +6,7 @@ where Settings > Network > Updates > What's New reads it: keep the `## vX.Y.Z (d
 not shown). The full notes of each published release are in
 [`docs/releases/`](docs/releases/README.md).
 
-## Unreleased
+## v1.0.28 (2026-12-15)
 
 - Added: More Texture Packs (Settings > Games and saves > Texture packs, on): the packs of the PS2
   texture pack catalog (github.com/ps2ktxpak/catalog) that the Internet Archive collection does not have
