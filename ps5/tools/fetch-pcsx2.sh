@@ -18,8 +18,8 @@ ps5=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 root=$(dirname "$ps5")
 vendor="$root/vendor/pcsx2"
 patch="$ps5/patches/pcsx2/ps5.patch"
-# PCSX2 master of 2026-12-15 (1c58e78: interpreter sqrtf, FPU ACC clamp, VU-INT masks and RNEXT, EE-JIT fixes, GS:VK optional push descriptors).
-revision=1c58e78ee9c8459bf8f9be0330863d0d1cd1cae4
+# PCSX2 master of 2026-12-23 (af128f3: MTVU ring buffer deadlock fixes, IPU VDEC and IDEC fixes, GS/HW blend multipass and hazard overlap).
+revision=af128f3b810607ba3484184508bb4266e05be809
 url=https://github.com/PCSX2/pcsx2
 # g_SaveVersion's high half at the pin (pcsx2/SaveState.h). A pin whose PCSX2 has another one saves
 # states older builds cannot read: the step goes into SaveState.h's conversion list (with the code that

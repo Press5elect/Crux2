@@ -16,6 +16,8 @@ not shown). The full notes of each published release are in
 - Changed: USB controllers are read through the console's USB device nodes first, and through its USB
   library when those give nothing.
 - Changed: the console's trophy notifications for achievements were written anew.
+- Changed: PCSX2 is master of 2026-12-23 (af128f3): deadlocks of the VU thread's buffers, the video
+  decoder's error cases and several blending cases are fixed.
 
 ## v1.0.28 (2026-12-15)
 

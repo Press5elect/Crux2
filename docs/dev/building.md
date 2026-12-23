@@ -74,7 +74,7 @@ Where each pin lives, and its value on this branch (the v1.0.18 tree plus b075fe
 
 | Source | Pinned in | Pin |
 | --- | --- | --- |
-| PCSX2 | `ps5/tools/fetch-pcsx2.sh` (`revision=`) | `1c58e78ee9c8` (master of 2026-12-15: EE/VU/IOP interpreter and recompiler fixes, optional push descriptors; `cf68d5193632` in v1.0.27, `8b37ff471f8f` in v1.0.26, `840774630f7a` in v1.0.22 to v1.0.25) |
+| PCSX2 | `ps5/tools/fetch-pcsx2.sh` (`revision=`) | `af128f3b8106` (master of 2026-12-23: MTVU ring buffer, IPU and GS blending fixes; `1c58e78ee9c8` in v1.0.28, `cf68d5193632` in v1.0.27, `8b37ff471f8f` in v1.0.26, `840774630f7a` in v1.0.22 to v1.0.25) |
 | Payload SDK fork | `ps5/tools/setup-sdk.sh` (`sdk_revision=`) | `88d6e41` (over upstream's v0.45 release; `3345cde` in v1.0.26, `b5efad5` over v0.42 before) |
 | PS5_Vulkan | `ps5/tools/bootstrap.sh` (`vulkan_revision=`); the checkout beside this repository is checked against it | `7f492b4` (v1.0.18 was built with `f410e67`) |
 | PS5 Mesa | PS5_Vulkan's `tools/build-radv.sh` (`mesa_revision=`) | `1ba9874` (at PS5_Vulkan `f410e67` and `ace98a9`) |
