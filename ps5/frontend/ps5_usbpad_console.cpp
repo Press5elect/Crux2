@@ -21,14 +21,15 @@
 // Each is opened once when it comes; the HID report descriptor is read then (GET_DESCRIPTOR on the
 // default pipe), and kept while the device stays plugged in.
 //
-// When libSceUsbd cannot be loaded or started, or a pad it found cannot be opened through it, the
-// pads are read through the console's ugen nodes instead (ps5_ugen.h: FreeBSD's own USB ioctls, as
-// Porpoise reads a DolphinBar). The same reports reach the same decoding either way.
+// The console's ugen nodes come first (ps5_ugen.h: FreeBSD's own USB ioctls, as Porpoise reads a
+// DolphinBar); libSceUsbd is asked when they give nothing (FallbackTransport, below). The same
+// reports reach the same decoding either way.
 
 #include "ps5_usbpad.h"
 #include "ps5_keyboard.h" // PS5SystemModules
 #include "ps5_ugen.h"
 
+#include <algorithm>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
@@ -416,14 +417,20 @@ namespace PS5UsbPads
 					k.info.interface_subclass = alt.bInterfaceSubClass;
 					k.info.interface_protocol = alt.bInterfaceProtocol;
 					k.info.interface_number = alt.bInterfaceNumber;
+					// An Xbox 360 interface's own descriptor (type 0x21) says what kind of pad it is.
+					if (xinput && alt.extra && alt.extra_length >= 5 && alt.extra[1] == 0x21)
+						k.info.xbox_subtype = alt.extra[4];
 					if (hid && !PS5UsbPadLogic::IsDualShock3(dd.idVendor, dd.idProduct))
 					{
 						k.info.report_descriptor = ReadReportDescriptor(dev, alt);
-						if (k.info.report_descriptor.empty())
+						// (A PS3 guitar's reports are known without it.)
+						const bool guitar =
+							PS5GuitarLogic::KindOf(dd.idVendor, dd.idProduct, false, 0, false) != PS5GuitarLogic::Kind::None;
+						if (k.info.report_descriptor.empty() && !guitar)
 							continue;
 						const PS5UsbPadLogic::HidLayout layout =
 							PS5UsbPadLogic::ParseReportDescriptor(k.info.report_descriptor.data(), k.info.report_descriptor.size());
-						if (!layout.is_gamepad)
+						if (!layout.is_gamepad && !guitar)
 							continue; // a keyboard, a mouse, a headset's buttons...
 					}
 					k.pad = true;
@@ -507,22 +514,19 @@ namespace PS5UsbPads
 	{
 		void UgenLog(const char* line) { ps5px_log("%s", line); }
 
-		/// libSceUsbd first; ugen when it cannot be used at all, or for a pad it cannot open. The ugen
+		/// The ugen nodes first: other homebrew reads USB guitars through them on consoles, which nobody
+		/// has reported of libSceUsbd. That one is asked too when the nodes cannot be opened, when they
+		/// have shown no pad for a few looks, and for a pad they cannot open. Both number a device by its
+		/// bus and address, so one found through either can be opened through the other. The ugen
 		/// transport's handles are told apart by a high bit.
 		class FallbackTransport final : public Transport
 		{
 		public:
 			bool Start() override
 			{
-				if (m_usbd.Start())
-				{
-					m_usbd_on = true;
-					return true;
-				}
-				ps5px_log("usb pads: libSceUsbd could not be used: trying the ugen nodes");
+				m_looks = 0;
 				m_ugen_on = m_ugen.Start();
-				m_ugen_tried = true;
-				return m_ugen_on;
+				return m_ugen_on || StartUsbd();
 			}
 
 			void Stop() override
@@ -531,34 +535,50 @@ namespace PS5UsbPads
 					m_usbd.Stop();
 				if (m_ugen_on)
 					m_ugen.Stop();
-				m_usbd_on = m_ugen_on = m_ugen_tried = false;
+				m_usbd_on = m_ugen_on = m_usbd_tried = false;
 			}
 
 			bool Enumerate(std::vector<DeviceInfo>* devices) override
 			{
-				return m_usbd_on ? m_usbd.Enumerate(devices) : m_ugen.Enumerate(devices);
+				const bool ugen = m_ugen_on && m_ugen.Enumerate(devices);
+				if (ugen && !devices->empty())
+				{
+					m_looks = 0;
+					if (!m_usbd_on)
+						return true;
+				}
+				else if (m_ugen_on && !m_usbd_tried && ++m_looks == LOOKS_WITHOUT_A_PAD)
+				{
+					ps5px_log("usb pads: no pad through the ugen nodes: asking libSceUsbd too");
+					StartUsbd();
+				}
+				std::vector<DeviceInfo> more;
+				const bool usbd = m_usbd_on && m_usbd.Enumerate(&more);
+				if (!ugen)
+					devices->clear();
+				for (DeviceInfo& d : more)
+				{
+					if (std::none_of(devices->begin(), devices->end(), [&d](const DeviceInfo& have) { return have.id == d.id; }))
+						devices->push_back(std::move(d));
+				}
+				return ugen || usbd;
 			}
 
 			int Open(const DeviceInfo& device) override
 			{
-				if (m_usbd_on)
+				if (m_ugen_on)
 				{
-					const int h = m_usbd.Open(device);
+					const int h = m_ugen.Open(device);
 					if (h >= 0)
-						return h;
-					// Refused through libSceUsbd: the same device's ugen node (bus and address are
-					// the node's numbers, as FreeBSD's libusb has them).
-					if (!m_ugen_tried)
-					{
-						m_ugen_tried = true;
-						m_ugen_on = m_ugen.Start();
-					}
-					if (!m_ugen_on)
-						return -1;
-					ps5px_log("usb pads: %04x:%04x: trying its ugen node", device.vendor, device.product);
+						return h | UGEN;
+					ps5px_log("usb pads: %04x:%04x: trying it through libSceUsbd", device.vendor, device.product);
 				}
-				const int h = m_ugen.Open(device);
-				return h >= 0 ? (h | UGEN) : -1;
+				if (!m_usbd_on && !StartUsbd())
+					return -1;
+				// (It opens what it has listed itself.)
+				std::vector<DeviceInfo> listed;
+				m_usbd.Enumerate(&listed);
+				return m_usbd.Open(device);
 			}
 
 			int Read(int handle, uint8_t* buffer, uint32_t size, uint32_t timeout_ms) override
@@ -587,10 +607,22 @@ namespace PS5UsbPads
 			}
 
 		private:
+			bool StartUsbd()
+			{
+				if (!m_usbd_tried)
+				{
+					m_usbd_tried = true;
+					m_usbd_on = m_usbd.Start();
+				}
+				return m_usbd_on;
+			}
+
 			static constexpr int UGEN = 0x40000000;
+			static constexpr int LOOKS_WITHOUT_A_PAD = 5; // one a second
 			UsbdTransport m_usbd;
 			PS5Ugen::Transport m_ugen{PS5Ugen::ConsoleSysOps(), UgenLog};
-			bool m_usbd_on = false, m_ugen_on = false, m_ugen_tried = false;
+			bool m_usbd_on = false, m_ugen_on = false, m_usbd_tried = false;
+			int m_looks = 0;
 		};
 	} // namespace
 

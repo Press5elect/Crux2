@@ -91,7 +91,16 @@ item is done or something new is learned; delete what no longer applies.
   toast never hides something one needs (the Disc tab's R1 glyph sits close to it with three tabs);
   the skin sheets (shots 71-*) against the television; Change disc from an image to the drive's disc
   and back, and from the drive to an image; L3 in the quick menu on a game's own value.
-- USB controllers (DualShock 3, Xbox 360 pads, guitars and drums): never tried on a console.
+- USB controllers (DualShock 3, Xbox 360 pads, guitars and drums): never tried on a console. They are
+  read through the ugen nodes first now, then libSceUsbd.
+- Guitars (`ps5_guitar_logic.h`, `ps5_guitar_port.cpp`; under USB controllers, off): the PS3, Xbox 360,
+  PS4 and PS5 layouts are from public descriptions and one published capture (a CRKD Les Paul's P3
+  mode), tested on the PC only. To check with a guitar: each fret, the strum both ways, the whammy's
+  whole travel, the tilt, Start and Select; that the first strum in a game puts it on port 1, and that
+  unplugging it or closing the game gives the port back. The boot log has the guitar's first reports
+  ("usb pads: guitar report").
+- The console's trophy notifications were written anew (`ps5_notify.cpp`, `notify_relay.c`): to check,
+  one achievement earned (its notification, picture and sound) and the "notify:" lines of the boot log.
 - VRR has not been tried on a TV that has it.
 - Surround: which console channel each ends up in has not been heard.
 - Online play through the network adapter's DNS presets (PS2 Online, PS Rewired) has not been tried.

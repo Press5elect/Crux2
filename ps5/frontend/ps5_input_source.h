@@ -58,6 +58,9 @@ public:
 	/// controller is connected (ps5_host.cpp).
 	static void AppendGenericBindingMapping(u32 index, InputManager::GenericInputBindingMapping* mapping);
 
+	/// Whether this controller ("SDL-4") is a USB guitar that is plugged in; from any thread.
+	static bool IsGuitar(std::string_view device);
+
 	/// "Leave the game" by holding a combination ([PS5] LeaveGameCombo, LeaveGameHoldSeconds):
 	/// called once the hold is complete and the double buzz has started, with the player (0 for
 	/// SDL-0) who held it. Called on the thread that polls input, while a game runs; the handler

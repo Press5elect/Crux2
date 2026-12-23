@@ -9,6 +9,7 @@
 #include "ps5_usbpad.h"
 #include "ps5_priority.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 
@@ -90,6 +91,42 @@ namespace PS5UsbPads
 			return t.Control(handle, TO_INTERFACE_OUT, HID_SET_REPORT, 0x0201, iface, report.data(), 36) >= 0;
 		}
 	} // namespace
+
+	namespace
+	{
+		PS5GuitarLogic::Kind GuitarKind(const DeviceInfo& d, const PS5UsbPadLogic::HidLayout& layout)
+		{
+			return PS5GuitarLogic::KindOf(d.vendor, d.product,
+				PS5UsbPadLogic::IsXInputInterface(d.interface_class, d.interface_subclass, d.interface_protocol), d.xbox_subtype,
+				layout.uses_report_ids);
+		}
+	} // namespace
+
+	/// A guitar's reports in the boot log: enough of them to see where each fret, the whammy and the
+	/// tilt are, should a guitar send something else than is known of its kind.
+	void Manager::LogReport(Open& o, const uint8_t* data, size_t size)
+	{
+		constexpr uint32_t LOGGED = 60;
+		if (o.reports_logged >= LOGGED)
+			return;
+		if (o.last_report.size() == size)
+		{
+			// The PS3 guitars' sensors and the PS4 and PS5 ones' counters change in every report.
+			const size_t from = o.guitar == PS5GuitarLogic::Kind::Ps4 ? 7 : 12;
+			const size_t compared = o.guitar == PS5GuitarLogic::Kind::Xbox360 ? size : std::min(size, from);
+			const size_t extra = o.guitar == PS5GuitarLogic::Kind::Ps5 ? 41 : 44;
+			const bool ps45 = (o.guitar == PS5GuitarLogic::Kind::Ps4 || o.guitar == PS5GuitarLogic::Kind::Ps5) && size >= extra + 4;
+			if (std::equal(data, data + compared, o.last_report.begin()) &&
+				(!ps45 || std::equal(data + extra, data + extra + 4, o.last_report.begin() + static_cast<std::ptrdiff_t>(extra))))
+				return;
+		}
+		o.last_report.assign(data, data + size);
+		o.reports_logged++;
+		char text[64 * 2 + 1] = {};
+		for (size_t i = 0; i < size && i < 64; i++)
+			std::snprintf(text + i * 2, 3, "%02x", data[i]);
+		USBPAD_LOG("usb pads: guitar report %u (%u bytes): %s", o.reports_logged, static_cast<unsigned>(size), text);
+	}
 
 	Manager::~Manager()
 	{
@@ -222,7 +259,9 @@ namespace PS5UsbPads
 			PS5UsbPadLogic::HidLayout layout;
 			if (d.interface_class == 0x03 && !d.report_descriptor.empty())
 				layout = PS5UsbPadLogic::ParseReportDescriptor(d.report_descriptor.data(), d.report_descriptor.size());
-			const PS5UsbPadLogic::Protocol protocol =
+			const PS5GuitarLogic::Kind guitar = GuitarKind(d, layout);
+			const PS5UsbPadLogic::Protocol protocol = guitar != PS5GuitarLogic::Kind::None ?
+				PS5UsbPadLogic::Protocol::Guitar :
 				PS5UsbPadLogic::ClassifyDevice(d.vendor, d.product, d.interface_class, d.interface_subclass, d.interface_protocol, &layout);
 			if (protocol == PS5UsbPadLogic::Protocol::None)
 				continue;
@@ -263,9 +302,11 @@ namespace PS5UsbPads
 			o.protocol = protocol;
 			o.layout = std::move(layout);
 			o.hid = {};
+			o.guitar = guitar;
 			o.interface_number = d.interface_number;
 			o.output_sent = false;
-			const char* const kind = protocol == PS5UsbPadLogic::Protocol::XInput     ? "Xbox 360 protocol" :
+			const char* const kind = protocol == PS5UsbPadLogic::Protocol::Guitar     ? PS5GuitarLogic::KindName(guitar) :
+									 protocol == PS5UsbPadLogic::Protocol::XInput     ? "Xbox 360 protocol" :
 									 protocol == PS5UsbPadLogic::Protocol::DualShock3 ? "DualShock 3, pressure-sensitive buttons" :
 																						"HID";
 			USBPAD_LOG("usb pads: %04x:%04x (%s) is player %u, %s, %u buttons", d.vendor, d.product,
@@ -277,7 +318,8 @@ namespace PS5UsbPads
 			s.connected = true;
 			s.generation++;
 			s.protocol = protocol;
-			s.name = d.name.empty() ? (protocol == PS5UsbPadLogic::Protocol::XInput     ? "Xbox 360 Controller" :
+			s.name = d.name.empty() ? (protocol == PS5UsbPadLogic::Protocol::Guitar     ? "Guitar" :
+										  protocol == PS5UsbPadLogic::Protocol::XInput     ? "Xbox 360 Controller" :
 										  protocol == PS5UsbPadLogic::Protocol::DualShock3 ? "DualShock 3" :
 																							 "USB Controller") :
 									  d.name;
@@ -315,7 +357,17 @@ namespace PS5UsbPads
 				}
 				if (got == 0)
 					break;
-				if (o.protocol == PS5UsbPadLogic::Protocol::XInput)
+				if (o.protocol == PS5UsbPadLogic::Protocol::Guitar)
+				{
+					LogReport(o, buffer, static_cast<size_t>(got));
+					PS5GuitarLogic::Guitar g;
+					if (PS5GuitarLogic::Decode(o.guitar, buffer, static_cast<size_t>(got), &o.guitar_memory, &g))
+					{
+						mapped = PS5UsbPadLogic::MapGuitar(g);
+						changed = true;
+					}
+				}
+				else if (o.protocol == PS5UsbPadLogic::Protocol::XInput)
 				{
 					changed = PS5UsbPadLogic::DecodeXInputReport(buffer, static_cast<size_t>(got), &mapped) || changed;
 				}

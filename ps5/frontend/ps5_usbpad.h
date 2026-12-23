@@ -7,15 +7,16 @@
 // decoded by ps5_usbpad_logic.h, and handed to the input source as up to four more controllers,
 // SDL-4 to SDL-7. The thread looks for pads that came or went once a second.
 //
-// The console's transport (ps5_usbpad_console.cpp) reads USB devices through the console's
-// libSceUsbd (libusb's interface under Sony's names), which is found while the title runs: the
-// payload SDK has no stub library for it, and a title that imports what the console does not give
-// it does not start. Whether a homebrew title may open a USB device at all had not been tried on
-// a console when this was written (needs proper testing): every step says in the boot log how it
-// went (usb pads: ...), and when one is refused the transport gives up for the session and only
-// the console's own controllers are read. When libSceUsbd cannot be used, or cannot open a pad, the
-// pads are read through the console's ugen nodes instead (ps5_ugen.h). Off by default ([PS5]
-// USBPads; Settings > Controllers > "USB controllers (experimental)").
+// The console's transport (ps5_usbpad_console.cpp) reads USB devices through the console's ugen
+// nodes (ps5_ugen.h), and through its libSceUsbd (libusb's interface under Sony's names) where those
+// give nothing. libSceUsbd is found while the title runs: the payload SDK has no stub library for
+// it, and a title that imports what the console does not give it does not start. Neither has been
+// tried on a console by Crux2 (needs proper testing): every step says in the boot log how it went
+// (usb pads: ...), and when both are refused only the console's own controllers are read. Off by
+// default ([PS5] USBPads; Settings > Controllers > "USB controllers (experimental)").
+//
+// Guitars (ps5_guitar_logic.h) are pads here too, with the frets on a pad's buttons;
+// ps5_guitar_port.h puts one on a PS2 port as a guitar.
 
 #pragma once
 
@@ -44,6 +45,7 @@ namespace PS5UsbPads
 		uint8_t interface_subclass = 0;
 		uint8_t interface_protocol = 0;
 		uint8_t interface_number = 0;
+		uint8_t xbox_subtype = 0; // an Xbox 360 interface's (a guitar's, a drum kit's); 0: not known
 		std::vector<uint8_t> report_descriptor; // HID interfaces only
 		std::string name; // the product string, or empty
 	};
@@ -75,7 +77,7 @@ namespace PS5UsbPads
 		virtual void Close(int handle) = 0;
 	};
 
-	/// The console's transport (libSceUsbd; see above). On the PC, one whose Start() says no.
+	/// The console's transport (see above). On the PC, one whose Start() says no.
 	std::unique_ptr<Transport> CreateConsoleTransport();
 
 	/// What the input source sees of one slot.
@@ -126,6 +128,10 @@ namespace PS5UsbPads
 			PS5UsbPadLogic::Protocol protocol = PS5UsbPadLogic::Protocol::None;
 			PS5UsbPadLogic::HidLayout layout;
 			PS5UsbPadLogic::HidState hid;
+			PS5GuitarLogic::Kind guitar = PS5GuitarLogic::Kind::None;
+			PS5GuitarLogic::Memory guitar_memory;
+			std::vector<uint8_t> last_report; // a guitar's, for the log
+			uint32_t reports_logged = 0;
 			std::array<uint8_t, 2> rumble_sent = {};
 			uint8_t interface_number = 0;
 			bool output_sent = false; // a DualShock 3's light set once
@@ -134,6 +140,7 @@ namespace PS5UsbPads
 		};
 
 		void Rescan();
+		void LogReport(Open& o, const uint8_t* data, size_t size);
 		void Release(uint32_t slot);
 		void ThreadMain();
 

@@ -39,6 +39,7 @@
 #include "../ps5_shares.h"
 #include "../ps5_extras.h"
 #include "../ps5_input_source.h"
+#include "../ps5_guitar_port.h"
 #include "../ps5_jobs.h"
 #include "../ps5_launch.h"
 #include "../ps5_recommend.h"
@@ -2052,7 +2053,7 @@ public:
 			if (si->GetBoolValue("PS5", "USBPads", false))
 			{
 				page.rows.push_back(Action("Map it to a USB controller",
-					"Maps this port to a controller plugged into the console's USB port.",
+					"Maps this port to a controller plugged into the console's USB port. A guitar also makes it a Guitar port.",
 					[this, global] { AutomaticMapping(global, true); }, bp::Option::AllGames));
 			}
 
@@ -4343,7 +4344,6 @@ public:
 		page.rows.push_back(Heading("WHILE PLAYING"));
 		page.rows.push_back(Toggle("Say when an achievement is earned", "Displays popup messages on events such as achievement unlocks and game completion.", "Achievements", "Notifications", true,
 			bp::Option::AllGames));
-		// (From Porpoise 1679c95, GPL-3.0-or-later: ps5_notify.cpp.)
 		page.rows.push_back(Toggle("As the console's trophy notifications",
 			"An achievement earned is announced by the PlayStation 5 itself, as a trophy is: its notification with the badge and the "
 			"trophy sound, the platinum trophy's when every achievement of the game is earned. Off: PCSX2's notice over the game, "
@@ -5006,7 +5006,8 @@ public:
 				"PS5", "USBKeyboard", true, A | bp::Option::Restart));
 			rows.push_back(Toggle("USB controllers (experimental)",
 				"Lets you use controllers plugged into the console's USB ports, such as a DualShock 3, Xbox 360 pads, guitars "
-					"and drums. Experimental.",
+					"and drums. A guitar goes on port 1 when you first strum it in a game, until you unplug it or close the game. "
+					"Experimental.",
 				"PS5", "USBPads", false, A));
 		}
 		else if (w == "saves")
@@ -7143,7 +7144,9 @@ private:
 			bool mapped = false;
 			{
 				const auto lock = Host::GetSettingsLock();
-				mapped = Pad::MapController(*Host::Internal::GetBaseSettingsLayer(), port, InputManager::GetGenericBindingMapping(device));
+				const InputManager::GenericInputBindingMapping mapping = InputManager::GetGenericBindingMapping(device);
+				SettingsInterface& si = *Host::Internal::GetBaseSettingsLayer();
+				mapped = PS5InputSource::IsGuitar(device) ? PS5GuitarPort::Set(si, port, mapping) : Pad::MapController(si, port, mapping);
 			}
 			s_shared_apply.store(true, std::memory_order_release);
 			s_shared_changed.store(true, std::memory_order_release);

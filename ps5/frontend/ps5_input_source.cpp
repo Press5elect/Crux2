@@ -39,6 +39,7 @@
 #include "ps5_keyboard.h"
 #include "ps5_move_source.h"
 #include "ps5_usbpad.h"
+#include "ps5_guitar_port.h"
 
 #include "Config.h"
 #include "Host.h"
@@ -1236,12 +1237,25 @@ void PS5InputSource::PollEvents()
 
 // ------------------------------------------------------------------------------ USB pads
 
+static std::atomic<u32> s_guitars{0}; // bit n: the USB pad n is a guitar
+
+bool PS5InputSource::IsGuitar(std::string_view device)
+{
+	const std::optional<u32> index = IsDeviceIdentifier(device) ? StringUtil::FromChars<u32>(device.substr(4)) : std::nullopt;
+	return index.has_value() && index.value() >= USB_PAD_BASE && index.value() < USB_PAD_BASE + MAX_USB_PADS &&
+		   (s_guitars.load(std::memory_order_acquire) & (1u << (index.value() - USB_PAD_BASE)));
+}
+
 void PS5InputSource::SetUsbConnected(u32 slot, bool connected)
 {
 	UsbPad& usb = m_usb_pads[slot];
 	if (usb.connected == connected)
 		return;
 	const u32 index = USB_PAD_BASE + slot;
+	if (connected && usb.protocol == PS5UsbPadLogic::Protocol::Guitar)
+		s_guitars.fetch_or(1u << slot, std::memory_order_acq_rel);
+	else
+		s_guitars.fetch_and(~(1u << slot), std::memory_order_acq_rel);
 	if (connected)
 	{
 		usb.connected = true;
@@ -1251,6 +1265,8 @@ void PS5InputSource::SetUsbConnected(u32 slot, bool connected)
 	}
 	ApplyUsbState(slot, PS5UsbPadLogic::MappedPad());
 	usb.connected = false;
+	if (usb.protocol == PS5UsbPadLogic::Protocol::Guitar)
+		PS5GuitarPort::Gone(index);
 	InputManager::OnInputDeviceDisconnected(MakeDeviceKey(index), fmt::format("SDL-{}", index));
 }
 
@@ -1260,6 +1276,9 @@ void PS5InputSource::ApplyUsbState(u32 slot, const PS5UsbPadLogic::MappedPad& st
 	const u32 index = USB_PAD_BASE + slot;
 	const PS5UsbPadLogic::MappedPad old = usb.state;
 	usb.state = state;
+	if (usb.protocol == PS5UsbPadLogic::Protocol::Guitar &&
+		(state.buttons & ~old.buttons & ((1u << BUTTON_DPAD_UP) | (1u << BUTTON_DPAD_DOWN))))
+		PS5GuitarPort::Strummed(index);
 
 	// A pad that says how hard its buttons are pressed (the DualShock 3) passes that on: the pad's
 	// button bindings are axis handlers in InputManager, so a value below 1 reaches PadDualshock2 as
@@ -1422,6 +1441,30 @@ bool PS5InputSource::GetGenericBindingMapping(const std::string_view device, Inp
 	// buttons numbered.
 	const u32 i = index.value();
 	const UsbPad& usb = m_usb_pads[i - USB_PAD_BASE];
+	if (usb.protocol == PS5UsbPadLogic::Protocol::Guitar)
+	{
+		// The other way round: each of a PS2 guitar's inputs is on a pad's button (green on R2, and so
+		// on: PadGuitar.cpp's generic names), and MapGuitar says where this guitar's own is.
+		using namespace PS5UsbPadLogic;
+		static constexpr std::pair<GenericInputBinding, u32> inputs[] = {
+			{GenericInputBinding::R2, SDL_SOUTH}, // green
+			{GenericInputBinding::Circle, SDL_EAST}, // red
+			{GenericInputBinding::Triangle, SDL_NORTH}, // yellow
+			{GenericInputBinding::Cross, SDL_WEST}, // blue
+			{GenericInputBinding::Square, SDL_LEFT_SHOULDER}, // orange
+			{GenericInputBinding::L2, SDL_RIGHT_SHOULDER}, // tilt
+			{GenericInputBinding::DPadUp, SDL_DPAD_UP},
+			{GenericInputBinding::DPadDown, SDL_DPAD_DOWN},
+			{GenericInputBinding::DPadLeft, SDL_DPAD_LEFT},
+			{GenericInputBinding::DPadRight, SDL_DPAD_RIGHT},
+			{GenericInputBinding::Select, SDL_BACK},
+			{GenericInputBinding::Start, SDL_START},
+		};
+		for (const auto& [binding, button] : inputs)
+			mapping->emplace_back(binding, fmt::format("SDL-{}/{}", i, s_button_info[button].name));
+		mapping->emplace_back(GenericInputBinding::LeftStickUp, fmt::format("SDL-{}/+{}", i, s_axis_info[SDL_AXIS_RIGHT_TRIGGER].name)); // whammy
+		return true;
+	}
 	for (const AxisInfo& ai : s_axis_info)
 	{
 		if (ai.generic_binding_negative != GenericInputBinding::Unknown)

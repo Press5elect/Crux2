@@ -62,6 +62,7 @@ static const uint8_t s_hid_config[] = {
 static void Config()
 {
 	PadInterface x = ParseConfig(s_x360_config, sizeof(s_x360_config));
+	CHECK(x.xbox_subtype == 0x01);
 	CHECK(x.found && !x.hid && x.number == 0 && x.in_ep == 0x81 && x.out_ep == 0x02 && x.in_size == 32 && x.out_size == 32);
 	PadInterface h = ParseConfig(s_hid_config, sizeof(s_hid_config));
 	CHECK(h.found && h.hid && h.number == 1 && h.in_ep == 0x82 && h.out_ep == 0 && h.report_length == sizeof(s_generic_pad));

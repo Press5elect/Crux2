@@ -29,6 +29,7 @@
 
 #include "platform.h"
 #include "ps5_input_source.h"
+#include "ps5_guitar_port.h"
 #include "ps5_letter_jump.h"
 #include "ps5_disc.h"
 #include "ps5_native.h"
@@ -1589,6 +1590,7 @@ void Host::OnVMDestroyed()
 			LogMemory("after the game");
 		});
 	}
+	PS5GuitarPort::GameClosed();
 	// And the disc drive is the watcher's again, if the game had it.
 	PS5Disc::SetInUse(false);
 	// Its native module goes (with what it ran, for the log).

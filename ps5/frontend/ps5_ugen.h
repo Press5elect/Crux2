@@ -144,6 +144,7 @@ namespace PS5Ugen
 		uint8_t in_ep = 0, out_ep = 0;
 		uint16_t in_size = 0, out_size = 0;
 		uint16_t report_length = 0; // the HID descriptor's report descriptor length (0: not said)
+		uint8_t xbox_subtype = 0; // from an Xbox 360 interface's own descriptor
 	};
 
 	/// The first pad interface of a whole configuration descriptor (as GET_FULL_DESC or GET_DESCRIPTOR
@@ -179,9 +180,13 @@ namespace PS5Ugen
 				cur.hid = cur.cls == 0x03 && !(cur.subclass == 0x01 && (cur.protocol == 0x01 || cur.protocol == 0x02));
 				in_candidate = alt == 0 && (xinput || cur.hid) && (want_number < 0 || cur.number == want_number);
 			}
-			else if (type == 0x21 && blen >= 9 && in_candidate && d[off + 6] == 0x22) // HID: the report descriptor's length
+			else if (type == 0x21 && blen >= 9 && in_candidate && cur.hid && d[off + 6] == 0x22) // HID: the report descriptor's length
 			{
 				cur.report_length = static_cast<uint16_t>(d[off + 7] | (d[off + 8] << 8));
+			}
+			else if (type == 0x21 && blen >= 5 && in_candidate && !cur.hid) // Xbox 360: what kind of pad it is
+			{
+				cur.xbox_subtype = d[off + 4];
 			}
 			else if (type == 5 && blen >= 7 && in_candidate) // an endpoint
 			{
@@ -606,6 +611,7 @@ namespace PS5Ugen
 			k.info.interface_subclass = itf.subclass;
 			k.info.interface_protocol = itf.protocol;
 			k.info.interface_number = itf.number;
+			k.info.xbox_subtype = itf.xbox_subtype;
 			char product[sizeof(info.product) + 1] = {};
 			std::memcpy(product, info.product, sizeof(info.product));
 			k.info.name = product;
@@ -614,13 +620,16 @@ namespace PS5Ugen
 				const uint16_t length = itf.report_length ? itf.report_length : 512;
 				std::vector<uint8_t> desc(length);
 				const int got = Request(fd, 0x81, 0x06, 0x2200, itf.number, desc.data(), length);
-				if (got <= 0)
+				// (A PS3 guitar's reports are known without it.)
+				const bool guitar =
+					PS5GuitarLogic::KindOf(k.vendor, k.product, false, 0, false) != PS5GuitarLogic::Kind::None;
+				if (got <= 0 && !guitar)
 				{
 					Log("usb pads: ugen: %04x:%04x: the HID report descriptor could not be read: %d", k.vendor, k.product, got);
 					return k;
 				}
-				desc.resize(static_cast<size_t>(got));
-				if (!PS5UsbPadLogic::ParseReportDescriptor(desc.data(), desc.size()).is_gamepad)
+				desc.resize(static_cast<size_t>(std::max(got, 0)));
+				if (!guitar && !PS5UsbPadLogic::ParseReportDescriptor(desc.data(), desc.size()).is_gamepad)
 					return k; // a keyboard, a mouse, a headset's buttons...
 				k.info.report_descriptor = std::move(desc);
 			}

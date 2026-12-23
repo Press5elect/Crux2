@@ -22034,6 +22034,33 @@ index eefdd51..365bd2b 100644
  bool SaveStateBase::gifPathFreeze(u32 path)
  {
  
+diff --git a/pcsx2/Host.cpp b/pcsx2/Host.cpp
+index 51fe6f4..e316f60 100644
+--- a/pcsx2/Host.cpp
++++ b/pcsx2/Host.cpp
+@@ -396,3 +396,8 @@ void Host::Internal::SetInputSettingsLayer(SettingsInterface* sif, std::unique_l
+ {
+ 	s_layered_settings_interface.SetLayer(LayeredSettingsInterface::LAYER_INPUT, sif);
+ }
++
++void Host::Internal::SetOverrideSettingsLayer(SettingsInterface* sif, std::unique_lock<std::mutex>& settings_lock)
++{
++	s_layered_settings_interface.SetLayer(LayeredSettingsInterface::LAYER_CMDLINE, sif);
++}
+diff --git a/pcsx2/Host.h b/pcsx2/Host.h
+index 2fd990c..58092f6 100644
+--- a/pcsx2/Host.h
++++ b/pcsx2/Host.h
+@@ -185,6 +185,9 @@ namespace Host
+ 		/// Sets the input profile settings layer. Called by VMManager when the game changes.
+ 		void SetInputSettingsLayer(SettingsInterface* sif, std::unique_lock<std::mutex>& settings_lock);
+ 
++		/// PS5 (Crux2): a layer over all the others, never saved (ps5/frontend/ps5_guitar_port.cpp).
++		void SetOverrideSettingsLayer(SettingsInterface* sif, std::unique_lock<std::mutex>& settings_lock);
++
+ 		/// Implementation to retrieve a translated string.
+ 		s32 GetTranslatedStringImpl(const std::string_view context, const std::string_view msg, char* tbuf, size_t tbuf_space);
+ 	} // namespace Internal
 diff --git a/pcsx2/Host/AudioStream.cpp b/pcsx2/Host/AudioStream.cpp
 index de96b92..dcab924 100644
 --- a/pcsx2/Host/AudioStream.cpp
