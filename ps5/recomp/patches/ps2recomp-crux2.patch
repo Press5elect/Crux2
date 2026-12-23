@@ -1,7 +1,5 @@
-Crux2 mode for PS2Recomp (ran-j/PS2Recomp e5636981a1c9de368f6b71e819c3dc188dfedbf4). Copyright (C) 2026 Press5elect.
+Crux2 mode for PS2Recomp (ran-j/PS2Recomp d21b8ac6cdb50e76e9f5417619cc07d5b4b4dac9). Copyright (C) 2026 Press5elect.
 GPL-3.0-or-later, with the attribution term of Crux2's NOTICE: keep "Crux2 by Press5elect".
-Also, in both modes: MOVZ and MOVN move the low 64 bits only, as the R5900 does (PS2Recomp moved all
-128, so the upper half of the destination took the source's; found by Crux2's interpreter check).
 In Crux2 mode (kit v1.3.3): every MMI instruction, the FPU's arithmetic and the SA instructions are
 emitted as CRUX2_EE(<instruction word>), which Crux2's runtime runs with PCSX2's own interpreter code
 (crux2_ee_interp.h): Crux2's instruction-by-instruction comparison found about 60 of PS2Recomp's
@@ -100,7 +98,7 @@ index 68b0984..e3e5273 100644
      }
  
 diff --git a/ps2xRecomp/src/lib/control_flow_emitter.cpp b/ps2xRecomp/src/lib/control_flow_emitter.cpp
-index 4bf8dc5..fd7600d 100644
+index 0a4322e..98bbcd9 100644
 --- a/ps2xRecomp/src/lib/control_flow_emitter.cpp
 +++ b/ps2xRecomp/src/lib/control_flow_emitter.cpp
 @@ -131,9 +131,12 @@ namespace ps2recomp
@@ -142,7 +140,7 @@ index 4bf8dc5..fd7600d 100644
          const auto relocIt = m_gen.m_relocationCallNames.find(m_branchInst.address);
          if (relocIt == m_gen.m_relocationCallNames.end() || relocIt->second.empty())
          {
-@@ -554,7 +564,10 @@ namespace ps2recomp
+@@ -556,7 +566,10 @@ namespace ps2recomp
      {
          (void)m_function;
          emitResumeFromDelaySlotEntry();
@@ -264,7 +262,7 @@ index 3192e90..edd6891 100644
          if (!instructions.empty() && !lastInstructionWasControlFlow)
          {
 diff --git a/ps2xRecomp/src/lib/ps2_recompiler.cpp b/ps2xRecomp/src/lib/ps2_recompiler.cpp
-index 8c1c7c5..0812727 100644
+index c22ad95..1bfdf68 100644
 --- a/ps2xRecomp/src/lib/ps2_recompiler.cpp
 +++ b/ps2xRecomp/src/lib/ps2_recompiler.cpp
 @@ -1,3 +1,4 @@
@@ -272,7 +270,7 @@ index 8c1c7c5..0812727 100644
  #include "ps2recomp/ps2_recompiler.h"
  #include "ps2recomp/instructions.h"
  #include "ps2recomp/types.h"
-@@ -2221,6 +2222,11 @@ namespace ps2recomp
+@@ -2316,6 +2317,11 @@ namespace ps2recomp
  
      bool PS2Recompiler::isStubFunction(const Function &function) const
      {
@@ -284,20 +282,3 @@ index 8c1c7c5..0812727 100644
          if (m_stubFunctionStarts.contains(function.start))
          {
              return true;
-diff --git a/ps2xRecomp/src/lib/special_translator.cpp b/ps2xRecomp/src/lib/special_translator.cpp
-index b01a937..3e9d62b 100644
---- a/ps2xRecomp/src/lib/special_translator.cpp
-+++ b/ps2xRecomp/src/lib/special_translator.cpp
-@@ -121,9 +121,10 @@ namespace ps2recomp
-         case SPECIAL_SLTU:
-             return fmt::format("SET_GPR_U64(ctx, {}, ((uint64_t)GPR_U64(ctx, {}) < (uint64_t)GPR_U64(ctx, {})) ? 1 : 0);", inst.rd, inst.rs, inst.rt);
-         case SPECIAL_MOVZ:
--            return fmt::format("if (GPR_U64(ctx, {}) == 0) SET_GPR_VEC(ctx, {}, GPR_VEC(ctx, {}));", inst.rt, inst.rd, inst.rs);
-+            // (The R5900's MOVZ and MOVN move the low 64 bits; the upper half of rd stays.)
-+            return fmt::format("if (GPR_U64(ctx, {}) == 0) SET_GPR_U64(ctx, {}, GPR_U64(ctx, {}));", inst.rt, inst.rd, inst.rs);
-         case SPECIAL_MOVN:
--            return fmt::format("if (GPR_U64(ctx, {}) != 0) SET_GPR_VEC(ctx, {}, GPR_VEC(ctx, {}));", inst.rt, inst.rd, inst.rs);
-+            return fmt::format("if (GPR_U64(ctx, {}) != 0) SET_GPR_U64(ctx, {}, GPR_U64(ctx, {}));", inst.rt, inst.rd, inst.rs);
-         case SPECIAL_MFSA:
-             return fmt::format("SET_GPR_U32(ctx, {}, ctx->sa);", inst.rd);
-         case SPECIAL_MTSA:

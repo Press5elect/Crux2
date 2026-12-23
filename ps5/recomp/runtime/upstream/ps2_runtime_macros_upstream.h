@@ -311,6 +311,68 @@ inline float ps2_frsqrt(float a, float b)
     return ps2_fall_normal(a, b, r) ? r : ps2_frsqrt_slow(a, b);
 }
 
+// FCR31 bits as the EE Core Users Manual names them.
+constexpr uint32_t PS2_FCR31_I = 0x00020000u;  // invalid operation
+constexpr uint32_t PS2_FCR31_D = 0x00010000u;  // division by zero
+constexpr uint32_t PS2_FCR31_SI = 0x00000040u; // sticky I
+constexpr uint32_t PS2_FCR31_SD = 0x00000020u; // sticky D
+// Only these FCR31 bits can be written (C, I, D, O, U and the four sticky flags); bits 0 and 24 always read as 1.
+// FCR0 to FCR15 read the FPU revision, FCR16 to FCR31 read FCR31. All measured on hardware (ps2autotests ee_fpu/fcr).
+constexpr uint32_t PS2_FCR31_WRITABLE = 0x0083C078u;
+constexpr uint32_t PS2_FCR31_READ_ONES = 0x01000001u;
+constexpr uint32_t PS2_FCR0_REVISION = 0x00002E30u;
+
+// What CFC1 returns for FCR number fcr, given the stored FCR31.
+inline uint32_t ps2_fcr_read(uint32_t fcr, uint32_t fcr31)
+{
+    return fcr < 16u ? PS2_FCR0_REVISION : ((fcr31 & PS2_FCR31_WRITABLE) | PS2_FCR31_READ_ONES);
+}
+
+// A zero exponent counts as zero, as in the divide helpers above.
+inline bool ps2_fzero(float x)
+{
+    return (std::bit_cast<uint32_t>(x) & PS2_FLOAT_EXP_MASK) == 0u;
+}
+
+// Flags of DIV.S fs / ft: 0/0 sets I and SI, x/0 sets D and SD. I and D are cleared first.
+inline void ps2_fdiv_flags(uint32_t &fcr31, float fs, float ft)
+{
+    fcr31 &= ~(PS2_FCR31_I | PS2_FCR31_D);
+    if (ps2_fzero(ft))
+        fcr31 |= ps2_fzero(fs) ? (PS2_FCR31_I | PS2_FCR31_SI) : (PS2_FCR31_D | PS2_FCR31_SD);
+}
+
+// Flags of SQRT.S ft: a set sign bit sets I and SI. I and D are cleared first.
+inline void ps2_fsqrt_flags(uint32_t &fcr31, float ft)
+{
+    fcr31 &= ~(PS2_FCR31_I | PS2_FCR31_D);
+    if (std::bit_cast<uint32_t>(ft) & PS2_FLOAT_SIGN_MASK)
+        fcr31 |= PS2_FCR31_I | PS2_FCR31_SI;
+}
+
+// Flags of RSQRT.S fs / sqrt(ft): the SQRT.S flags for ft, then the DIV.S zero-divisor flags.
+inline void ps2_frsqrt_flags(uint32_t &fcr31, float fs, float ft)
+{
+    ps2_fsqrt_flags(fcr31, ft);
+    if (ps2_fzero(ft))
+        fcr31 |= ps2_fzero(fs) ? (PS2_FCR31_I | PS2_FCR31_SI) : (PS2_FCR31_D | PS2_FCR31_SD);
+}
+
+// CVT.S.W rounds toward zero: an integer with more than 24 significant bits loses its low bits instead of
+// rounding to the nearest float (0x7FFFFFFF gives 0x4EFFFFFF, not 2^31). Checked against ps2autotests
+// tests/cpu/ee_fpu/convert.expected.
+inline float ps2_cvt_s_w(int32_t value)
+{
+    // Every integer below 2^24 in magnitude is exact as a float.
+    if (static_cast<uint32_t>(value) + 0x01000000u <= 0x02000000u)
+        return static_cast<float>(value);
+    uint32_t magnitude = value < 0 ? 0u - static_cast<uint32_t>(value) : static_cast<uint32_t>(value);
+    const int dropped = std::bit_width(magnitude) - 24;
+    magnitude &= ~((1u << dropped) - 1u);
+    const float truncated = static_cast<float>(magnitude);
+    return value < 0 ? -truncated : truncated;
+}
+
 enum class Ps2VecOp
 {
     Add,
@@ -453,7 +515,11 @@ static inline uint64_t Ps2FastRead64(const uint8_t *rdram, uint32_t addr)
 
 static inline __m128i Ps2FastRead128(const uint8_t *rdram, uint32_t addr)
 {
-    const uint32_t offset = addr & PS2_RAM_MASK;
+    // EE LQ ignores the low 4 bits of the effective address (16-byte
+    // alignment is forced, not faulted). Gen code for LQ lands here, so an
+    // unaligned guest LQ must read the aligned quadword below — Sony's libc
+    // memcpy relies on it (LQ at src+0x00/0x10/0x20/0x30 + QFSRV repair).
+    const uint32_t offset = (addr & ~0xFu) & PS2_RAM_MASK;
     if (!Ps2FastRangeIsContiguous(offset, sizeof(__m128i)))
     {
         alignas(16) uint8_t wrapped[sizeof(__m128i)];
@@ -526,7 +592,9 @@ static inline void Ps2FastWrite64(uint8_t *rdram, uint32_t addr, uint64_t value)
 
 static inline void Ps2FastWrite128(uint8_t *rdram, uint32_t addr, __m128i value)
 {
-    const uint32_t offset = addr & PS2_RAM_MASK;
+    // EE SQ ignores the low 4 bits of the effective address — same as
+    // Ps2FastRead128 above.
+    const uint32_t offset = (addr & ~0xFu) & PS2_RAM_MASK;
     if (!Ps2FastRangeIsContiguous(offset, sizeof(__m128i)))
     {
         alignas(16) uint8_t wrapped[sizeof(__m128i)];
@@ -826,11 +894,79 @@ inline __m128i ps2_u64_to_epi64_pair(uint64_t value)
     return _mm_set1_epi64x(static_cast<long long>(value));
 }
 
-#define PS2_PMFHL_LW(hi, lo) _mm_unpacklo_epi64(ps2_u64_to_epi64_pair(lo), ps2_u64_to_epi64_pair(hi))
-#define PS2_PMFHL_UW(hi, lo) _mm_unpackhi_epi64(ps2_u64_to_epi64_pair(lo), ps2_u64_to_epi64_pair(hi))
-#define PS2_PMFHL_SLW(hi, lo) _mm_packs_epi32(ps2_u64_to_epi64_pair(lo), ps2_u64_to_epi64_pair(hi))
-#define PS2_PMFHL_LH(hi, lo) _mm_shuffle_epi32(_mm_packs_epi32(ps2_u64_to_epi64_pair(lo), ps2_u64_to_epi64_pair(hi)), _MM_SHUFFLE(3, 1, 2, 0))
-#define PS2_PMFHL_SH(hi, lo) _mm_shufflehi_epi16(_mm_shufflelo_epi16(_mm_packs_epi32(ps2_u64_to_epi64_pair(lo), ps2_u64_to_epi64_pair(hi)), _MM_SHUFFLE(3, 1, 2, 0)), _MM_SHUFFLE(3, 1, 2, 0))
+// PMFHL/PMTHL see LO and HI as 128-bit registers: pipeline 0 in bits 0-63 (lo/hi) and pipeline 1 in
+// bits 64-127 (lo1/hi1). PMFHL.LW after MULTU is how EE code reads a full 64-bit product.
+inline int16_t ps2_saturate_s16(uint32_t word)
+{
+    const int32_t value = static_cast<int32_t>(word);
+    return static_cast<int16_t>(value > 0x7FFF ? 0x7FFF : (value < -0x8000 ? -0x8000 : value));
+}
+
+inline int64_t ps2_pmfhl_slw_lane(uint64_t hi, uint64_t lo)
+{
+    const int64_t value = static_cast<int64_t>((static_cast<uint64_t>(static_cast<uint32_t>(hi)) << 32) | static_cast<uint32_t>(lo));
+    if (value >= 0x7FFFFFFFll)
+        return 0x7FFFFFFFll;
+    if (value <= -0x80000000ll)
+        return -0x80000000ll;
+    return static_cast<int32_t>(lo);
+}
+
+template <typename Ctx>
+inline __m128i ps2_pmfhl(const Ctx *ctx, int mode)
+{
+    const uint64_t lanes[4] = {ctx->lo, ctx->hi, ctx->lo1, ctx->hi1};
+    switch (mode)
+    {
+    case 0: // LW
+        return _mm_set_epi32(static_cast<int>(static_cast<uint32_t>(lanes[3])), static_cast<int>(static_cast<uint32_t>(lanes[2])),
+                             static_cast<int>(static_cast<uint32_t>(lanes[1])), static_cast<int>(static_cast<uint32_t>(lanes[0])));
+    case 1: // UW
+        return _mm_set_epi32(static_cast<int>(lanes[3] >> 32), static_cast<int>(lanes[2] >> 32),
+                             static_cast<int>(lanes[1] >> 32), static_cast<int>(lanes[0] >> 32));
+    case 2: // SLW
+        return _mm_set_epi64x(ps2_pmfhl_slw_lane(ctx->hi1, ctx->lo1), ps2_pmfhl_slw_lane(ctx->hi, ctx->lo));
+    case 3: // LH: halfwords 0 and 2 of LO, HI, LO1, HI1
+    {
+        uint16_t h[8];
+        for (int i = 0; i < 4; ++i)
+        {
+            h[i * 2] = static_cast<uint16_t>(lanes[i]);
+            h[i * 2 + 1] = static_cast<uint16_t>(lanes[i] >> 32);
+        }
+        return _mm_set_epi16(static_cast<short>(h[7]), static_cast<short>(h[6]), static_cast<short>(h[5]), static_cast<short>(h[4]),
+                             static_cast<short>(h[3]), static_cast<short>(h[2]), static_cast<short>(h[1]), static_cast<short>(h[0]));
+    }
+    default: // SH: every 32-bit word of LO, HI, LO1, HI1 saturated to 16 bits
+    {
+        int16_t h[8];
+        for (int i = 0; i < 4; ++i)
+        {
+            h[i * 2] = ps2_saturate_s16(static_cast<uint32_t>(lanes[i]));
+            h[i * 2 + 1] = ps2_saturate_s16(static_cast<uint32_t>(lanes[i] >> 32));
+        }
+        return _mm_set_epi16(h[7], h[6], h[5], h[4], h[3], h[2], h[1], h[0]);
+    }
+    }
+}
+
+template <typename Ctx>
+inline void ps2_pmthl_lw(Ctx *ctx, __m128i value)
+{
+    alignas(16) uint32_t words[4];
+    _mm_store_si128(reinterpret_cast<__m128i *>(words), value);
+    ctx->lo = (ctx->lo & 0xFFFFFFFF00000000ull) | words[0];
+    ctx->hi = (ctx->hi & 0xFFFFFFFF00000000ull) | words[1];
+    ctx->lo1 = (ctx->lo1 & 0xFFFFFFFF00000000ull) | words[2];
+    ctx->hi1 = (ctx->hi1 & 0xFFFFFFFF00000000ull) | words[3];
+}
+
+#define PS2_PMFHL_LW(ctx) ps2_pmfhl(ctx, 0)
+#define PS2_PMFHL_UW(ctx) ps2_pmfhl(ctx, 1)
+#define PS2_PMFHL_SLW(ctx) ps2_pmfhl(ctx, 2)
+#define PS2_PMFHL_LH(ctx) ps2_pmfhl(ctx, 3)
+#define PS2_PMFHL_SH(ctx) ps2_pmfhl(ctx, 4)
+#define PS2_PMTHL_LW(ctx, value) ps2_pmthl_lw(ctx, value)
 
 // FPU (COP1) operations
 #define FPU_SET_ACC(ctx, res) (ctx->f_acc = res)
@@ -851,7 +987,7 @@ inline __m128i ps2_u64_to_epi64_pair(uint64_t value)
 #define FPU_TRUNC_W_S(a) ((int32_t)(float)(a))
 #define FPU_CEIL_W_S(a) ((int32_t)ceilf((float)(a)))
 #define FPU_FLOOR_W_S(a) ((int32_t)floorf((float)(a)))
-#define FPU_CVT_S_W(a) ((float)(int32_t)(a))
+#define FPU_CVT_S_W(a) ps2_cvt_s_w((int32_t)(a))
 #define FPU_CVT_S_L(a) ((float)(int64_t)(a))
 #define FPU_CVT_W_S(a) ((int32_t)nearbyintf((float)(a)))
 #define FPU_CVT_L_S(a) ((int64_t)(float)(a))

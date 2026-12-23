@@ -18,6 +18,8 @@ not shown). The full notes of each published release are in
 - Changed: the console's trophy notifications for achievements were written anew.
 - Changed: PCSX2 is master of 2026-12-23 (af128f3): deadlocks of the VU thread's buffers, the video
   decoder's error cases and several blending cases are fixed.
+- Changed: PS2Recomp is at `d21b8ac` (was `e563698`) for native modules: its converter's fixes are taken.
+  Native modules made before keep working; one has to be made again to get them. Not yet tried on a console.
 
 ## v1.0.28 (2026-12-15)
 

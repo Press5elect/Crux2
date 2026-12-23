@@ -53,7 +53,7 @@ import ps2disc  # noqa: E402
 import ps2unpack  # noqa: E402
 
 PS2RECOMP_URL = "https://github.com/ran-j/PS2Recomp.git"
-PS2RECOMP_REVISION = "e5636981a1c9de368f6b71e819c3dc188dfedbf4"
+PS2RECOMP_REVISION = "d21b8ac6cdb50e76e9f5417619cc07d5b4b4dac9"
 
 WINDOWS = os.name == "nt"
 EXE = ".exe" if WINDOWS else ""

@@ -21,12 +21,14 @@ item is done or something new is learned; delete what no longer applies.
   descriptors; save states stay 9A5D; run on the console on 2026-12-15 in the profiling build 139323b8b0082f32: four PS2 games, 27 minutes, both new v1.0.28 settings on, no crash or hang).
   On 2026-12-23 it moved to `af128f3` (42 commits; three files conflicted: `MTGS.cpp`, where upstream now reads a VU
   program's packets in parts and Crux2's wait counters went inside its loop, `Gif_Unit.cpp` and `GSRendererHW.cpp`,
-  both sides kept; save states stay 9A5D; not run on a console). PS2Recomp is
-  left at `e563698`: its upstream's next commit (`ccc1655`, one commit of 14,000 lines) conflicts with
-  def-jam-vendetta-recomp's patch in 16 files, so `check-sources.sh` reports it behind until that patch is
-  rebased (crux2recomp's own job). None of it has run on a console. On 2026-12-12 upstream was 26 commits
-  ahead (`a25c97a`) and the patch conflicted in 18 files (93 places): still held, built with
-  `PS5PX_ALLOW_STALE=1`. paraLLEl-GS moved that day to `e687f14` (Granite `3b24327`): both patches applied
+  both sides kept; save states stay 9A5D; not run on a console).
+  PS2Recomp moved the same day from `e563698` to `d21b8ac` (30 commits; def-jam-vendetta-recomp's patch conflicted in
+  18 files and was rebased, its header says which side each part follows: the converter is all upstream's; the
+  software GS, the SPU2, the IOP's batches and the clock stay the patch's). On the PC: the native-module test
+  gives the same 3,420,184 instructions and 26 checks as before; PS2Recomp's own suite (without its software GS
+  tests, which are written for its own GS; VENDETTA_GS_ASYNC=0) fails 24 of 448 against 23 of 373 before, the two new ones expecting
+  upstream's SPU2 and IOP batches. No game's module has been made with it, and nothing of it has run on a
+  console or in the Windows recomp kit. On 2026-12-12 paraLLEl-GS moved to `e687f14` (Granite `3b24327`): both patches applied
   as they were; `fetch-parallel-gs.sh` now commits def-jam-vendetta-recomp's new files too, so `--export`
   no longer copies them into `ps5.patch`.
 - The pins were moved on 2026-11-15 (PCSX2 master after v2.9.179, PS5_Vulkan
@@ -890,7 +892,7 @@ Left, with the reason:
   the notices entry names main's revision.
 - The recomp kit's three runner files (PS5_Crux2Recomp's `ps5/runner/`, on its `main` since
   2026-11-15) come from kit v1.6.4, older than the
-  runner and Vendetta patches in `crux2recomp/ps5/patches/ps2recomp/` (rebased for PS2Recomp e563698).
+  runner and Vendetta patches in `crux2recomp/ps5/patches/ps2recomp/` (rebased for PS2Recomp d21b8ac).
   The kit is made and its tools start, but no module has been made with it since: check one game on
   Windows and Linux before a release ships it.
 - **Mesa is held at `0618bfe0ffb`** (`ps5/patches/mesa-27/HOLD`, the owner's decision of 2026-11-15).
