@@ -1,6 +1,5 @@
-// Crux2 - the console's own notifications (frontend/ps5_notify.cpp) on the PC: the rich
-// notification's JSON, the relay payload filled in, a stand-in payload loader that receives it,
-// and the plain notification when nothing listens.
+// Crux2 - the console's notices (frontend/ps5_notify.cpp): the JSON, the relay's slot, and the
+// sending to a stand-in payload loader on this machine.
 // SPDX-FileCopyrightText: 2026 Press5elect
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional term (GPL-3.0 section 7(b)): keep the attribution "Crux2 by Press5elect"; see NOTICE.
@@ -10,42 +9,20 @@
 #include "ps5_notify.h"
 
 #include <arpa/inet.h>
-#include <atomic>
+#include <chrono>
 #include <cstdarg>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
 #include <netinet/in.h>
+#include <poll.h>
 #include <string>
 #include <sys/socket.h>
 #include <thread>
 #include <unistd.h>
 #include <vector>
-
-static std::mutex s_mutex;
-static std::vector<std::string> s_plain;
-
-extern "C" {
-void ps5px_log(const char* format, ...)
-{
-	va_list args;
-	va_start(args, format);
-	std::fprintf(stderr, "  log: ");
-	std::vfprintf(stderr, format, args);
-	std::fprintf(stderr, "\n");
-	va_end(args);
-}
-void ps5px_notify(const char* message)
-{
-	const std::lock_guard lock(s_mutex);
-	s_plain.emplace_back(message);
-}
-const char* ps5px_title_dir(void)
-{
-	return "/nowhere";
-}
-}
 
 static int s_failures = 0;
 #define CHECK(condition) \
@@ -58,119 +35,256 @@ static int s_failures = 0;
 		} \
 	} while (0)
 
-static bool Has(const std::string& text, const char* part)
+static std::mutex s_mutex;
+static std::vector<std::string> s_plain; // what ps5px_notify was given
+
+extern "C" void ps5px_log(const char* format, ...)
+{
+	va_list args;
+	va_start(args, format);
+	std::vfprintf(stderr, format, args);
+	va_end(args);
+	std::fputc('\n', stderr);
+}
+extern "C" void ps5px_notify(const char* message)
+{
+	std::lock_guard<std::mutex> lock(s_mutex);
+	s_plain.emplace_back(message);
+}
+extern "C" const char* ps5px_title_dir(void)
+{
+	return "/nonexistent";
+}
+
+namespace
+{
+constexpr uint32_t kCapacity = 16384;
+constexpr size_t kBefore = 5000; // the made-up program's bytes before its slot
+
+bool Has(const std::string& text, const std::string& part)
 {
 	return text.find(part) != std::string::npos;
 }
 
-int main(int argc, char** argv)
+std::string Id(const std::string& json)
 {
-	if (argc < 2)
-		return 2;
-	const std::string work = argv[1];
-	using PS5Notify::Sound;
+	const std::string key = "\"localNotificationId\":\"";
+	const size_t at = json.find(key);
+	return at == std::string::npos ? "" : json.substr(at + key.size(), json.find('"', at + key.size()) - at - key.size());
+}
 
-	// The JSON: the channel, the sound, the picture, the two lines, quoted.
-	const std::string trophy = PS5Notify::Payload("Got \"it\"", "Line\\two\nthree", "https://media.example/Badge/1.png", Sound::Trophy, true,
-		"2026-11-15T10:00:00.000Z", "100000001");
-	CHECK(Has(trophy, "\"channelType\":\"Trophies\""));
-	CHECK(Has(trophy, "\"soundEffect\":\"psfx_trophy_toast\""));
-	CHECK(Has(trophy, "\"icon\":{\"type\":\"Url\",\"parameters\":{\"url\":\"https://media.example/Badge/1.png\"}}"));
-	CHECK(Has(trophy, "\"message\":{\"body\":\"Got \\\"it\\\"\"}"));
-	CHECK(Has(trophy, "\"subMessage\":{\"body\":\"Line\\\\two\\nthree\"}"));
-	CHECK(Has(trophy, "\"localNotificationId\":\"100000001\""));
-	const std::string plainer = PS5Notify::Payload("A", "", "", Sound::Default, false, "x", "1");
-	CHECK(Has(plainer, "\"channelType\":\"ServiceFeedback\""));
-	CHECK(!Has(plainer, "soundEffect"));
-	CHECK(!Has(plainer, "icon"));
-	CHECK(!Has(plainer, "subMessage"));
-	CHECK(Has(PS5Notify::Payload("A", "", "", Sound::Platinum, true, "x", "1"), "psfx_platinum_trophy_toast"));
-	CHECK(Has(PS5Notify::Payload("A", "", "", Sound::Silent, true, "x", "1"), "\"soundEffect\":\"none\""));
+std::string Number(uint32_t n)
+{
+	return std::string(reinterpret_cast<const char*>(&n), sizeof(n));
+}
 
-	// The relay: the marker and its empty room filled in, the rest as it was.
-	const std::string marker = "CRUX2-NOTIFY-RELAY-JSON-V1";
-	std::string relay = std::string(100, 'E') + marker + std::string(16384 - marker.size(), '\0') + std::string(50, 'T');
-	const std::string image = PS5Notify::RelayImage(relay, trophy);
-	CHECK(image.size() == relay.size());
-	CHECK(image.compare(100, trophy.size(), trophy) == 0);
-	CHECK(image[100 + trophy.size()] == '\0');
-	CHECK(image.compare(0, 100, relay, 0, 100) == 0);
-	CHECK(image.compare(image.size() - 50, 50, relay, relay.size() - 50, 50) == 0);
-	CHECK(PS5Notify::RelayImage(relay, std::string(16384, '{')).empty()); // too long
-	CHECK(PS5Notify::RelayImage(std::string(20000, 'x'), trophy).empty()); // no room
-	std::string filled = relay;
-	filled[100 + marker.size() + 10] = 'x'; // the room not empty: not the room
-	CHECK(PS5Notify::RelayImage(filled, trophy).empty());
+std::string MadeUpRelay()
+{
+	std::string program;
+	for (size_t i = 0; i < kBefore; i++)
+		program += static_cast<char>(i * 7);
+	program += std::string("Crux2 notice slot, 16 K") + '\0' + Number(kCapacity) + Number(0) + std::string(kCapacity, '\0');
+	for (size_t i = 0; i < 90000; i++)
+		program += static_cast<char>(i * 13);
+	return program;
+}
 
-	// A stand-in payload loader on a port of the PC's: it reads what is sent until the sender stops
-	// writing, keeps it, and closes, as the loader does when the payload has ended.
-	const int listener = socket(AF_INET, SOCK_STREAM, 0);
-	sockaddr_in address{};
-	address.sin_family = AF_INET;
-	address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-	CHECK(bind(listener, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0);
-	socklen_t length = sizeof(address);
-	CHECK(getsockname(listener, reinterpret_cast<sockaddr*>(&address), &length) == 0);
-	CHECK(listen(listener, 4) == 0);
-	std::vector<std::string> received;
-	std::thread loader([&] {
-		for (int i = 0; i < 2; i++)
-		{
-			const int client = accept(listener, nullptr, nullptr);
-			if (client < 0)
-				return;
-			std::string data;
-			char block[4096];
-			ssize_t got;
-			while ((got = recv(client, block, sizeof(block), 0)) > 0)
-				data.append(block, static_cast<size_t>(got));
-			close(client);
-			const std::lock_guard lock(s_mutex);
-			received.push_back(std::move(data));
-		}
-	});
+void TestJson()
+{
+	// 2026-02-03 04:05:06.007 UTC
+	const int64_t when = 1770091506007;
+	const std::string one = PS5Notify::NoticeJson({"First", "Do it", "https://example.org/b.png", false}, when);
+	const std::string id = Id(one);
+	CHECK(!id.empty() && id.find_first_not_of("0123456789") == std::string::npos);
+	CHECK(one == R"({"rawData":{"viewTemplateType":"InteractiveToastTemplateB","channelType":"Trophies","useCaseId":"IDC",)"
+				 R"("soundEffect":"psfx_trophy_toast","toastOverwriteType":"No","isImmediate":true,"priority":100,)"
+				 R"("viewData":{"icon":{"type":"Url","parameters":{"url":"https://example.org/b.png"}},)"
+				 R"("message":{"body":"First"},"subMessage":{"body":"Do it"}}},)"
+				 R"("createdDateTime":"2026-02-03T04:05:06.007Z","localNotificationId":")" + id + "\"}");
 
-	const std::string relay_path = work + "/notify-relay.elf";
-	if (FILE* const fp = std::fopen(relay_path.c_str(), "wb"))
+	const std::string all = PS5Notify::NoticeJson({"All", "", "/data/x/icon.png", true}, when);
+	CHECK(Has(all, R"("soundEffect":"psfx_platinum_trophy_toast")"));
+	CHECK(Has(all, R"("url":"/data/x/icon.png")"));
+	CHECK(!Has(all, "subMessage"));
+	CHECK(Id(all) != id);
+
+	for (const char* picture : {"", "http://example.org/b.png", "/app0/b.png", "file:///data/b.png", "x/data/b.png"})
 	{
-		std::fwrite(relay.data(), 1, relay.size(), fp);
-		std::fclose(fp);
+		const std::string bare = PS5Notify::NoticeJson({"T", "D", picture, false}, when);
+		CHECK(!Has(bare, "icon") && !Has(bare, "b.png"));
+		CHECK(Has(bare, R"("viewData":{"message":{"body":"T"},"subMessage":{"body":"D"}})"));
 	}
-	setenv("CRUX2_NOTIFY_RELAY", relay_path.c_str(), 1);
-	setenv("CRUX2_NOTIFY_PORT", std::to_string(ntohs(address.sin_port)).c_str(), 1);
-	setenv("CRUX2_NOTIFY_GAP_MS", "50", 1);
 
-	CHECK(PS5Notify::RichState() == -1);
-	CHECK(PS5Notify::AchievementUnlocked("First steps", "Finish the first stage", "https://media.example/Badge/2.png"));
-	CHECK(PS5Notify::AchievementsMastered("Mastered A Game", "10 achievements, 100 points", "ftp://dropped/icon.png"));
-	PS5Notify::Flush(10000);
-	loader.join();
-	close(listener);
-	CHECK(PS5Notify::RichState() == 1);
-	CHECK(received.size() == 2);
-	if (received.size() == 2)
+	const std::string odd = PS5Notify::NoticeJson({"a\"b\\c", "1\n2\t3\x01\x1f \xc3\xa9\xe2\x98\x85", "/data/\"q", false}, when);
+	CHECK(Has(odd, R"("body":"a\"b\\c")"));
+	CHECK(Has(odd, "\"body\":\"1\\u000a2\\u00093\\u0001\\u001f \xc3\xa9\xe2\x98\x85\""));
+	CHECK(Has(odd, R"("url":"/data/\"q")"));
+}
+
+void TestFill()
+{
+	const std::string program = MadeUpRelay(), json = "{\"a\":1}";
+	const std::string filled = PS5Notify::FillRelay(program, json);
+	std::string expected = program;
+	expected.replace(kBefore + 28, 4, Number(static_cast<uint32_t>(json.size())));
+	expected.replace(kBefore + 32, json.size(), json);
+	CHECK(filled.size() == program.size());
+	CHECK(filled == expected);
+	CHECK(PS5Notify::FillRelay(filled, json).empty());              // filled already
+	CHECK(PS5Notify::FillRelay("", json).empty());                  // no slot
+	CHECK(PS5Notify::FillRelay(std::string(9000, 'x'), json).empty());
+	CHECK(PS5Notify::FillRelay(program + program, json).empty());   // which one?
+	CHECK(PS5Notify::FillRelay(program.substr(0, kBefore + 26), json).empty()); // cut off
+	CHECK(PS5Notify::FillRelay(program.substr(0, kBefore + 5000), json).empty());
+	CHECK(PS5Notify::FillRelay(program, "").empty());
+	CHECK(PS5Notify::FillRelay(program, std::string(kCapacity, 'x')).empty()); // no room for its end
+	CHECK(PS5Notify::FillRelay(program, std::string(kCapacity - 1, 'x')).size() == program.size());
+}
+
+// Takes `count` programs, each up to the end of its connection, on a port the system chose.
+class Loader
+{
+public:
+	explicit Loader(int count)
 	{
-		CHECK(received[0].size() == relay.size());
-		CHECK(Has(received[0], "\"body\":\"First steps\""));
-		CHECK(Has(received[0], "psfx_trophy_toast"));
-		CHECK(Has(received[0], "https://media.example/Badge/2.png"));
-		CHECK(Has(received[1], "psfx_platinum_trophy_toast"));
-		CHECK(!Has(received[1], "ftp://")); // an address of another kind is no picture
+		m_fd = socket(AF_INET, SOCK_STREAM, 0);
+		sockaddr_in at{};
+		at.sin_family = AF_INET;
+		at.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+		socklen_t size = sizeof(at);
+		if (bind(m_fd, reinterpret_cast<sockaddr*>(&at), size) != 0 || listen(m_fd, 4) != 0 ||
+			getsockname(m_fd, reinterpret_cast<sockaddr*>(&at), &size) != 0)
+		{
+			std::perror("the stand-in loader");
+			std::exit(1);
+		}
+		port = ntohs(at.sin_port);
+		m_thread = std::thread([this, count] { Run(count); });
+	}
+	void Finish()
+	{
+		m_thread.join();
+		close(m_fd);
+	}
+
+	int port = 0;
+	std::vector<std::string> programs;
+
+private:
+	void Run(int count)
+	{
+		for (int i = 0; i < count; i++)
+		{
+			pollfd p{m_fd, POLLIN, 0};
+			if (poll(&p, 1, 10000) <= 0)
+				return;
+			const int fd = accept(m_fd, nullptr, nullptr);
+			std::string program;
+			char part[4096];
+			ssize_t got;
+			while ((got = read(fd, part, sizeof(part))) > 0)
+				program.append(part, static_cast<size_t>(got));
+			programs.push_back(program);
+			// (the loader's own words are read and ignored; the payload stays a moment)
+			(void)!write(fd, "started\n", 8);
+			std::this_thread::sleep_for(std::chrono::milliseconds(200));
+			close(fd);
+		}
+	}
+
+	int m_fd = -1;
+	std::thread m_thread;
+};
+
+void CheckProgram(const std::string& program, const std::string& relay, const char* title, const char* sound)
+{
+	CHECK(program.size() == relay.size());
+	if (program.size() != relay.size())
+		return;
+	uint32_t length = 0;
+	std::memcpy(&length, program.data() + kBefore + 28, sizeof(length));
+	CHECK(length > 0 && length < kCapacity);
+	const std::string json = program.substr(kBefore + 32, length);
+	CHECK(Has(json, std::string("\"message\":{\"body\":\"") + title + "\"}"));
+	CHECK(Has(json, std::string("\"") + sound + "\""));
+	CHECK(PS5Notify::FillRelay(relay, json) == program); // nothing else was changed
+}
+
+void TestSending(const std::string& work)
+{
+	const std::string relay = MadeUpRelay(), path = work + "/relay.elf";
+	std::FILE* const file = std::fopen(path.c_str(), "wb");
+	CHECK(file && std::fwrite(relay.data(), 1, relay.size(), file) == relay.size());
+	if (file)
+		std::fclose(file);
+	setenv("CRUX2_NOTIFY_RELAY", path.c_str(), 1);
+
+	Loader loader(2);
+	setenv("CRUX2_NOTIFY_PORT", std::to_string(loader.port).c_str(), 1);
+
+	setenv("CRUX2_NOTIFY_OFF", "1", 1);
+	CHECK(!PS5Notify::ConsoleNotificationsOn());
+	CHECK(!PS5Notify::AchievementUnlocked("Off", "", ""));
+	CHECK(!PS5Notify::AchievementsMastered("Off", "", ""));
+	unsetenv("CRUX2_NOTIFY_OFF");
+	CHECK(PS5Notify::ConsoleNotificationsOn());
+
+	// Two, one after the other, neither before the pause after a game's loading.
+	setenv("CRUX2_NOTIFY_GAP_MS", "300", 1);
+	const auto start = std::chrono::steady_clock::now();
+	const auto since = [&] {
+		return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
+	};
+	PS5Notify::AchievementsGameLoaded();
+	CHECK(PS5Notify::AchievementUnlocked("One", "The first", "https://example.org/1.png"));
+	CHECK(PS5Notify::AchievementsMastered("Two", "The second", ""));
+	CHECK(!PS5Notify::WaitUntilSent(0)); // the callers did not wait
+	CHECK(PS5Notify::WaitUntilSent(10000));
+	CHECK(since() >= 600);
+	loader.Finish();
+	CHECK(loader.programs.size() == 2);
+	if (loader.programs.size() == 2)
+	{
+		CheckProgram(loader.programs[0], relay, "One", "psfx_trophy_toast");
+		CheckProgram(loader.programs[1], relay, "Two", "psfx_platinum_trophy_toast");
 	}
 	CHECK(s_plain.empty());
 
-	// Nothing listens any more: the text goes out plain, and from then on PCSX2 draws its own.
-	PS5Notify::Rich("Second", "Its line", "", Sound::Trophy, true);
-	PS5Notify::Flush(10000);
-	CHECK(PS5Notify::RichState() == 0);
-	CHECK(s_plain.size() == 1 && s_plain[0] == "Second\nIts line");
-	CHECK(!PS5Notify::AchievementUnlocked("Third", "", ""));
+	// Nobody listens there now. More than the backlog holds: the rest is refused, and what was
+	// taken comes as plain text, in order.
+	setenv("CRUX2_NOTIFY_GAP_MS", "100", 1);
+	PS5Notify::AchievementsGameLoaded();
+	std::vector<std::string> taken;
+	for (int i = 0; i < 100; i++)
+	{
+		const std::string title = "N" + std::to_string(i);
+		if (PS5Notify::AchievementUnlocked(title, i == 1 ? "" : "text", ""))
+			taken.push_back(i == 1 ? title : title + "\ntext");
+	}
+	CHECK(taken.size() > 2 && taken.size() < 100);
+	CHECK(PS5Notify::WaitUntilSent(30000));
+	{
+		std::lock_guard<std::mutex> lock(s_mutex);
+		CHECK(s_plain == taken);
+	}
+	CHECK(!PS5Notify::AchievementUnlocked("Later", "", ""));
+	CHECK(!PS5Notify::AchievementsMastered("Later", "", ""));
+	CHECK(PS5Notify::WaitUntilSent(0));
+	std::lock_guard<std::mutex> lock(s_mutex);
+	CHECK(s_plain.size() == taken.size());
+}
+} // namespace
 
-	// The setting off: never the console's.
-	setenv("CRUX2_NOTIFY_OFF", "1", 1);
-	CHECK(!PS5Notify::ConsoleNotificationsOn());
-
-	if (s_failures == 0)
-		std::printf("notifications: all checks passed\n");
-	return s_failures == 0 ? 0 : 1;
+int main(int argc, char** argv)
+{
+	if (argc != 2)
+	{
+		std::fprintf(stderr, "usage: notify_test <work folder>\n");
+		return 2;
+	}
+	TestJson();
+	TestFill();
+	TestSending(argv[1]);
+	std::printf("%s\n", s_failures ? "FAILED" : "ok");
+	return s_failures ? 1 : 0;
 }

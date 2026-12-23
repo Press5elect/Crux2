@@ -65,7 +65,8 @@
 				"eboot.bin",
 				"sce_sys/param.json",
 				"symbols.txt",
-				"write-broker.elf"
+				"write-broker.elf",
+				"notify-relay.elf"
 			],
 			"source": {
 				"url": "the source archive that comes with this package",
@@ -1267,14 +1268,13 @@
 		},
 		{
 			"id": "porpoise-system",
-			"name": "Project Porpoise's system code: the console's rich notifications (src/porpoise_notify.cpp, 1679c95) and their relay payload (tools/notify-relay/notify_relay.c), after PS5SX2's design (ps5/coreorbis/orbis-shims/ProsperoNotify.cpp and notify-relay, by Spyros), in ps5/frontend/ps5_notify.cpp and ps5/elevation/notify-relay/notify_relay.c; the launch arguments (src/porpoise_forward.hpp, 839dfda, fcb4fd0) in ps5/frontend/ps5_launch.h; the recommended settings per game, fetched once a day (src/ui_recommend.hpp, 35e1dab, 1880404) in ps5/frontend/ps5_recommend.cpp; screenshots (src/porpoise_shots.cpp) in ps5/frontend/ps5_shots.cpp; a folder's read error taken as a failure (its pull request 38, b6ea998) in ps5/frontend/ps5_backup.cpp; and the payload loader asked again for a few seconds (8452ecb, 69f569f) in ps5/elevation/elevation.cpp",
+			"name": "Project Porpoise's system code: the launch arguments (src/porpoise_forward.hpp, 839dfda, fcb4fd0) in ps5/frontend/ps5_launch.h; the recommended settings per game, fetched once a day (src/ui_recommend.hpp, 35e1dab, 1880404) in ps5/frontend/ps5_recommend.cpp; screenshots (src/porpoise_shots.cpp) in ps5/frontend/ps5_shots.cpp; a folder's read error taken as a failure (its pull request 38, b6ea998) in ps5/frontend/ps5_backup.cpp; and the payload loader asked again for a few seconds (8452ecb, 69f569f) in ps5/elevation/elevation.cpp",
 			"licence": "GPL-3.0-or-later",
-			"copyright": "Copyright (C) 2026 Ruben (Project Porpoise); the notification design Spyros (PS5SX2)",
-			"modifications": "the notification JSON, its queue and the relay payload copied with small changes (Crux2's names, its marker, libSceNotification found while the title runs instead of imported, the relay read from the title folder instead of built in); the launch argument parsing copied with small changes; the rest rewritten for PCSX2 (its achievements, its per-game settings, its screenshot hotkey and snapshot) and Crux2's backups and elevation client",
+			"copyright": "Copyright (C) 2026 Ruben (Project Porpoise)",
+			"modifications": "the launch argument parsing copied with small changes; the rest rewritten for PCSX2 (its achievements, its per-game settings, its screenshot hotkey and snapshot) and Crux2's backups and elevation client",
 			"texts": {},
 			"artifacts": [
-				"eboot.bin",
-				"notify-relay.elf"
+				"eboot.bin"
 			],
 			"source": {
 				"url": "https://github.com/elripalda/Porpoise-Dolphin-Emulator-for-PS5",
