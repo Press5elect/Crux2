@@ -73,6 +73,8 @@ void Apply()
 				continue;
 			any = true;
 			Set(s_layer, port, InputManager::GetGenericBindingMapping(Device(s_on_port[port])));
+			// The bar's whole travel is its whole range, whatever the port's sticks are set to.
+			s_layer.SetFloatValue(Pad::GetConfigSection(port).c_str(), "AxisScale", 1.0f);
 		}
 		Host::Internal::SetOverrideSettingsLayer(any ? &s_layer : nullptr, lock);
 	}
@@ -102,9 +104,8 @@ bool Set(SettingsInterface& si, uint32_t port, const InputManager::GenericInputB
 {
 	const std::string section = Pad::GetConfigSection(port);
 	si.SetStringValue(section.c_str(), "Type", Pad::GetControllerInfo(Pad::ControllerType::Guitar)->name);
-	// The port's stick settings are the whammy's on a Guitar, and a dead zone there stops it altogether.
+	// The port's stick dead zone is the whammy's on a Guitar, and any stops the bar altogether.
 	si.SetFloatValue(section.c_str(), "Deadzone", 0.0f);
-	si.SetFloatValue(section.c_str(), "AxisScale", 1.0f);
 	return Pad::MapController(si, port, mapping);
 }
 

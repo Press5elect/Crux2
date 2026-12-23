@@ -171,7 +171,7 @@ The library includes ten views: Shelves, Grid, List, Flow, Bookcase, Table, Show
 
 The PS and Create buttons are handled by the console and are not passed to the title. Every game button can be remapped in **Settings → Controls → Controllers**; quick-menu hotkeys are configured separately.
 
-Other input features include multiple signed-in controllers, multitap layouts, DualSense motion aiming for GunCon 2 games, USB keyboards and USB microphones for supported karaoke games. PlayStation Move aiming requires the Move Management payload. Additional USB gamepads (including some DualShock 3/SIXAXIS and Xbox 360 devices) are experimental and have not been validated on a console as a general compatibility list.
+Other input features include multiple signed-in controllers, multitap layouts, DualSense motion aiming for GunCon 2 games, USB keyboards and USB microphones for supported karaoke games. PlayStation Move aiming requires the Move Management payload. Additional USB gamepads (including some DualShock 3/SIXAXIS and Xbox 360 devices) are experimental and have not been validated on a console as a general compatibility list. USB guitars (PS3, Xbox 360, PS4 and PS5 ones, CRKD guitars included) are read the same way: turn on **Settings → Controllers → USB controllers (experimental)**, start a game and strum once, and the guitar takes port 1 as a PS2 guitar until you unplug it or close the game.
 
 Crux2 also offers a remote-control page for a phone or computer under **Settings → Network → Remote Control**. Open the QR code shown by Crux2 to connect.
 
