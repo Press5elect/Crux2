@@ -1170,6 +1170,10 @@ Page graphicsPage(int layer, bool forGame)
 		"Keeps draws that use the rasterizer ordered view in the same render pass. Much less CPU work in scenes with "
 			"many lights. Takes effect the next time a game starts.",
 		GS, "PS5ROVKeepPass", true, Option::NextStart))));
+	rows.push_back(adv(hw(toggle("Read textures before the ordered view's lock",
+		"Reads textures before pixels of the rasterizer ordered view wait for each other. Can reduce GPU usage in games with "
+			"many blended layers. Takes effect the next time a game starts.",
+		GS, "PS5ROVLateLock", false, Option::NextStart))));
 	rows.push_back(list("Hardware download mode", "Changes synchronization behavior for GS downloads.", GS, "HWDownloadMode", 0,
 		{"Accurate", "Accurate, always whole (fewer readbacks)", "No readbacks (the threads run in step)", "Unsynchronised (not the same twice)",
 			"Off (the game reads nothing back)"},

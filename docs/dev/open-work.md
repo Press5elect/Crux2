@@ -276,7 +276,8 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
 - Tried and removed: leaving the ordered view after draws that did not need it. In SLUS-21376 those draws
   alternate one by one with draws that need it (705/705, 962/961 a frame), so a target either leaves and
   comes back each draw (a full-target copy each way: 87-88% speed) or never leaves. Taking one-barrier
-  draws into the view and fetching textures before the interlock were removed with it, untested.
+  draws into the view and fetching textures before the interlock were removed with it, untested (the second is
+  back: "Shorter ROV Lock" below).
 - Deinterlacing (SCES-53247, adaptive) costs 0.09 ms a frame at 6x: not worth work.
 - Kept in the test windows: pixels shaded by pass kind (with the overlay's GPU statistics off) and the
   names of the merge, deinterlace, post and clear passes. Not done: why render passes end (counting it
@@ -637,8 +638,28 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
   adaptive texture cache, EE above 300%, the disc worker delay HLE, the CHD reader rewrite, its save state
   record.
 
-## Less work in the hand-overs between the EE, VU and GS threads (2026-12-24): measured on the PC, not on a console
+## Shorter ROV Lock (2026-12-24): checked on the PC, not on a console
 
+- **Why**: in SLUS-21376 almost all of about 4,100 draws a frame are ordered view draws. The owner's log of build `fa8333a`: 21-23 ms of
+  GPU time a frame at 6x with Anti-Aliasing on, 17.7 ms with it (and Texture Upscaling) off, 15-18 ms in two older
+  builds: no regression, but 6x does not fit in 16.7 ms.
+- **What**: `[EmuCore/GS] PS5ROVLateLock` (Graphics > Advanced, off by default, read at each game's start, a bit of the
+  shader's key). tfx.glsl takes the lock (`beginInvocationInterlockARB`) as its first step, so overlapping pixels wait
+  while others read textures, the palette and fog. With it on, `ps_color()` runs before the lock (`ROV_LATE_LOCK`);
+  a shader that samples the target itself keeps upstream's order.
+- **Checked** (`ps5/tests/rov`): 16 kinds of draw, four scenes each, the same colour and depth in every pixel on
+  lavapipe. RADV's code for GFX1013 (the PC's Mesa 25.2.8, not the console's build): inside the lock 83 instructions
+  become 45 for a plain blended texture, 143 become 44 for a filtered 8-bit texture, and no texture fetch is left;
+  the whole shader stays within 4 instructions. That says nothing of the time saved: only the console does.
+- **To check on a console**: the same busy scene of SLUS-21376 at 6x, Anti-Aliasing and Automatic Quality off, the switch
+  off and on: the `slow:` lines' speed and GPU %, `suspend_ms`, the picture, no GPU hang. The boot log says which
+  is used (`ordered view draws read their textures ...`).
+- The wait's `s_sleep 0xffff` is right: from GFX10 on, leaving the lock wakes the waiting waves (Mesa's POPS notes).
+- The saved pipeline list is of another shader source, so each game's first start with this build makes its pipelines again.
+
+## Less work in the hand-overs between the EE, VU and GS threads (2026-12-24): measured on the PC, lower on the console
+
+The owner's run of build `fa8333a`: the EE, VU and GS threads' usage all lower (no figures taken; no `profile all` yet).
 Found in a console profile of SLUS-21423 (`profile all`, before Graphics DMA Batching) matched with a rebuild of the
 logged version. The emulated results are the same, so there is no setting.
 - **Reads held up by a narrower write**: LLVM turns `reg |= 0x200` on a 32-bit register into a one-byte `orb`; the

@@ -40,6 +40,7 @@ the host memory test. CI has neither, so it skips those two.
 | game fixes from GitHub | `ps5_fixes_fetch` (fetch, unchanged, tampered, unsafe paths, no network) |
 | HDR and debanding | the last passes before the screen (`tests/hdr`) |
 | downsampling and SMAA | `ps5_aa.h`'s decisions; `ps5_aa.glsl`'s passes on lavapipe against double precision, SMAA on staircases (`tests/aa`) |
+| the shorter ROV lock | `tfx.glsl`'s ordered view shaders with the lock first and with the textures first: the same picture on lavapipe (`tests/rov`) |
 | settings lock | `check-settings-lock.py`: no setting read through Host while the settings' lock is held |
 | settings: nothing lost | `bigpicture/inventory/run-inventory-test.sh`: the console's settings rows made on the PC against the baseline and `settings-text.yaml` ([`settings-inventory.md`](settings-inventory.md)) |
 

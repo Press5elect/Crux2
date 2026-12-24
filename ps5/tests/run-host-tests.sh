@@ -343,6 +343,8 @@ echo "== downsampling and SMAA (before the picture is sharpened and shown)"
 # ps5_aa.h's decisions under the sanitizers; ps5_aa.glsl's five passes compiled as the device does and run on
 # lavapipe against the maths in double precision, SMAA on staircases (run-aa-tests.sh: says what is missing).
 bash "$tests/aa/run-aa-tests.sh" "$work/aa" || status=1
+# The ordered view's shaders with a shorter lock (PS5ROVLateLock) draw what upstream's order draws, on lavapipe.
+bash "$tests/rov/run-rov-tests.sh" "$work/rov" || status=1
 
 echo "== no setting read through Host while the settings' lock is held"
 python3 "$tests/check-settings-lock.py" || status=1
