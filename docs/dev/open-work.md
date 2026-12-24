@@ -277,7 +277,7 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
   alternate one by one with draws that need it (705/705, 962/961 a frame), so a target either leaves and
   comes back each draw (a full-target copy each way: 87-88% speed) or never leaves. Taking one-barrier
   draws into the view and fetching textures before the interlock were removed with it, untested (the second is
-  back: "Shorter ROV Lock" below).
+  back: "Automatic GPU Tuning" below).
 - Deinterlacing (SCES-53247, adaptive) costs 0.09 ms a frame at 6x: not worth work.
 - Kept in the test windows: pixels shaded by pass kind (with the overlay's GPU statistics off) and the
   names of the merge, deinterlace, post and clear passes. Not done: why render passes end (counting it
@@ -638,22 +638,30 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
   adaptive texture cache, EE above 300%, the disc worker delay HLE, the CHD reader rewrite, its save state
   record.
 
-## Shorter ROV Lock (2026-12-24): checked on the PC, not on a console
+## Automatic GPU Tuning (2026-12-24): checked on the PC, not on a console
 
 - **Why**: in SLUS-21376 almost all of about 4,100 draws a frame are ordered view draws. The owner's log of build `fa8333a`: 21-23 ms of
   GPU time a frame at 6x with Anti-Aliasing on, 17.7 ms with it (and Texture Upscaling) off, 15-18 ms in two older
-  builds: no regression, but 6x does not fit in 16.7 ms.
-- **What**: `[EmuCore/GS] PS5ROVLateLock` (Graphics > Advanced, off by default, read at each game's start, a bit of the
-  shader's key). tfx.glsl takes the lock (`beginInvocationInterlockARB`) as its first step, so overlapping pixels wait
-  while others read textures, the palette and fog. With it on, `ps_color()` runs before the lock (`ROV_LATE_LOCK`);
-  a shader that samples the target itself keeps upstream's order.
-- **Checked** (`ps5/tests/rov`): 16 kinds of draw, four scenes each, the same colour and depth in every pixel on
-  lavapipe. RADV's code for GFX1013 (the PC's Mesa 25.2.8, not the console's build): inside the lock 83 instructions
-  become 45 for a plain blended texture, 143 become 44 for a filtered 8-bit texture, and no texture fetch is left;
-  the whole shader stays within 4 instructions. That says nothing of the time saved: only the console does.
-- **To check on a console**: the same busy scene of SLUS-21376 at 6x, Anti-Aliasing and Automatic Quality off, the switch
-  off and on: the `slow:` lines' speed and GPU %, `suspend_ms`, the picture, no GPU hang. The boot log says which
-  is used (`ordered view draws read their textures ...`).
+  builds: no regression, but 6x does not fit in 16.7 ms. A PC cannot say what the console's chip does faster, and
+  switches to try by hand were tried enough: so the title measures.
+- **What**: `[EmuCore/GS] PS5GpuTuner` (Graphics, off by default, read at each game's start; `ps5/frontend/ps5_gpu_tuner*`).
+  After 300 pictures in a row at 60% GPU or more, each way is tried in turns of 24 frames, 16 comparisons, about 15 s a way; kept
+  when the middle comparison is 1.5% faster or better and 12 of 16 agree. Results by serial in `<cache>/gpu-tuner.txt`; delete it to
+  measure again (its header's number goes up when a way changes). The ways, none of which changes a pixel:
+  - pixel shaders on all 36 compute units (driver, Mesa patch 0025): RADV's GFX10.3 mask allows 32 when the arrays are
+    uneven (computed from its rule; the console's own arrays were not read out). GFX10.1 has no such mask.
+  - ordered view draws not binned (0025): bins save the CB's and DB's caches work, which these draws do not use.
+  - the textures, palette and fog worked out before the ordered view's lock (`ROV_LATE_LOCK`, tfx.glsl; not in a shader
+    that samples its target).
+  - ordered view shaders in waves of 32 pixels, not 64 (`rov_wave32`, a required subgroup size): fewer wait together.
+- **Checked**: `ps5/tests/driver` (nothing chosen: the same commands as before; each choice writes its registers only;
+  waves of 32 only where asked), `ps5/tests/rov` (the shorter lock: the same colour and depth in every pixel on
+  lavapipe), `ps5/tests/gpu_tuner_test.cpp` (the measuring, against made-up chips with noise and scenes changing).
+  Not checked anywhere: the time saved, and that the console's chip takes the choices without a hang.
+- **To check on a console**: turn it on, start SLUS-21376 at 6x with Automatic Quality off, play the heavy scene until "GPU tuner:
+  done" (about a minute and a half). The boot log's `gpu tuner:` lines give each way's time with and without, and where the
+  GPU's time goes by kind of work. If the GPU hangs, the last such line
+  says which way was being tried; the title does not try that one again in that game.
 - The wait's `s_sleep 0xffff` is right: from GFX10 on, leaving the lock wakes the waiting waves (Mesa's POPS notes).
 - The saved pipeline list is of another shader source, so each game's first start with this build makes its pipelines again.
 

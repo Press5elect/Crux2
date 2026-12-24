@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Press5elect
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Additional term (GPL-3.0 section 7(b)): keep the attribution "Crux2 by Press5elect"; see NOTICE.
-# Crux2 - Shorter ROV Lock ([EmuCore/GS] PS5ROVLateLock) on the PC.
+# Crux2 - the ordered view's shorter lock (one of the GPU tuner's ways, PS5GpuTuner) on the PC.
 #
 #   ps5/tests/rov/run-rov-tests.sh <work folder>
 #

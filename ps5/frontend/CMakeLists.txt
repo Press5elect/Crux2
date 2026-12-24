@@ -53,6 +53,7 @@ set(PS5PX_FRONTEND_SOURCES
 	ps5_thread_layout.cpp
 	ps5_free_bios.cpp
 	ps5_auto_quality.cpp
+	ps5_gpu_tuner.cpp
 	ps5_card_sync.cpp
 	ps5_texture_packs.cpp
 	ps5_texture_catalog.cpp

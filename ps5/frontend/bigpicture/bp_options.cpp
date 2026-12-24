@@ -805,6 +805,12 @@ Page graphicsPage(int layer, bool forGame)
 		"Lowers the internal resolution when the game can't hold full speed, and raises it again when there's room. "
 			"Doesn't help when the CPU is the bottleneck.",
 		GS, "PS5AutoQuality", true)));
+	// Crux2: ps5_gpu_tuner.h.
+	rows.push_back(hw(toggle("Automatic GPU tuning",
+		"Measures while you play which of several ways of drawing the same picture takes the GPU less time in this game, and "
+			"keeps the faster ones. Runs once for each game, for about a minute of a busy scene. The picture does not change. Takes "
+			"effect the next time a game starts.",
+		GS, "PS5GpuTuner", false, Option::NextStart)));
 	// Crux2: GSTextureCache::PS5FreeStaleTargets.
 	rows.push_back(hwAny(toggle("Free Unused Targets When Memory Is Short",
 		"At very high resolutions, or with a texture pack, a heavy game can fill the console's graphics memory, and draws then go without their textures. Frees render targets that haven't been drawn to for two frames and whose picture is kept elsewhere, as is done after 60 frames anyway, when that happens or when targets hold more than 6 GB; when it happens, also the cached textures no draw uses (replacements are loaded again when needed). The resolution stays as you chose.",
@@ -1170,10 +1176,6 @@ Page graphicsPage(int layer, bool forGame)
 		"Keeps draws that use the rasterizer ordered view in the same render pass. Much less CPU work in scenes with "
 			"many lights. Takes effect the next time a game starts.",
 		GS, "PS5ROVKeepPass", true, Option::NextStart))));
-	rows.push_back(adv(hw(toggle("Read textures before the ordered view's lock",
-		"Reads textures before pixels of the rasterizer ordered view wait for each other. Can reduce GPU usage in games with "
-			"many blended layers. Takes effect the next time a game starts.",
-		GS, "PS5ROVLateLock", false, Option::NextStart))));
 	rows.push_back(list("Hardware download mode", "Changes synchronization behavior for GS downloads.", GS, "HWDownloadMode", 0,
 		{"Accurate", "Accurate, always whole (fewer readbacks)", "No readbacks (the threads run in step)", "Unsynchronised (not the same twice)",
 			"Off (the game reads nothing back)"},

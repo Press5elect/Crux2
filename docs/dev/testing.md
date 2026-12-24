@@ -98,7 +98,7 @@ FSR 3 optical flow and NIS, looks).
 | `clock/run-clock-tests.sh` | The title's clock (`ps5_clock.c`) |
 | `computefx/run-computefx-tests.sh` | FSR 3 optical flow, NIS, and FSR 3's interpolation for comparison ([its README](../../ps5/tests/computefx/fsr3fi/README.md)) |
 | `discimage/run-discimage-test.sh` | Disc images written in each format and read back |
-| `driver/build-host-driver.sh` + `run-driver-tests.sh` | The driver's threaded recording and timed waits, built from a Mesa tree for the PC |
+| `driver/build-host-driver.sh` + `run-driver-tests.sh` | The driver's threaded recording, timed waits and live tuning (what each choice of Mesa patch 0025 writes), built from a Mesa tree for the PC |
 | `fixes/run-fixes-tests.sh`, `hdr/run-hdr-tests.sh` | Game fixes fetch; HDR and debanding passes |
 | `framegen/run-framegen-tests.sh`, `fsr/run-fsr-tests.sh` | Frame generation's and FSR 1's passes on a software Vulkan driver |
 | `input/run-input-tests.sh` | Controller features (hold to leave, pressure, keymaps) |
