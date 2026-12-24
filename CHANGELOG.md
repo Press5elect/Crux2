@@ -16,8 +16,10 @@ not shown). The full notes of each published release are in
 - Changed: USB controllers are read through the console's USB device nodes first, and through its USB
   library when those give nothing.
 - Changed: the console's trophy notifications for achievements were written anew.
-- Changed: PCSX2 is master of 2026-12-23 (af128f3): deadlocks of the VU thread's buffers, the video
-  decoder's error cases and several blending cases are fixed.
+- Changed: PCSX2 is master of 2026-12-23 (a06903e): deadlocks of the VU thread's buffers, the video
+  decoder's error cases, several blending cases and the picture of games with a scan mask are fixed.
+- Changed: less work for the EE, VU and GS threads in handing packets to each other, most in games that send
+  many small ones. Not yet measured on a console.
 - Changed: PS2Recomp is at `d21b8ac` (was `e563698`) for native modules: its converter's fixes are taken.
   Native modules made before keep working; one has to be made again to get them. Not yet tried on a console.
 

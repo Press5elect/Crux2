@@ -1,4 +1,4 @@
-Crux2's changes to PCSX2 (the PS5 port), on PCSX2 af128f3b810607ba3484184508bb4266e05be809.
+Crux2's changes to PCSX2 (the PS5 port), on PCSX2 a06903e805d0e83612fc38d035aeb565ff3cd3e3.
 Copyright (C) 2026 Press5elect. GPL-3.0-or-later, with the attribution term of NOTICE
 (GPL-3.0 section 7(b)): keep "Crux2 by Press5elect". PCSX2 itself: PCSX2 Dev Team.
 
@@ -197,7 +197,7 @@ index b0c3945..220d859 100644
  endif()
  
 diff --git a/bin/resources/GameIndex.yaml b/bin/resources/GameIndex.yaml
-index 4a54b18..10d245f 100644
+index a1d8c42..d7cab9f 100644
 --- a/bin/resources/GameIndex.yaml
 +++ b/bin/resources/GameIndex.yaml
 @@ -2050,6 +2050,7 @@ SCAJ-20125:
@@ -240,7 +240,7 @@ index 4a54b18..10d245f 100644
      getSkipCount: "GSC_NamcoGames"
  SCES-53247:
    name: "WRC Rally Evolved"
-@@ -70662,6 +70667,7 @@ SLUS-21059:
+@@ -70659,6 +70664,7 @@ SLUS-21059:
      alignSprite: 1 # Fixes vertical lines.
      nativeScaling: 1 # Fixes depth of field effect.
      textureInsideRT: 1 # Fixes heat haze half screen problem.
@@ -248,7 +248,7 @@ index 4a54b18..10d245f 100644
      getSkipCount: "GSC_NamcoGames"
  SLUS-21060:
    name: "WWE SmackDown! vs. RAW"
-@@ -71242,6 +71248,7 @@ SLUS-21160:
+@@ -71239,6 +71245,7 @@ SLUS-21160:
      alignSprite: 1 # Fixes vertical lines.
      nativeScaling: 1 # Fixes depth of field effect.
      textureInsideRT: 1 # Fixes heat haze half screen problem.
@@ -256,7 +256,7 @@ index 4a54b18..10d245f 100644
      getSkipCount: "GSC_NamcoGames"
  SLUS-21161:
    name: "Fight Night Round 2"
-@@ -77459,3 +77466,417 @@ TLES-82043:
+@@ -77454,3 +77461,417 @@ TLES-82043:
      halfPixelOffset: 5 # Aligns depth of field effect.
      nativeScaling: 4 # Fixes post lighting.
      getSkipCount: "GSC_MetalGearSolid3" # Fixes depth of field blur.
@@ -11627,7 +11627,7 @@ index 0000000..16d1bcf
 +
 +#endif
 diff --git a/pcsx2/GS/GSState.cpp b/pcsx2/GS/GSState.cpp
-index 317e247..53f84d1 100644
+index f5d3fbf..98fa8c9 100644
 --- a/pcsx2/GS/GSState.cpp
 +++ b/pcsx2/GS/GSState.cpp
 @@ -6,6 +6,10 @@
@@ -11824,7 +11824,7 @@ index 317e247..53f84d1 100644
  	if (m_tr.start >= m_tr.total)
  		m_env.TRXDIR.XDIR = 3;
  }
-@@ -2521,19 +2600,30 @@ void GSState::FlushPrim()
+@@ -2521,6 +2600,7 @@ void GSState::FlushPrim()
  		m_texflush_flag = PRIM->TME ? false : m_texflush_flag;
  
  		// internal frame rate detection based on sprite blits to the display framebuffer
@@ -11832,7 +11832,9 @@ index 317e247..53f84d1 100644
  		{
  			const u32 FRAME_FBP = m_context->FRAME.FBP;
  			if ((m_regs->DISP[0].DISPFB.FBP == FRAME_FBP && m_regs->PMODE.EN1) ||
- 				(m_regs->DISP[1].DISPFB.FBP == FRAME_FBP && m_regs->PMODE.EN2))
+@@ -2528,14 +2608,24 @@ void GSState::FlushPrim()
+ 				(m_scanmask_used && PCRTCDisplays.PCRTCDisplays[0].FBP == FRAME_FBP && m_regs->PMODE.EN1) ||
+ 				(m_scanmask_used && PCRTCDisplays.PCRTCDisplays[1].FBP == FRAME_FBP && m_regs->PMODE.EN2))
  			{
 -				g_perfmon.AddDisplayFramebufferSpriteBlit();
 +				fb_sprite_blit = true;
@@ -11857,7 +11859,7 @@ index 317e247..53f84d1 100644
  
  		const u32 head = vtx_buff.head;
  		const u32 tail = vtx_buff.tail;
-@@ -2588,88 +2678,12 @@ void GSState::FlushPrim()
+@@ -2590,88 +2680,12 @@ void GSState::FlushPrim()
  #endif
  		// Update scissor, it may have been modified by a previous draw
  		m_env.CTXT[PRIM->CTXT].UpdateScissor();
@@ -11952,7 +11954,7 @@ index 317e247..53f84d1 100644
  
  		idx_buff.tail = 0;
  		vtx_buff.head = 0;
-@@ -2702,6 +2716,336 @@ void GSState::FlushPrim()
+@@ -2704,6 +2718,336 @@ void GSState::FlushPrim()
  		}
  	}
  }
@@ -12289,7 +12291,7 @@ index 317e247..53f84d1 100644
  GSVector4i GSState::GetTEX0Rect(const GSDrawingContext& prev_ctx)
  {
  	GSVector4i ret = GSVector4i::zero();
-@@ -2926,23 +3270,12 @@ void GSState::Write(const u8* mem, int len)
+@@ -2928,23 +3272,12 @@ void GSState::Write(const u8* mem, int len)
  
  		r = m_tr.rect;
  
@@ -12318,7 +12320,7 @@ index 317e247..53f84d1 100644
  
  		GL_CACHE("Write! %u ...  => 0x%x W:%d F:%s (DIR %d%d), dPos(%d %d) size(%d %d) draw %lld", s_transfer_n,
  				blit.DBP, blit.DBW, GSUtil::GetPSMName(blit.DPSM),
-@@ -2954,12 +3287,21 @@ void GSState::Write(const u8* mem, int len)
+@@ -2956,12 +3289,21 @@ void GSState::Write(const u8* mem, int len)
  			// received all data in one piece, no need to buffer it
  			InvalidateVideoMem(blit, r);
  
@@ -12342,7 +12344,7 @@ index 317e247..53f84d1 100644
  			m_env.TRXDIR.XDIR = 3;
  			return;
  		}
-@@ -3000,7 +3342,11 @@ void GSState::InitReadFIFO(u8* mem, int len)
+@@ -3002,7 +3344,11 @@ void GSState::InitReadFIFO(u8* mem, int len)
  		InvalidateLocalMem(m_env.BITBLTBUF, r);
  
  	// Read the image all in one go.
@@ -12354,7 +12356,7 @@ index 317e247..53f84d1 100644
  
  	if (GSConfig.SaveTransferImages && GSConfig.ShouldDump(s_n, g_perfmon.GetFrame()))
  	{
-@@ -3349,6 +3695,44 @@ void GSState::ReadbackTextureCache()
+@@ -3351,6 +3697,44 @@ void GSState::ReadbackTextureCache()
  {
  }
  
@@ -12399,7 +12401,7 @@ index 317e247..53f84d1 100644
  template void GSState::Transfer<0>(const u8* mem, u32 size);
  template void GSState::Transfer<1>(const u8* mem, u32 size);
  template void GSState::Transfer<2>(const u8* mem, u32 size);
-@@ -3411,8 +3795,43 @@ void GSState::Transfer(const u8* mem, u32 size)
+@@ -3413,8 +3797,43 @@ void GSState::Transfer(const u8* mem, u32 size)
  
  						switch (path.type)
  						{
@@ -12443,7 +12445,7 @@ index 317e247..53f84d1 100644
  								u32 reg = 0;
  
  								do
-@@ -3423,6 +3842,10 @@ void GSState::Transfer(const u8* mem, u32 size)
+@@ -3425,6 +3844,10 @@ void GSState::Transfer(const u8* mem, u32 size)
  
  									reg = reg & ((int)(reg - path.nreg) >> 31); // resets reg back to 0 when it becomes equal to path.nreg
  								} while (--total > 0);
@@ -12454,7 +12456,7 @@ index 317e247..53f84d1 100644
  							}
  							break;
  							case GIFPath::TYPE_ADONLY: // very common
-@@ -3833,6 +4256,8 @@ void GSState::UpdateVertexKick()
+@@ -3835,6 +4258,8 @@ void GSState::UpdateVertexKick()
  
  	m_fpGIFPackedRegHandlersC[GIF_REG_STQRGBAXYZF2] = m_fpGIFPackedRegHandlerSTQRGBAXYZF2[prim];
  	m_fpGIFPackedRegHandlersC[GIF_REG_STQRGBAXYZ2] = m_fpGIFPackedRegHandlerSTQRGBAXYZ2[prim];
@@ -12463,7 +12465,7 @@ index 317e247..53f84d1 100644
  }
  
  static void GrowBuffer(void** pbuff, size_t old_size, size_t new_size, bool vertices)
-@@ -5461,7 +5886,49 @@ __forceinline void GSState::HandleAutoFlush()
+@@ -5463,7 +5888,49 @@ __forceinline void GSState::HandleAutoFlush()
  	// Because one page of the texture gets buffered in the Texture Cache (the PS2's one) if any of those pixels are overwritten, you still read the old data.
  	// So we need to calculate if a page boundary is being crossed for the format it is in and if the same part of the texture being written and read inside the draw.
  	int tex_layer = 0;
@@ -12513,7 +12515,7 @@ index 317e247..53f84d1 100644
  	{
  		int  n = 1;
  		u32 buff[3];
-@@ -5868,7 +6335,7 @@ __forceinline void GSState::VertexKick(u32 skip)
+@@ -5870,7 +6337,7 @@ __forceinline void GSState::VertexKick(u32 skip)
  	u32 next = vtx_buff.next;
  	u32 xy_tail = vtx_buff.xy_tail;
  
@@ -12522,7 +12524,7 @@ index 317e247..53f84d1 100644
  	{
  		if (GSConfig.UserHacks_Limit24BitDepth == GSLimit24BitDepth::PrioritizeUpper)
  			m_v.XYZ.Z = ((m_v.XYZ.Z >> 8) & ~0xFF) | (m_v.XYZ.Z & 0xFF);
-@@ -6091,11 +6558,8 @@ __forceinline void GSState::VertexKick(u32 skip)
+@@ -6093,11 +6560,8 @@ __forceinline void GSState::VertexKick(u32 skip)
  
  	// Update rectangle for the current draw. Needs exclusive endpoints.
  	const GSVector4i draw_rect = bbox.sra32<4>() + GSVector4i(0, 0, 1, 1);
@@ -12537,7 +12539,7 @@ index 317e247..53f84d1 100644
  	constexpr u32 max_vertices = MaxVerticesForPrim(prim);
  	if (max_vertices != 0 && vtx_buff.tail >= max_vertices)
 diff --git a/pcsx2/GS/GSState.h b/pcsx2/GS/GSState.h
-index 3e0b354..ce0d65c 100644
+index 1de27ce..44fff7b 100644
 --- a/pcsx2/GS/GSState.h
 +++ b/pcsx2/GS/GSState.h
 @@ -52,12 +52,15 @@ private:
@@ -12605,7 +12607,7 @@ index 3e0b354..ce0d65c 100644
  	u32 m_dirty_gs_regs = 0;
  	int m_backed_up_ctx = 0;
  	std::vector<GSUploadQueue> m_draw_transfers;
-@@ -547,6 +584,42 @@ public:
+@@ -549,6 +586,42 @@ public:
  	template <u32 primclass>
  	void RewriteVerticesIfLargeSTImpl(const GSVector4& large_val, bool check_clamp_mode);
  	void RewriteVerticesIfLargeST(const GSVector4& large_val, bool check_clamp_mode);
@@ -13668,7 +13670,7 @@ index 508547f..5151330 100644
 +void PS5NoteTextureMemoryShort();
 +#endif
 diff --git a/pcsx2/GS/Renderers/Common/GSRenderer.cpp b/pcsx2/GS/Renderers/Common/GSRenderer.cpp
-index 35ab6fc..fd74571 100644
+index ff1351a..b3ce29e 100644
 --- a/pcsx2/GS/Renderers/Common/GSRenderer.cpp
 +++ b/pcsx2/GS/Renderers/Common/GSRenderer.cpp
 @@ -14,7 +14,14 @@
@@ -14490,7 +14492,7 @@ index 1351587..e28aa80 100644
  {
  	GSRenderer::UpdateRenderFixes();
 diff --git a/pcsx2/GS/Renderers/HW/GSRendererHW.cpp b/pcsx2/GS/Renderers/HW/GSRendererHW.cpp
-index 2ca537f..172b8ed 100644
+index a70a790..ba3fe98 100644
 --- a/pcsx2/GS/Renderers/HW/GSRendererHW.cpp
 +++ b/pcsx2/GS/Renderers/HW/GSRendererHW.cpp
 @@ -11,6 +11,9 @@
@@ -14607,7 +14609,7 @@ index 2ca537f..172b8ed 100644
  	}
  	else
  	{
-@@ -3670,6 +3728,13 @@ void GSRendererHW::Draw()
+@@ -3611,6 +3669,13 @@ void GSRendererHW::Draw()
  				CleanupDraw(true);
  				return;
  			}
@@ -14621,7 +14623,7 @@ index 2ca537f..172b8ed 100644
  
  
  
-@@ -7875,6 +7940,24 @@ __fi void GSRendererHW::GetForcedROVUsage(bool& rov_color, bool& rov_depth)
+@@ -7816,6 +7881,24 @@ __fi void GSRendererHW::GetForcedROVUsage(bool& rov_color, bool& rov_depth)
  	}
  }
  
@@ -14646,7 +14648,7 @@ index 2ca537f..172b8ed 100644
  void GSRendererHW::DetermineROVUsage(GSTextureCache::Target* rt, GSTextureCache::Target* ds)
  {
  	const GSDevice::FeatureSupport& features = g_gs_device->Features();
-@@ -7931,7 +8014,16 @@ void GSRendererHW::DetermineROVUsage(GSTextureCache::Target* rt, GSTextureCache:
+@@ -7872,7 +7955,16 @@ void GSRendererHW::DetermineROVUsage(GSTextureCache::Target* rt, GSTextureCache:
  
  	// Get the number of barriers that would be used with the current config.
  	u32 barriers = 1; 
@@ -14663,7 +14665,7 @@ index 2ca537f..172b8ed 100644
  	{
  		if (m_drawlist.size() > 0)
  		{
-@@ -7951,6 +8043,22 @@ void GSRendererHW::DetermineROVUsage(GSTextureCache::Target* rt, GSTextureCache:
+@@ -7892,6 +7984,22 @@ void GSRendererHW::DetermineROVUsage(GSTextureCache::Target* rt, GSTextureCache:
  	// Heuristic: only activate ROV if we save at least one draw call by doing so.
  	const bool activate = (use_rov_color != color_is_rov || use_rov_depth != depth_is_rov) && barriers >= 2;
  
@@ -14686,7 +14688,7 @@ index 2ca537f..172b8ed 100644
  	if (!color_is_rov && !depth_is_rov && !activate)
  	{
  		// Not enough barriers or no feedback to activate, and ROV is not already active.
-@@ -8943,6 +9051,38 @@ __ri void GSRendererHW::HandleTextureHazards(const GSTextureCache::Target* rt, c
+@@ -8884,6 +8992,38 @@ __ri void GSRendererHW::HandleTextureHazards(const GSTextureCache::Target* rt, c
  
  	const GSVector2i scaled_copy_size = GSVector2i(static_cast<int>(std::ceil(static_cast<float>(copy_size.x) * scale)),
  		static_cast<int>(std::ceil(static_cast<float>(copy_size.y) * scale)));
@@ -14725,7 +14727,7 @@ index 2ca537f..172b8ed 100644
  	const bool clear = src_target->m_texture->IsRenderTarget();
  	src_copy.reset(g_gs_device->CreateCompatible(src_target->m_texture, scaled_copy_size, clear));
  	if (!src_copy) [[unlikely]]
-@@ -8953,6 +9093,8 @@ __ri void GSRendererHW::HandleTextureHazards(const GSTextureCache::Target* rt, c
+@@ -8894,6 +9034,8 @@ __ri void GSRendererHW::HandleTextureHazards(const GSTextureCache::Target* rt, c
  		return;
  	}
  
@@ -14734,7 +14736,7 @@ index 2ca537f..172b8ed 100644
  	if (m_downscale_source)
  	{
  		// Can't use box filtering on depth (yet), or fractional scales.
-@@ -8995,6 +9137,19 @@ __ri void GSRendererHW::HandleTextureHazards(const GSTextureCache::Target* rt, c
+@@ -8936,6 +9078,19 @@ __ri void GSRendererHW::HandleTextureHazards(const GSTextureCache::Target* rt, c
  		g_gs_device->StretchRectAuto(src_target->m_texture, src_rect, src_copy.get(), dst_rect, Nearest);
  	}
  
@@ -14754,7 +14756,7 @@ index 2ca537f..172b8ed 100644
  	m_conf.tex = src_copy.get();
  }
  
-@@ -11415,6 +11570,7 @@ void GSRendererHW::EndHLEHardwareDraw(bool force_copy_on_hazard /* = false */)
+@@ -11356,6 +11511,7 @@ void GSRendererHW::EndHLEHardwareDraw(bool force_copy_on_hazard /* = false */)
  			const GSVector4i copy_rect = config.drawarea.rintersect(src->GetRect());
  			g_gs_device->CopyRect(src, copy, copy_rect - copy_rect.xyxy(), copy_rect.x, copy_rect.y);
  			config.tex = copy;
@@ -14763,7 +14765,7 @@ index 2ca537f..172b8ed 100644
  	}
  
 diff --git a/pcsx2/GS/Renderers/HW/GSRendererHW.h b/pcsx2/GS/Renderers/HW/GSRendererHW.h
-index b626eca..c8fac2d 100644
+index d1d4199..9339ccd 100644
 --- a/pcsx2/GS/Renderers/HW/GSRendererHW.h
 +++ b/pcsx2/GS/Renderers/HW/GSRendererHW.h
 @@ -255,6 +255,17 @@ private:
@@ -14784,7 +14786,7 @@ index b626eca..c8fac2d 100644
  	void ConfigureROV(bool color_rov, bool depth_rov); // Actual config for ROV
  	void ConvertTextureTypeROV(GSTextureCache::Target* rt, GSTextureCache::Target* ds); // Convert to RW capable textures if needed.
  	void ConvertTextureTypeROVSingle(GSTextureCache::Target* tgt, bool shader_write); // Helper to do the above.
-@@ -344,6 +355,48 @@ private:
+@@ -343,6 +354,48 @@ private:
  	GSHWDrawConfig m_conf = {};
  	HWCachedCtx m_cached_ctx;
  
@@ -14834,7 +14836,7 @@ index b626eca..c8fac2d 100644
  	std::vector<GSVertexSW> m_sw_vertex_buffer;
  	std::unique_ptr<GSTextureCacheSW::Texture> m_sw_texture[7 + 1];
 diff --git a/pcsx2/GS/Renderers/HW/GSTextureCache.cpp b/pcsx2/GS/Renderers/HW/GSTextureCache.cpp
-index 0834d9e..4dca046 100644
+index 7bc9205..eafbd3d 100644
 --- a/pcsx2/GS/Renderers/HW/GSTextureCache.cpp
 +++ b/pcsx2/GS/Renderers/HW/GSTextureCache.cpp
 @@ -17,6 +17,8 @@
@@ -14880,7 +14882,7 @@ index 0834d9e..4dca046 100644
  
  					if (!region_area.rintersect(read_region).eq(read_region))
  						continue;
-@@ -4856,6 +4866,55 @@ void GSTextureCache::InvalidateVideoMemType(int type, u32 bp, u32 write_psm, u32
+@@ -4855,6 +4865,55 @@ void GSTextureCache::InvalidateVideoMemType(int type, u32 bp, u32 write_psm, u32
  
  // Goal: invalidate data sent to the GPU when the source (GS memory) is modified
  // Called each time you want to write to the GS memory
@@ -14936,7 +14938,7 @@ index 0834d9e..4dca046 100644
  void GSTextureCache::InvalidateVideoMem(const GSOffset& off, const GSVector4i& rect, bool target)
  {
  	const u32 bp = off.bp();
-@@ -4876,6 +4935,11 @@ void GSTextureCache::InvalidateVideoMem(const GSOffset& off, const GSVector4i& r
+@@ -4875,6 +4934,11 @@ void GSTextureCache::InvalidateVideoMem(const GSOffset& off, const GSVector4i& r
  		for (int pgs = 0; pgs < pages; pgs++)
  		{
  			auto& list = m_src.m_map[((bp >> 5) + pgs) & 0x1ff];
@@ -14948,7 +14950,7 @@ index 0834d9e..4dca046 100644
  			for (auto i = list.begin(); i != list.end();)
  			{
  				Source* s = *i;
-@@ -4916,6 +4980,10 @@ void GSTextureCache::InvalidateVideoMem(const GSOffset& off, const GSVector4i& r
+@@ -4915,6 +4979,10 @@ void GSTextureCache::InvalidateVideoMem(const GSOffset& off, const GSVector4i& r
  
  	off.loopPages(rect, [this, &rect, bp, bw, psm, &found](u32 page) {
  		auto& list = m_src.m_map[page];
@@ -14959,7 +14961,7 @@ index 0834d9e..4dca046 100644
  		for (auto i = list.begin(); i != list.end();)
  		{
  			Source* s = *i;
-@@ -4976,6 +5044,11 @@ void GSTextureCache::InvalidateVideoMem(const GSOffset& off, const GSVector4i& r
+@@ -4975,6 +5043,11 @@ void GSTextureCache::InvalidateVideoMem(const GSOffset& off, const GSVector4i& r
  		}
  	});
  
@@ -14971,7 +14973,7 @@ index 0834d9e..4dca046 100644
  	if (!target)
  		return;
  
-@@ -6248,9 +6321,128 @@ void GSTextureCache::IncAge()
+@@ -6247,9 +6320,128 @@ void GSTextureCache::IncAge()
  	}
  }
  
@@ -15100,7 +15102,7 @@ index 0834d9e..4dca046 100644
  	const GSLocalMemory::psm_t& psm = GSLocalMemory::m_psm[TEX0.PSM];
  	Source* src = new Source(TEX0, TEXA);
  
-@@ -7146,7 +7338,7 @@ GSTextureCache::Source* GSTextureCache::CreateMergedSource(GIFRegTEX0 TEX0, GIFR
+@@ -7145,7 +7337,7 @@ GSTextureCache::Source* GSTextureCache::CreateMergedSource(GIFRegTEX0 TEX0, GIFR
  	m_source_memory_usage += dtex->GetMemUsage();
  
  	// Sort rect list by the texture, we want to batch as many as possible together.
@@ -15109,7 +15111,7 @@ index 0834d9e..4dca046 100644
  	g_gs_device->DrawMultiStretchRects(copy_queue, copy_count, dtex);
  
  	if (lmtex)
-@@ -7175,7 +7367,7 @@ GSTextureCache::HashCacheEntry* GSTextureCache::LookupHashCache(const GIFRegTEX0
+@@ -7174,7 +7366,7 @@ GSTextureCache::HashCacheEntry* GSTextureCache::LookupHashCache(const GIFRegTEX0
  	// don't bother hashing if we're not dumping or replacing.
  	const bool dump = GSConfig.DumpReplaceableTextures && (!FMVstarted || GSConfig.DumpTexturesWithFMVActive) &&
  	                  (clut ? GSConfig.DumpPaletteTextures : GSConfig.DumpDirectTextures);
@@ -15118,7 +15120,7 @@ index 0834d9e..4dca046 100644
  	bool can_cache = (TEX0.PSM >= PSMT8H && TEX0.PSM <= PSMT4HH) ? CanPreloadTextureSize(TEX0.TW, TEX0.TH) : CanCacheTextureSize(TEX0.TW, TEX0.TH);
  	if (!dump && !replace && !can_cache)
  		return nullptr;
-@@ -7321,12 +7513,22 @@ GSTextureCache::HashCacheEntry* GSTextureCache::LookupHashCache(const GIFRegTEX0
+@@ -7320,12 +7512,22 @@ GSTextureCache::HashCacheEntry* GSTextureCache::LookupHashCache(const GIFRegTEX0
  	// insert into the cache cache, and we're done
  	const HashCacheEntry entry{tex, 1u, 0u, alpha_minmax, compute_alpha_minmax, false};
  	m_hash_cache_memory_usage += tex->GetMemUsage();
@@ -15141,7 +15143,7 @@ index 0834d9e..4dca046 100644
  	const u32 mem_usage = e.texture->GetMemUsage();
  	if (e.is_replacement)
  		m_hash_cache_replacement_memory_usage -= mem_usage;
-@@ -7714,6 +7916,15 @@ GSTextureCache::Source::~Source()
+@@ -7713,6 +7915,15 @@ GSTextureCache::Source::~Source()
  {
  	_aligned_free(m_write.rect);
  
@@ -15157,7 +15159,7 @@ index 0834d9e..4dca046 100644
  	// Shared textures are pointers copy. Therefore no allocation
  	// to recycle.
  	if (!m_shared_texture && !m_from_hash_cache && m_texture)
-@@ -7854,14 +8065,35 @@ void GSTextureCache::Source::UpdateLayer(const GIFRegTEX0& TEX0, const GSVector4
+@@ -7853,14 +8064,35 @@ void GSTextureCache::Source::UpdateLayer(const GIFRegTEX0& TEX0, const GSVector4
  	if (m_target) // Yeah keep dreaming
  		return;
  
@@ -15193,7 +15195,7 @@ index 0834d9e..4dca046 100644
  	Update(rect, layer);
  
  	m_TEX0 = old_TEX0;
-@@ -8595,6 +8827,9 @@ void GSTextureCache::SourceMap::RemoveAll()
+@@ -8600,6 +8832,9 @@ void GSTextureCache::SourceMap::RemoveAll()
  	}
  
  	m_surfaces.clear();
@@ -15203,7 +15205,7 @@ index 0834d9e..4dca046 100644
  
  	for (FastList<Source*>& item : m_map)
  	{
-@@ -8605,6 +8840,9 @@ void GSTextureCache::SourceMap::RemoveAll()
+@@ -8610,6 +8845,9 @@ void GSTextureCache::SourceMap::RemoveAll()
  void GSTextureCache::SourceMap::RemoveAt(Source* s, bool delete_source)
  {
  	m_surfaces.erase(s);
@@ -15213,7 +15215,7 @@ index 0834d9e..4dca046 100644
  
  	GL_CACHE("TC: Remove Src Texture: 0x%x TBW %u PSM %s",
  		s->m_TEX0.TBP0, s->m_TEX0.TBW, GSUtil::GetPSMName(s->m_TEX0.PSM));
-@@ -8904,6 +9142,11 @@ void GSTextureCache::InjectHashCacheTexture(const HashCacheKey& key, GSTexture*
+@@ -8909,6 +9147,11 @@ void GSTextureCache::InjectHashCacheTexture(const HashCacheKey& key, GSTexture*
  		return;
  	}
  
@@ -15225,7 +15227,7 @@ index 0834d9e..4dca046 100644
  	// Reset age so we don't get thrown out too early.
  	it->second.age = 0;
  	it->second.alpha_minmax = alpha_minmax;
-@@ -8969,6 +9212,7 @@ void GSTextureCache::Palette::InitializeTexture()
+@@ -8974,6 +9217,7 @@ void GSTextureCache::Palette::InitializeTexture()
  {
  	if (!m_tex_palette)
  	{
@@ -21992,7 +21994,7 @@ index 7044d7d..a6adcc0 100644
  extern void dmaGIF();
  extern void mfifoGIFtransfer();
 diff --git a/pcsx2/Gif_Unit.cpp b/pcsx2/Gif_Unit.cpp
-index fdc656d..af2d145 100644
+index fdc656d..9b3d803 100644
 --- a/pcsx2/Gif_Unit.cpp
 +++ b/pcsx2/Gif_Unit.cpp
 @@ -6,6 +6,8 @@
@@ -22015,7 +22017,7 @@ index fdc656d..af2d145 100644
  {
  	if (gifUnit.gsFINISH.gsFINISHPending)
  	{
-@@ -193,6 +197,18 @@ void Gif_FinishIRQ()
+@@ -193,10 +197,22 @@ void Gif_FinishIRQ()
  	}
  }
  
@@ -22034,6 +22036,264 @@ index fdc656d..af2d145 100644
  bool SaveStateBase::gifPathFreeze(u32 path)
  {
  	Gif_Path& gifPath = gifUnit.gifPath[path];
+-	pxAssertMsg(!gifPath.readAmount, "Gif Path readAmount should be 0!");
++	pxAssertMsg(!(gifPath.getReadAmount() - gifPath.gsPack.readAmount), "Gif Path readAmount should be 0!");
+ 	pxAssertMsg(!gifPath.gsPack.readAmount, "GS Pack readAmount should be 0!");
+ 	pxAssertMsg(!gifPath.GetPendingGSPackets(), "MTVU GS Pack Queue should be 0!");
+ 
+@@ -209,12 +225,13 @@ bool SaveStateBase::gifPathFreeze(u32 path)
+ 	}
+ 	u8* bufferPtr = gifPath.buffer; // Backup current buffer ptr
+ 	Freeze(gifPath.mtvu.fakePackets);
+-	FreezeMem(&gifPath, sizeof(gifPath) - sizeof(gifPath.mtvu));
++	// (Everything before mtvu, as before: what follows it here isn't saved.)
++	FreezeMem(&gifPath, offsetof(Gif_Path, mtvu));
+ 	FreezeMem(bufferPtr, gifPath.curSize);
+ 	gifPath.buffer = bufferPtr;
+ 	if (!IsSaving())
+ 	{
+-		gifPath.readAmount = 0;
++		gifPath.ResetReadAmount();
+ 		gifPath.gsPack.readAmount = 0;
+ 		gifPath.gsPack.partial = 0;
+ 	}
+diff --git a/pcsx2/Gif_Unit.h b/pcsx2/Gif_Unit.h
+index 0eab731..3a66414 100644
+--- a/pcsx2/Gif_Unit.h
++++ b/pcsx2/Gif_Unit.h
+@@ -198,10 +198,13 @@ struct Gif_Path_MTVU
+ {
+ 	u32 fakePackets; // Fake packets pending to be sent to MTGS
+ 	GS_Packet fakePacket;
++	// Crux2: the two above are the EE thread's; the queue's indexes are the VU's and the GS thread's.
++	u8 pad_ee[__cachelinesize];
+ 	// Set a size based on MTGS but keep a factor 2 to avoid too waste to much
+ 	// memory overhead. Note the struct is instantied 3 times (for each gif
+ 	// path)
+ 	ringbuffer_base<GS_Packet, MTGS::RingBufferSize / 2> gsPackQueue;
++	u8 pad_queue[__cachelinesize]; // (the next path's fields are the EE thread's)
+ 	Gif_Path_MTVU() { Reset(); }
+ 	void Reset()
+ 	{
+@@ -214,7 +217,7 @@ struct Gif_Path_MTVU
+ 
+ struct Gif_Path
+ {
+-	std::atomic<int> readAmount; // Amount of data MTGS still needs to read
++	u32 savedReadAmount;         // Crux2: was readAmount; kept, unused, so save states keep their layout
+ 	u8* buffer;                  // Path packet buffer
+ 	u32 buffSize;                // Full size of buffer
+ 	u32 buffLimit;               // Cut off limit to wrap around
+@@ -225,7 +228,16 @@ struct Gif_Path
+ 	GS_Packet gsPack;            // Current GS Packet info
+ 	GIF_PATH idx;                // Gif Path Index
+ 	GIF_PATH_STATE state;        // Path State
+-	Gif_Path_MTVU mtvu;          // Must be last for saved states
++	Gif_Path_MTVU mtvu;          // Must be last for saved states (Crux2: what follows it isn't saved either)
++
++	// Crux2: how much data MTGS still needs to read, as two counters with one writer each instead of one both
++	// threads add to and take from: with that one, every packet cost a locked instruction on each thread and
++	// moved the line (which also held buffer, curSize and curOffset) between their processors twice.
++	// The producer (the EE thread, or the VU thread for path 1 with MTVU) looks at MTGS's counter again only
++	// when what it last saw leaves no room; that is always an amount at least as large as the real one.
++	alignas(__cachelinesize) u32 readQueued; // bytes handed to MTGS (producer)
++	u32 readDoneSeen;                        // readDone when the producer last looked
++	alignas(__cachelinesize) std::atomic<u32> readDone; // bytes MTGS has read
+ 
+ 	Gif_Path() { Reset(); }
+ 	~Gif_Path() { _aligned_free(buffer); }
+@@ -257,13 +269,29 @@ struct Gif_Path
+ 		mtvu.Reset();
+ 		curSize = 0;
+ 		curOffset = 0;
+-		readAmount = 0;
++		ResetReadAmount();
+ 		gifTag.Reset();
+ 		gsPack.Reset();
+ 	}
+ 
+ 	bool isMTVU() const { return !idx && THREAD_VU1; }
+-	s32 getReadAmount() { return readAmount.load(std::memory_order_acquire) + gsPack.readAmount; }
++	void ResetReadAmount()
++	{
++		savedReadAmount = 0;
++		readDoneSeen = readDone.load(std::memory_order_acquire);
++		readQueued = readDoneSeen;
++	}
++	void AddReadAmount(u32 size) { readQueued += size; } // producer
++	void FinishRead(u32 size) // MTGS
++	{
++		readDone.store(readDone.load(std::memory_order_relaxed) + size, std::memory_order_release);
++	}
++	s32 getReadAmount()
++	{
++		readDoneSeen = readDone.load(std::memory_order_acquire);
++		return getReadAmountSeen();
++	}
++	s32 getReadAmountSeen() const { return static_cast<s32>(readQueued - readDoneSeen) + gsPack.readAmount; }
+ 	bool hasDataRemaining() const { return curOffset < curSize; }
+ 	bool isDone() const { return isMTVU() ? !mtvu.fakePackets : (!hasDataRemaining() && (state == GIF_PATH_IDLE || state == GIF_PATH_WAIT)); }
+ 
+@@ -320,6 +348,22 @@ struct Gif_Path
+ 		gsPack.offset = 0;
+ 	}
+ 
++	// Crux2: packets are mostly a few quadwords: copied here, without a call into the system's memcpy.
++	static __fi void CopyPacket(u8* dst, const u8* src, u32 size)
++	{
++#ifdef ARCH_X86
++		if (size <= 4096 && (size & 15) == 0)
++		{
++			for (; size >= 32; size -= 32, dst += 32, src += 32)
++				_mm256_storeu_si256(reinterpret_cast<__m256i*>(dst), _mm256_loadu_si256(reinterpret_cast<const __m256i*>(src)));
++			if (size)
++				_mm_storeu_si128(reinterpret_cast<__m128i*>(dst), _mm_loadu_si128(reinterpret_cast<const __m128i*>(src)));
++			return;
++		}
++#endif
++		memcpy(dst, src, size);
++	}
++
+ 	void CopyGSPacketData(u8* pMem, u32 size, bool aligned = false)
+ 	{
+ 		if (curSize + size > buffSize)
+@@ -327,18 +371,18 @@ struct Gif_Path
+ 			GUNIT_LOG("CopyGSPacketData: Realigning packet!");
+ 			RealignPacket();
+ 		}
+-		for (;;)
++		const auto has_room = [this, size](s32 amount) {
++			const s32 readPos = static_cast<s32>(curOffset - gsPack.size) - amount;
++			return readPos >= 0 || // MTGS is reading in back of curOffset
++				   (s32)buffLimit + readPos > (s32)curSize + (s32)size; // Enough free front space
++		};
++		if (!has_room(getReadAmountSeen()))
+ 		{
+-			s32 offset = curOffset - gsPack.size;
+-			s32 readPos = offset - getReadAmount();
+-			if (readPos >= 0)
+-				break; // MTGS is reading in back of curOffset
+-			if ((s32)buffLimit + readPos > (s32)curSize + (s32)size)
+-				break;      // Enough free front space
+-			mtgsReadWait(); // Let MTGS run to free up buffer space
++			while (!has_room(getReadAmount()))
++				mtgsReadWait(); // Let MTGS run to free up buffer space
+ 		}
+ 		pxAssertMsg(curSize + size <= buffSize, "Gif Path Buffer Overflow!");
+-		memcpy(&buffer[curSize], pMem, size);
++		CopyPacket(&buffer[curSize], pMem, size);
+ 		curSize += size;
+ 	}
+ 
+@@ -353,6 +397,9 @@ struct Gif_Path
+ 			return mtvu.fakePacket;
+ 		}
+ 		pxAssert(!isMTVU());
++		// Crux2: the packet is added up in a copy and written back once: read whole just after its size was
++		// written, it held the processor up at every packet (a load wider than the store before it).
++		GS_Packet pack = gsPack;
+ 		for (;;)
+ 		{
+ 			if (!gifTag.isValid)
+@@ -362,13 +409,15 @@ struct Gif_Path
+ 				{
+ 					//GUNIT_LOG("Path Buffer: Not enough data for gif tag! [%d]", curSize-curOffset);
+ 					GUNIT_WARN("PATH %d not enough data pre tag, available %d wanted %d", gifRegs.stat.APATH, curSize - curOffset, 16);
+-					return gsPack;
++					return (gsPack = pack);
+ 				}
+ 
+ 				// Move packet to start of buffer
+ 				if (curOffset > buffLimit)
+ 				{
++					gsPack = pack;
+ 					RealignPacket();
++					pack = gsPack;
+ 				}
+ 
+ 				gifTag.setTag(&buffer[curOffset], 1);
+@@ -380,11 +429,11 @@ struct Gif_Path
+ 				{
+ 					gifTag.isValid = false; // So next time we test again
+ 					GUNIT_WARN("PATH %d not enough data, available %d wanted %d", gifRegs.stat.APATH, curSize - curOffset, 16 + gifTag.len);
+-					return gsPack;
++					return (gsPack = pack);
+ 				}
+ 
+-				incTag(curOffset, gsPack.size, 16); // Tag Size
+-				gsPack.cycles += 2 + gifTag.cycles; // Tag + Len ee-cycles
++				incTag(curOffset, pack.size, 16); // Tag Size
++				pack.cycles += 2 + gifTag.cycles; // Tag + Len ee-cycles
+ 			}
+ 
+ 			if (gifTag.hasAD)
+@@ -395,31 +444,30 @@ struct Gif_Path
+ 					if (curOffset + 16 > curSize)
+ 					{
+ 						GUNIT_WARN("PATH %d not enough data AD, available %d wanted %d", gifRegs.stat.APATH, curSize - curOffset, 16);
+-						return gsPack; // Exit Early
++						return (gsPack = pack); // Exit Early
+ 					}
+ 					if (gifTag.curReg() == GIF_REG_A_D)
+ 					{
+ 						if (!isMTVU())
+ 							dblSIGNAL = Gif_HandlerAD(&buffer[curOffset]);
+ 					}
+-					incTag(curOffset, gsPack.size, 16); // 1 QWC
++					incTag(curOffset, pack.size, 16); // 1 QWC
+ 					gifTag.packedStep();
+ 				}
+ 				if (dblSIGNAL && !(gifTag.tag.EOP && !gifTag.nLoop))
+ 				{
+ 					GUNIT_WARN("PATH %d early exit (double signal)", gifRegs.stat.APATH);
+-					return gsPack; // Exit Early
++					return (gsPack = pack); // Exit Early
+ 				}
+ 			}
+ 			else
+-				incTag(curOffset, gsPack.size, gifTag.len); // Data length
++				incTag(curOffset, pack.size, gifTag.len); // Data length
+ 
+ 			// Reload gif tag next loop
+ 			gifTag.isValid = false;
+ 
+ 			if (gifTag.tag.EOP)
+ 			{
+-				GS_Packet t = gsPack;
+ 				done = true;
+ 
+ 				dmaRewind = 0;
+@@ -444,7 +492,7 @@ struct Gif_Path
+ 				else
+ 					state = GIF_PATH_IDLE;
+ 
+-				return t; // Complete GS packet
++				return pack; // Complete GS packet
+ 			}
+ 		}
+ 	}
+@@ -496,12 +544,16 @@ struct Gif_Path
+ 	// MTVU: Gets called after VU1 execution on MTVU thread, or part way through it when partial is set.
+ 	void FinishGSPacketMTVU(bool partial = false)
+ 	{
+-		gsPack.partial = partial; // Make sure it has at least 1 cycle so it kicks.
++		// Crux2: completed in a copy: the queue reads it whole, which must wait for a flag just written into gsPack.
++		GS_Packet pack;
++		pack.offset = gsPack.offset;
++		pack.size = gsPack.size;
++		pack.cycles = gsPack.cycles;
++		pack.partial = partial; // Make sure it has at least 1 cycle so it kicks.
++		pack.readAmount = gsPack.readAmount;
+ 
+-		// Performance note: fetch_add atomic operation might create some stall for atomic
+-		// operation in gsPack.push
+-		readAmount.fetch_add(gsPack.size + gsPack.readAmount, std::memory_order_acq_rel);
+-		while (!mtvu.gsPackQueue.push(gsPack))
++		AddReadAmount(pack.size + pack.readAmount);
++		while (!mtvu.gsPackQueue.push(pack))
+ 			;
+ 
+ 		gsPack.Reset();
 diff --git a/pcsx2/Host.cpp b/pcsx2/Host.cpp
 index 51fe6f4..e316f60 100644
 --- a/pcsx2/Host.cpp
@@ -23728,7 +23988,7 @@ index 3360927..ac2a5d1 100644
  	{
  		switch( mem & 0xf000 )
 diff --git a/pcsx2/MTGS.cpp b/pcsx2/MTGS.cpp
-index 64ffa10..e6cfbdf 100644
+index 64ffa10..ca242f9 100644
 --- a/pcsx2/MTGS.cpp
 +++ b/pcsx2/MTGS.cpp
 @@ -1,9 +1,15 @@
@@ -23776,7 +24036,36 @@ index 64ffa10..e6cfbdf 100644
  // Uncomment this to enable profiling of the GS RingBufferCopy function.
  //#define PCSX2_GSRING_SAMPLING_STATS
  
-@@ -123,6 +144,10 @@ void MTGS::StartThread()
+@@ -70,11 +91,16 @@ namespace MTGS
+ 
+ 	// These vars maintain instance data for sending Data Packets.
+ 	// Only one data packet can be constructed and uploaded at a time.
++	// (Crux2: the EE thread's own, on a line of their own: it writes some of them for every packet.)
++	alignas(__cachelinesize) static u32 s_ReadPosSeen; // Crux2: s_ReadPos when the EE thread last looked at it
+ 	static u32 s_packet_startpos; // size of the packet (data only, ie. not including the 16 byte command!)
+ 	static u32 s_packet_size; // size of the packet (data only, ie. not including the 16 byte command!)
+ 	static u32 s_packet_writepos; // index of the data location in the ringbuffer.
++	// Used to delay the sending of events.  Performance is better if the ringbuffer
++	// has more than one command in it when the thread is kicked.
++	static int s_CopyDataTally;
+ 
+-	static std::atomic<bool> s_SignalRingEnable;
++	alignas(__cachelinesize) static std::atomic<bool> s_SignalRingEnable;
+ 	static std::atomic<int> s_SignalRingPosition;
+ 
+ 	static std::atomic<int> s_QueuedFrameCount;
+@@ -85,10 +111,6 @@ namespace MTGS
+ 	static Threading::UserspaceSemaphore s_sem_OnRingReset;
+ 	static Threading::UserspaceSemaphore s_sem_Vsync;
+ 
+-	// Used to delay the sending of events.  Performance is better if the ringbuffer
+-	// has more than one command in it when the thread is kicked.
+-	static int s_CopyDataTally;
+-
+ #ifdef RINGBUF_DEBUG_STACK
+ 	static std::mutex s_lock_Stack;
+ 	static std::list<uint> ringposStack;
+@@ -123,6 +145,10 @@ void MTGS::StartThread()
  	pxAssertRel(!s_open_flag.load(), "GS thread should not be opened when starting");
  	s_sem_event.Reset();
  	s_shutdown_flag.store(false, std::memory_order_release);
@@ -23787,7 +24076,13 @@ index 64ffa10..e6cfbdf 100644
  	s_thread.Start(&MTGS::ThreadEntryPoint);
  }
  
-@@ -210,6 +235,9 @@ void MTGS::ResetGS(bool hardware_reset)
+@@ -207,9 +233,15 @@ void MTGS::ResetGS(bool hardware_reset)
+ 
+ 	if (hardware_reset)
+ 	{
++		// Crux2: MainLoop reads up to a position it has noted: this thread moves s_ReadPos only while it is idle.
++		if (IsOpen())
++			WaitGS(false, false, false);
  		s_ReadPos = s_WritePos.load();
  		s_QueuedFrameCount = 0;
  		s_VsyncSignalListener = 0;
@@ -23797,7 +24092,7 @@ index 64ffa10..e6cfbdf 100644
  	}
  
  	MTGS_LOG("MTGS: Sending Reset...");
-@@ -236,6 +264,151 @@ struct RingCmdPacket_Vsync
+@@ -236,6 +268,151 @@ struct RingCmdPacket_Vsync
  	u32 pad[3];
  };
  
@@ -23949,7 +24244,7 @@ index 64ffa10..e6cfbdf 100644
  void MTGS::PostVsyncStart(bool registers_written)
  {
  	// Optimization note: Typically regset1 isn't needed.  The regs in that area are typically
-@@ -271,18 +444,57 @@ void MTGS::PostVsyncStart(bool registers_written)
+@@ -271,18 +448,57 @@ void MTGS::PostVsyncStart(bool registers_written)
  	// If those are needed back, it's better to increase the VsyncQueueSize via PCSX_vm.ini.
  	// (The Xenosaga engine is known to run into this, due to it throwing bulks of data in one frame followed by 2 empty frames.)
  
@@ -24007,7 +24302,7 @@ index 64ffa10..e6cfbdf 100644
  	{
  		if (EmuConfig.GS.HWDownloadMode == GSHardwareDownloadMode::Unsynchronized)
  			GSReadLocalMemoryUnsync(mem, qwc, vif1.BITBLTBUF._u64, vif1.TRXPOS._u64, vif1.TRXREG._u64);
-@@ -322,9 +534,34 @@ void MTGS::MainLoop()
+@@ -322,9 +538,34 @@ void MTGS::MainLoop()
  
  	std::unique_lock mtvu_lock(s_mtx_RingBufferBusy2);
  
@@ -24043,7 +24338,7 @@ index 64ffa10..e6cfbdf 100644
  		{
  			if (!s_sem_event.CheckForWork())
  			{
-@@ -335,7 +572,16 @@ void MTGS::MainLoop()
+@@ -335,7 +576,16 @@ void MTGS::MainLoop()
  		else
  		{
  			mtvu_lock.unlock();
@@ -24060,7 +24355,28 @@ index 64ffa10..e6cfbdf 100644
  			mtvu_lock.lock();
  		}
  
-@@ -465,10 +711,27 @@ void MTGS::MainLoop()
+@@ -344,7 +594,10 @@ void MTGS::MainLoop()
+ 
+ 		// note: m_ReadPos is intentionally not volatile, because it should only
+ 		// ever be modified by this thread.
+-		while (s_ReadPos.load(std::memory_order_relaxed) != s_WritePos.load(std::memory_order_acquire))
++		// Crux2: up to where the EE thread was when last looked at, then once more: not asked for each packet.
++		unsigned int write_pos_seen = s_ReadPos.load(std::memory_order_relaxed);
++		while (s_ReadPos.load(std::memory_order_relaxed) != write_pos_seen ||
++			   s_ReadPos.load(std::memory_order_relaxed) != (write_pos_seen = s_WritePos.load(std::memory_order_acquire)))
+ 		{
+ 			const unsigned int local_ReadPos = s_ReadPos.load(std::memory_order_relaxed);
+ 
+@@ -453,7 +706,7 @@ void MTGS::MainLoop()
+ 					u32 size = tag.data[1];
+ 					if (offset != ~0u)
+ 						GSgifTransfer((u8*)&path.buffer[offset], size / 16);
+-					path.readAmount.fetch_sub(size, std::memory_order_acq_rel);
++					path.FinishRead(size);
+ 					break;
+ 				}
+ 
+@@ -465,17 +718,34 @@ void MTGS::MainLoop()
  					do
  					{
  						MTVU_LOG("MTGS - Waiting on semaXGkick!");
@@ -24088,7 +24404,15 @@ index 64ffa10..e6cfbdf 100644
  							mtvu_lock.lock();
  						}
  						GS_Packet gsPack = path.GetGSPacketMTVU();
-@@ -507,9 +770,16 @@ void MTGS::MainLoop()
+ 						if (gsPack.size)
+ 							GSgifTransfer((u8*)&path.buffer[gsPack.offset], gsPack.size / 16);
+ 						partial = gsPack.partial;
+-						path.readAmount.fetch_sub(gsPack.size + gsPack.readAmount, std::memory_order_acq_rel);
++						path.FinishRead(gsPack.size + gsPack.readAmount);
+ 						path.PopGSPacketMTVU();
+ 					} while (partial);
+ 					break;
+@@ -507,9 +777,16 @@ void MTGS::MainLoop()
  							// CSR & 0x2000; is the pageflip id.
  							GSvsync((((u32&)RingBuffer.Regs[0x1000]) & 0x2000) ? 0 : 1, remainder[4] != 0);
  
@@ -24108,7 +24432,7 @@ index 64ffa10..e6cfbdf 100644
  
  							// Do not StateCheckInThread() here
  							// Otherwise we could pause while there's still data in the queue
-@@ -520,6 +790,10 @@ void MTGS::MainLoop()
+@@ -520,6 +797,10 @@ void MTGS::MainLoop()
  						case Command::AsyncCall:
  							{
  								AsyncCallType* const func = (AsyncCallType*)tag.pointer;
@@ -24119,7 +24443,39 @@ index 64ffa10..e6cfbdf 100644
  								(*func)();
  								delete func;
  							}
-@@ -927,8 +1201,25 @@ void MTGS::Freeze(FreezeAction mode, MTGS::FreezeData& data)
+@@ -555,7 +836,8 @@ void MTGS::MainLoop()
+ 						default:
+ 							Console.Error("GSThreadProc, bad packet (%x) at m_ReadPos: %x, m_WritePos: %x", tag.command, local_ReadPos, s_WritePos.load());
+ 							pxFail("Bad packet encountered in the MTGS Ringbuffer.");
+-							s_ReadPos.store(s_WritePos.load(std::memory_order_acquire), std::memory_order_release);
++							write_pos_seen = s_WritePos.load(std::memory_order_acquire);
++							s_ReadPos.store(write_pos_seen, std::memory_order_release);
+ 							continue;
+ #else
+ 							// Optimized performance in non-Dev builds.
+@@ -723,9 +1005,20 @@ void MTGS::GenericStall(uint size)
+ 	// But if not then we need to make sure the readpos is outside the scope of
+ 	// the block about to be written (writepos + size)
+ 
+-	uint readpos = s_ReadPos.load(std::memory_order_acquire);
++	// Crux2: against where the GS thread was when last looked at first: it has only read on since, so there is at
++	// least that much room, and its position (which it writes for every packet) isn't asked for each time.
++	uint readpos = s_ReadPosSeen;
+ 	uint freeroom;
+ 
++	if (writepos < readpos)
++		freeroom = readpos - writepos;
++	else
++		freeroom = RingBufferSize - (writepos - readpos);
++
++	if (freeroom > size)
++		return;
++
++	readpos = s_ReadPosSeen = s_ReadPos.load(std::memory_order_acquire);
+ 	if (writepos < readpos)
+ 		freeroom = readpos - writepos;
+ 	else
+@@ -927,8 +1220,25 @@ void MTGS::Freeze(FreezeAction mode, MTGS::FreezeData& data)
  	WaitGS(false);
  }
  
@@ -24145,6 +24501,24 @@ index 64ffa10..e6cfbdf 100644
  	SendPointerPacket(Command::AsyncCall, 0, new AsyncCallType(std::move(func)));
  
  	// wake the gs thread in case it's sleeping
+@@ -1079,7 +1389,7 @@ void Gif_AddCompletedGSPacket(GS_Packet& gsPack, GIF_PATH path)
+ 	else
+ 	{
+ 		pxAssertMsg(!gsPack.readAmount, "Gif Unit - gsPack.readAmount only valid for MTVU path 1!");
+-		gifUnit.gifPath[path].readAmount.fetch_add(gsPack.size);
++		gifUnit.gifPath[path].AddReadAmount(gsPack.size);
+ 		MTGS::SendSimpleGSPacket(MTGS::Command::GSPacket, gsPack.offset, gsPack.size, path);
+ 	}
+ }
+@@ -1087,7 +1397,7 @@ void Gif_AddCompletedGSPacket(GS_Packet& gsPack, GIF_PATH path)
+ void Gif_AddBlankGSPacket(u32 size, GIF_PATH path)
+ {
+ 	//DevCon.WriteLn("Adding Blank Gif Packet [size=%x]", size);
+-	gifUnit.gifPath[path].readAmount.fetch_add(size);
++	gifUnit.gifPath[path].AddReadAmount(size);
+ 	MTGS::SendSimpleGSPacket(MTGS::Command::GSPacket, ~0u, size, path);
+ }
+ 
 diff --git a/pcsx2/MTGS.h b/pcsx2/MTGS.h
 index ccd9f27..b6681a7 100644
 --- a/pcsx2/MTGS.h
@@ -24167,7 +24541,7 @@ index ccd9f27..b6681a7 100644
  
  	void RunOnGSThread(AsyncCallType func);
 diff --git a/pcsx2/MTVU.cpp b/pcsx2/MTVU.cpp
-index 171c34d..45c1d35 100644
+index 171c34d..fa4b11f 100644
 --- a/pcsx2/MTVU.cpp
 +++ b/pcsx2/MTVU.cpp
 @@ -1,6 +1,17 @@
@@ -24188,7 +24562,29 @@ index 171c34d..45c1d35 100644
  #include "Common.h"
  #include "Gif_Unit.h"
  #include "MTVU.h"
-@@ -131,13 +142,30 @@ void VU_Thread::ExecuteRingBuffer()
+@@ -14,6 +25,12 @@ VU_Thread vu1Thread;
+ #define MTVU_ALWAYS_KICK 0
+ #define MTVU_SYNC_MODE 0
+ 
++// Crux2: what a VU program needs (unpacks, rows, columns) is written without waking the VU thread for each
++// piece: the program's own kick does, WaitVU, or this many words waiting. Each kick is a locked write to a
++// line the VU thread is looking at while it waits (over a million a second for 180 thousand programs in
++// SLUS-21423); a VU thread that is running sees new commands without one.
++static constexpr int MTVU_KICK_WORDS = 1024;
++
+ // Rounds up a size in bytes for size in u32's
+ static __fi u32 size_u32(u32 x) { return (x + 3) >> 2; }
+ 
+@@ -116,6 +133,8 @@ void VU_Thread::Reset()
+ 	vuCycleIdx = 0;
+ 	m_ato_write_pos = 0;
+ 	m_write_pos = 0;
++	m_read_pos_seen = 0;
++	m_unkicked = 0;
+ 	m_ato_read_pos = 0;
+ 	m_read_pos = 0;
+ 	std::memset(&vif, 0, sizeof(vif));
+@@ -131,13 +150,33 @@ void VU_Thread::ExecuteRingBuffer()
  
  	for (;;)
  	{
@@ -24205,12 +24601,16 @@ index 171c34d..45c1d35 100644
  		if (m_shutdown_flag.load(std::memory_order_acquire))
  			break;
  
+-		while (m_ato_read_pos.load(std::memory_order_relaxed) != GetWritePos())
 +#ifdef __PROSPERO__
 +		// PS5: this thread's processor time, for the performance overlay (ps5/common/PS5ThreadTimes.h).
 +		ps5px_publish_thread_cpu_time();
 +#endif
 +
- 		while (m_ato_read_pos.load(std::memory_order_relaxed) != GetWritePos())
++		// Crux2: up to where the EE thread was when last looked at, then once more.
++		s32 write_pos_seen = m_ato_read_pos.load(std::memory_order_relaxed);
++		while (m_ato_read_pos.load(std::memory_order_relaxed) != write_pos_seen ||
++			   m_ato_read_pos.load(std::memory_order_relaxed) != (write_pos_seen = GetWritePos()))
  		{
  			u32 tag = Read();
 +#ifdef __PROSPERO__
@@ -24219,7 +24619,7 @@ index 171c34d..45c1d35 100644
  			switch (tag)
  			{
  				case MTVU_VU_EXECUTE:
-@@ -152,7 +180,17 @@ void VU_Thread::ExecuteRingBuffer()
+@@ -152,7 +191,17 @@ void VU_Thread::ExecuteRingBuffer()
  					CpuVU1->SetStartPC(VU1.VI[REG_TPC].UL << 3);
  					CpuVU1->Execute(vu1RunCycles);
  					gifUnit.gifPath[GIF_PATH_1].FinishGSPacketMTVU();
@@ -24237,7 +24637,7 @@ index 171c34d..45c1d35 100644
  					vuCycles[vuCycleIdx].store(VU1.cycle, std::memory_order_release);
  					vuCycleIdx = (vuCycleIdx + 1) & 3;
  					break;
-@@ -161,6 +199,17 @@ void VU_Thread::ExecuteRingBuffer()
+@@ -161,6 +210,17 @@ void VU_Thread::ExecuteRingBuffer()
  				{
  					u32 vu_micro_addr = Read();
  					u32 size = Read();
@@ -24255,7 +24655,22 @@ index 171c34d..45c1d35 100644
  					CpuVU1->Clear(vu_micro_addr, size);
  					Read(&VU1.Micro[vu_micro_addr], size);
  					break;
-@@ -220,6 +269,9 @@ __ri void VU_Thread::WaitOnSize(s32 size)
+@@ -211,15 +271,23 @@ void VU_Thread::ExecuteRingBuffer()
+ // Should only be called by ReserveSpace()
+ __ri void VU_Thread::WaitOnSize(s32 size)
+ {
++	// Crux2: against where the VU thread was when last looked at first: it has only read on since. Its position,
++	// which it writes for every command, isn't asked for each time.
++	if (m_read_pos_seen <= m_write_pos || m_read_pos_seen > m_write_pos + size)
++		return;
++
+ 	for (;;)
+ 	{
+-		s32 readPos = GetReadPos();
++		s32 readPos = m_read_pos_seen = GetReadPos();
+ 		if (readPos <= m_write_pos)
+ 			break; // MTVU is reading in back of write_pos
+ 
  		if (readPos > m_write_pos + size)
  			break; // Enough free front space
  		{          // Let MTVU run to free up buffer space
@@ -24265,10 +24680,53 @@ index 171c34d..45c1d35 100644
  			KickStart();
  			// Locking might trigger a full flush of the ring buffer. Yield
  			// will be more aggressive, and only flush the minimal size.
-@@ -432,8 +484,22 @@ void VU_Thread::Get_MTVUChanges()
+@@ -246,7 +314,7 @@ void VU_Thread::ReserveSpace(s32 size)
+ 		// has been processed.
+ 		for (;;)
+ 		{
+-			const s32 readPos = GetReadPos();
++			const s32 readPos = m_read_pos_seen = GetReadPos();
+ 			if (readPos > 0 && readPos <= m_write_pos)
+ 				break;
+ 			KickStart();
+@@ -333,6 +401,22 @@ __fi void VU_Thread::Write(const void* src, u32 size)
+ 	m_write_pos += size_u32(size);
+ }
  
++// Crux2: copies of a few words to a few quadwords in place.
++static __fi void CopySmall(u32* dst, const u8* src, u32 size)
++{
++	if (size > 512)
++	{
++		memcpy(dst, src, size);
++		return;
++	}
++	for (; size >= 16; size -= 16, dst += 4, src += 16)
++		memcpy(dst, src, 16);
++	for (; size >= 4; size -= 4, dst++, src += 4)
++		memcpy(dst, src, 4);
++	if (size)
++		memcpy(dst, src, size);
++}
++
+ __fi void VU_Thread::WriteRegs(VIFregisters* src)
+ {
+ 	VIFregistersMTVU* dest = (VIFregistersMTVU*)GetWritePtr();
+@@ -430,11 +514,34 @@ void VU_Thread::Get_MTVUChanges()
+ 	}
+ }
+ 
++// Crux2: words written that need not be looked at before the next program (MTVU_KICK_WORDS).
++__fi void VU_Thread::KickLater(s32 words)
++{
++	m_unkicked += words;
++	if (m_unkicked >= MTVU_KICK_WORDS)
++		KickStart();
++}
++
  void VU_Thread::KickStart()
  {
++	m_unkicked = 0;
 +#ifdef __PROSPERO__
 +	PS5Counters::Add(PS5Counters::ee.vu_kicks);
 +	if (semaEvent.NotifyOfWorkWoke())
@@ -24276,22 +24734,25 @@ index 171c34d..45c1d35 100644
 +#else
  	semaEvent.NotifyOfWork();
 +#endif
-+}
-+
+ }
+ 
 +#ifdef __PROSPERO__
 +// Crux2: the words the VU thread has still to read (the EE thread's view), for PS5Counters.
 +u32 VU_Thread::PS5RingUsedWords() const
 +{
 +	return static_cast<u32>(m_write_pos - m_ato_read_pos.load(std::memory_order_relaxed)) & (buffer_size - 1);
- }
++}
 +#endif
- 
++
  bool VU_Thread::IsDone()
  {
-@@ -443,7 +509,17 @@ bool VU_Thread::IsDone()
+ 	return GetReadPos() == GetWritePos();
+@@ -443,7 +550,19 @@ bool VU_Thread::IsDone()
  void VU_Thread::WaitVU()
  {
  	MTVU_LOG("MTVU - WaitVU!");
++	if (m_unkicked != 0)
++		KickStart();
 +#ifdef __PROSPERO__
 +	// PS5: the EE looks for the VU thread to finish for 50 microseconds before it sleeps. Asleep, it
 +	// must be woken by the VU thread, and a wake-up is a system call that cost the VU thread a third of
@@ -24306,11 +24767,85 @@ index 171c34d..45c1d35 100644
  }
  
  void VU_Thread::ExecuteVU(u32 vu_addr, u32 vif_top, u32 vif_itop, u32 fbrst)
+@@ -459,10 +578,15 @@ void VU_Thread::ExecuteVU(u32 vu_addr, u32 vif_top, u32 vif_itop, u32 fbrst)
+ 	CommitWritePos();
+ 	gifUnit.TransferGSPacketData(GIF_TRANS_MTVU, NULL, 0);
+ 	KickStart();
+-	u32 cycles = std::max(Get_vuCycles(), 4u);
+-	u32 skip_cycles = std::min(cycles, 3000u);
+-	cpuRegs.cycle += skip_cycles * EmuConfig.Speedhacks.EECycleSkip;
+-	VU0.cycle += skip_cycles * EmuConfig.Speedhacks.EECycleSkip;
++	// Crux2: the VU thread writes its cycles for every program: only read when something uses them.
++	u32 cycles = 4;
++	if (EmuConfig.Speedhacks.EECycleSkip != 0 || !INSTANT_VU1)
++	{
++		cycles = std::max(Get_vuCycles(), 4u);
++		u32 skip_cycles = std::min(cycles, 3000u);
++		cpuRegs.cycle += skip_cycles * EmuConfig.Speedhacks.EECycleSkip;
++		VU0.cycle += skip_cycles * EmuConfig.Speedhacks.EECycleSkip;
++	}
+ 	Get_MTVUChanges();
+ 
+ 	if (!INSTANT_VU1)
+@@ -475,15 +599,29 @@ void VU_Thread::ExecuteVU(u32 vu_addr, u32 vif_top, u32 vif_itop, u32 fbrst)
+ void VU_Thread::VifUnpack(vifStruct& _vif, VIFregisters& _vifRegs, const u8* data, u32 size)
+ {
+ 	MTVU_LOG("MTVU - VifUnpack!");
+-	u32 vif_copy_size = (u32)((uptr)&_vif.StructEnd - (uptr)&_vif.tag);
+-	ReserveSpace(1 + size_u32(vif_copy_size) + size_u32(sizeof(VIFregistersMTVU)) + 1 + size_u32(size));
+-	Write(MTVU_VIF_UNPACK);
+-	Write(&_vif.tag, vif_copy_size);
+-	WriteRegs(&_vifRegs);
+-	Write(size);
+-	Write(data, size);
++	constexpr u32 vif_copy_size = offsetof(vifStruct, StructEnd) - offsetof(vifStruct, tag);
++	constexpr u32 header = 1 + ((vif_copy_size + 3) >> 2) + ((sizeof(VIFregistersMTVU) + 3) >> 2) + 1;
++	const u32 words = header + size_u32(size);
++	ReserveSpace(words);
++
++	// Crux2: written through one pointer, small data without a call into the system's memcpy.
++	u32* dst = GetWritePtr();
++	*dst++ = MTVU_VIF_UNPACK;
++	memcpy(dst, &_vif.tag, vif_copy_size);
++	dst += (vif_copy_size + 3) >> 2;
++	VIFregistersMTVU* regs = reinterpret_cast<VIFregistersMTVU*>(dst);
++	regs->cycle = _vifRegs.cycle;
++	regs->mode = _vifRegs.mode;
++	regs->num = _vifRegs.num;
++	regs->mask = _vifRegs.mask;
++	regs->top = _vifRegs.top;
++	regs->itop = _vifRegs.itop;
++	dst += (sizeof(VIFregistersMTVU) + 3) >> 2;
++	*dst++ = size;
++	CopySmall(dst, data, size);
++	m_write_pos += words;
+ 	CommitWritePos();
+-	KickStart();
++	KickLater(words);
+ }
+ 
+ void VU_Thread::WriteMicroMem(u32 vu_micro_addr, const void* data, u32 size)
+@@ -537,7 +675,7 @@ void VU_Thread::WriteCol(vifStruct& _vif)
+ 	Write(MTVU_VIF_WRITE_COL);
+ 	Write(&_vif.MaskCol, sizeof(_vif.MaskCol));
+ 	CommitWritePos();
+-	KickStart();
++	KickLater(1 + size_u32(sizeof(_vif.MaskCol)));
+ }
+ 
+ void VU_Thread::WriteRow(vifStruct& _vif)
+@@ -547,5 +685,5 @@ void VU_Thread::WriteRow(vifStruct& _vif)
+ 	Write(MTVU_VIF_WRITE_ROW);
+ 	Write(&_vif.MaskRow, sizeof(_vif.MaskRow));
+ 	CommitWritePos();
+-	KickStart();
++	KickLater(1 + size_u32(sizeof(_vif.MaskRow)));
+ }
 diff --git a/pcsx2/MTVU.h b/pcsx2/MTVU.h
-index 5634601..360c3be 100644
+index 5634601..1815b81 100644
 --- a/pcsx2/MTVU.h
 +++ b/pcsx2/MTVU.h
-@@ -24,8 +24,16 @@ class VU_Thread final {
+@@ -24,8 +24,20 @@ class VU_Thread final {
  	alignas(__cachelinesize) std::atomic<int> m_ato_read_pos; // Only modified by VU thread
  	alignas(__cachelinesize) std::atomic<int> m_ato_write_pos;    // Only modified by EE thread
  	alignas(__cachelinesize) int  m_read_pos; // temporary read pos (local to the VU thread)
@@ -24319,15 +24854,19 @@ index 5634601..360c3be 100644
 +	// m_write_pos for every word it writes; on one line with each other and semaEvent they
 +	// moved that line between the two cores for each word. Each on a line of its own.
 +	alignas(__cachelinesize) int  m_write_pos; // temporary write pos (local to the EE thread)
++	int m_read_pos_seen; // m_ato_read_pos when the EE thread last looked at it
++	int m_unkicked; // words written since the last KickStart (EE thread)
 +	alignas(__cachelinesize) Threading::WorkSema semaEvent;
 +#else
  	int  m_write_pos; // temporary write pos (local to the EE thread)
++	int m_read_pos_seen;
++	int m_unkicked;
  	Threading::WorkSema semaEvent;
 +#endif
  	std::atomic_bool m_shutdown_flag{false};
  
  	Threading::Thread m_thread;
-@@ -33,8 +41,15 @@ class VU_Thread final {
+@@ -33,8 +45,15 @@ class VU_Thread final {
  public:
  	alignas(16)  vifStruct        vif;
  	alignas(16)  VIFregisters     vifRegs;
@@ -24343,7 +24882,17 @@ index 5634601..360c3be 100644
  	u32 vuCycleIdx;  // Used for VU cycle stealing hack
  	u32 vuFBRST;
  
-@@ -75,6 +90,11 @@ public:
+@@ -46,6 +65,9 @@ public:
+ 		InterruptFlagVUTBit = 1 << 4,
+ 	};
+ 
++#ifdef __PROSPERO__
++	alignas(__cachelinesize) // Crux2: the EE thread looks at it all the time, the VU thread writes the cycles above
++#endif
+ 	std::atomic<u32> mtvuInterrupts; // Used for GS Signal, Finish etc, plus VU End/T-Bit
+ 	std::atomic<u64> gsLabel; // Used for GS Label command
+ 	std::atomic<u64> gsSignal; // Used for GS Signal command
+@@ -75,6 +97,11 @@ public:
  	// Waits till MTVU is done processing
  	void WaitVU();
  
@@ -24355,6 +24904,14 @@ index 5634601..360c3be 100644
  	void Get_MTVUChanges();
  
  	void ExecuteVU(u32 vu_addr, u32 vif_top, u32 vif_itop, u32 fbrst);
+@@ -98,6 +125,7 @@ public:
+ private:
+ 	void ExecuteRingBuffer();
+ 
++	void KickLater(s32 words);
+ 	void WaitOnSize(s32 size);
+ 	void ReserveSpace(s32 size);
+ 
 diff --git a/pcsx2/Memory.cpp b/pcsx2/Memory.cpp
 index 55c52b1..c419be0 100644
 --- a/pcsx2/Memory.cpp

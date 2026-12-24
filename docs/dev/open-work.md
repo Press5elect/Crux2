@@ -21,7 +21,9 @@ item is done or something new is learned; delete what no longer applies.
   descriptors; save states stay 9A5D; run on the console on 2026-12-15 in the profiling build 139323b8b0082f32: four PS2 games, 27 minutes, both new v1.0.28 settings on, no crash or hang).
   On 2026-12-23 it moved to `af128f3` (42 commits; three files conflicted: `MTGS.cpp`, where upstream now reads a VU
   program's packets in parts and Crux2's wait counters went inside its loop, `Gif_Unit.cpp` and `GSRendererHW.cpp`,
-  both sides kept; save states stay 9A5D; not run on a console).
+  both sides kept; save states stay 9A5D; not run on a console), and on 2026-12-24 to `a06903e` (8 commits of GS
+  and game database fixes; one conflict, `GSState.cpp`'s FlushPrim: upstream's new scan mask test joined Crux2's
+  `fb_sprite_blit`; save states stay 9A5D; not run on a console).
   PS2Recomp moved the same day from `e563698` to `d21b8ac` (30 commits; def-jam-vendetta-recomp's patch conflicted in
   18 files and was rebased, its header says which side each part follows: the converter is all upstream's; the
   software GS, the SPU2, the IOP's batches and the clock stay the patch's). On the PC: the native-module test
@@ -634,6 +636,36 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
 - Not taken: the fork's ordered alpha test (Crux2's ROV already covers it), its NVIDIA-only barriers, the
   adaptive texture cache, EE above 300%, the disc worker delay HLE, the CHD reader rewrite, its save state
   record.
+
+## Less work in the hand-overs between the EE, VU and GS threads (2026-12-24): measured on the PC, not on a console
+
+Found in a console profile of SLUS-21423 (`profile all`, before Graphics DMA Batching) matched with a rebuild of the
+logged version. The emulated results are the same, so there is no setting.
+- **Reads held up by a narrower write**: LLVM turns `reg |= 0x200` on a 32-bit register into a one-byte `orb`; the
+  whole-register read after it must wait for the cache. `vifCode_DirectHL<1>`'s hottest instruction (half of its
+  listed samples) is that wait. Off for the whole program: `-mllvm -combiner-reduce-load-op-store-width=false`
+  (build.sh and, for the LTO code, link-title.sh). `recEventTest` had ten such places, now one.
+  `Gif_Path::ExecuteGSPacket` and `FinishGSPacketMTVU` build the packet record in a local copy for the same reason.
+- **Locked instructions and shared cache lines for each packet**: `Gif_Path::readAmount` (added to by the EE or VU,
+  taken from by the GS) is two counters with one writer each; the producers and consumers of the VU and GS rings keep
+  the last position they saw of the other side and look again only when it isn't enough (`s_ReadPosSeen`,
+  `m_read_pos_seen`, `write_pos_seen`). Save states keep their layout.
+- **The VU thread is not woken for each VIF unpack** (`KickLater`, MTVU.cpp): the program's own kick does it, `WaitVU`,
+  or 1024 words waiting. That locked instruction was `VIF1transfer`'s hottest place.
+- Small packets are copied without a call into the system's `memcpy`.
+
+Measured on the PC (a 4-processor virtual machine): the whole core with PCSX2's null renderer and a test program of
+our own (small direct packets; VU1 geometry; both), each thread on a processor of its own, the runs in random order,
+the old build against itself as the control. Processor time for the same work, 32 rounds, median: geometry EE -27%,
+VU -27%, GS -31%; mixed EE -37%, VU -31%, GS -24% (the control: 3 to 9%). Small direct packets, 10 rounds: EE -56%,
+GS -80%. These scenes are nothing but packets: a game gains less. The GS figures are the packet side only, not
+drawing. The same checksums and the same hash of everything sent to the GS (4.2 million packets) with MTVU on and off,
+Instant VU1 off and EE cycle skip 2; 120 runs, three at a time, without a hang.
+- Tried and dropped: comparing 16 bytes at a time in the manual-protection check (no gain that could be told from
+  the noise).
+- To check on a console: `profile all` in the same scene of SLUS-21423 before and after (vifCode_DirectHL, VIF1transfer,
+  recEventTest, GSState::Transfer), and that MTVU games run without a hang. The profile lost 6.2% of its counts to
+  this and the pin moves: a new one for the next release.
 
 ## From LWTS-Dev's pcsx2-performance, second look (2026-12-15): three taken, untested on a console
 
