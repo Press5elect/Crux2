@@ -638,12 +638,12 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
   adaptive texture cache, EE above 300%, the disc worker delay HLE, the CHD reader rewrite, its save state
   record.
 
-## SLUS-20587 is held up by the drawing thread (2026-12-25): to look at with the new profile
+## SLUS-20587: the drawing thread is near its limit (2026-12-25)
 
-The owner's profiling run (a slower build): 79% of full speed on average, 177 s under 95%, at 4x with blending medium. The
-GS draw thread is 96-100% busy through the heavy scenes, the EE 68-88%, the GPU 40-53%: about 3,000 to 4,600 draws a
-frame, nearly all of them a draw call of their own in the ordered view. No run of it with a normal
-build is on record: measure that first.
+At 4x with blending medium: 79% of full speed on average in the owner's (slower) profiling run, the GS draw thread 96-100% busy;
+with the new profile (build 3842bc8046f9715e, 1.9 minutes) 98%, 8 s under 95%, the draw thread 62-95% busy and the GPU about 62%.
+About 3,000 to 4,600 draws a frame, nearly all of them a draw call of their own in the ordered view. Heavier scenes may still
+drop: the draw thread, not the GPU, is where to look.
 
 ## Automatic GPU Tuning (2026-12-25): the main part measured on a console
 
@@ -674,8 +674,8 @@ build is on record: measure that first.
   way changes: it did here, as binning was measured without the shorter lock). Off, everything is as upstream has it.
 - **Checked on the PC**: `ps5/tests/driver` (nothing chosen: the same commands as before; each choice writes its registers only), `ps5/tests/rov` (the shorter lock: the same colour and depth in every pixel on
   lavapipe), `ps5/tests/gpu_tuner_test.cpp` (the measuring, against made-up chips with noise and scenes changing).
-- **To check on a console**: that the picture is the same with it on and off (the log cannot say; SLUS-21376, SLUS-21613, SLUS-20587 and SLUS-20827 have run with it, without a hang); that the results are read back at
-  the game's next start ("measured before"). If the GPU hangs, the last such line says which way was being tried;
+- **To check on a console**: that the picture is the same with it on and off (the log cannot say; SLUS-21376, SLUS-21613, SLUS-20587 and SLUS-20827 have run with it, without a hang). (The results are read back at the game's next start: seen in
+  the owner's log of 2026-12-25). If the GPU hangs, the last such line says which way was being tried;
   the title does not try that one again in that game.
 - The wait's `s_sleep 0xffff` is right: from GFX10 on, leaving the lock wakes the waiting waves (Mesa's POPS notes).
 

@@ -187,6 +187,8 @@ Recomp's runner files (`ps5/runner/`: `crux2_recomp_config.h`, `tools/vu1_recomp
 `tools/build-runner-module.py`) and patches from a checkout of
 [Press5elect/PS5_Crux2Recomp](https://github.com/Press5elect/PS5_Crux2Recomp) beside this one
 (`git clone https://github.com/Press5elect/PS5_Crux2Recomp ../PS5_Crux2Recomp`);
-`build-recomp-windows.sh` falls back to this repository's `crux2recomp/` for the patches. `make-release-zip.py` makes the kit
+`build-recomp-windows.sh` falls back to this repository's `crux2recomp/` for the patches. When the patches here are
+newer than that repository's (since PS2Recomp `d21b8ac`, 2026-12-23), name with `CRUX2_RECOMP_DIR` a folder that has its
+`ps5/runner/` and this repository's `crux2recomp/ps5/patches/ps2recomp/`: v1.0.29's kit was made so. `make-release-zip.py` makes the kit
 for every release (`--no-kit` leaves it out). Using the kit is
 described for users in [`../native-modules.md`](../native-modules.md).
