@@ -19,7 +19,9 @@
 # <data>/pgo/crux2-<when>.profraw, one a run, also in a log copy (Settings > System > Log).
 # Each run counts as much as it ran; to make the games played weigh alike whatever their time,
 # give each its own folder and set PS5PX_PGO_EQUAL=1 (each folder is then scaled to the same
-# total). llvm-profdata must be the release of the SDK's clang, as the raw format is.
+# total). A folder may also hold an earlier merged profile (.profdata): new runs merged with it like
+# this count as much as all of it, so that functions whose code changed since, which have the new runs'
+# counts only, do not look cold beside those that have both. llvm-profdata must be the release of the SDK's clang, as the raw format is.
 #   PS5PX_PGO_PROFILE   where the profile goes (default ps5/pgo/crux2.profdata)
 set -euo pipefail
 
@@ -40,8 +42,8 @@ mkdir -p "$(dirname "$out")"
 inputs=()
 for given in "$@"; do
     if [[ -d $given ]]; then
-        mapfile -t files < <(find "$given" -name '*.profraw' -size +0 | sort)
-        [[ ${#files[@]} -gt 0 ]] || { echo "no .profraw in $given" >&2; exit 1; }
+        mapfile -t files < <(find "$given" \( -name '*.profraw' -o -name '*.profdata' ! -name .folder.profdata \) -size +0 | sort)
+        [[ ${#files[@]} -gt 0 ]] || { echo "no .profraw or .profdata in $given" >&2; exit 1; }
         if [[ ${PS5PX_PGO_EQUAL:-} == 1 ]]; then
             # The folder merged alone, then given a weight that brings its total to the same as
             # the others' (llvm-profdata weights are whole numbers: the largest total gets 1).

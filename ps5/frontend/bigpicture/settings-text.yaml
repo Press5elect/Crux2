@@ -2050,7 +2050,7 @@ pages:
             text: "written"
           - id: "EmuCore/GS.PS5GpuTuner"
             label: "Automatic GPU Tuning"
-            desc: "Takes work off the GPU without changing the picture: textures are read before overlapping pixels wait for each other, and other ways of drawing are measured once in each heavy game while you play (about half a minute) and kept when they are faster."
+            desc: "Takes work off the GPU without changing the picture: textures are read before overlapping pixels wait for each other, and another way of drawing is measured once in each heavy game while you play (about 15 seconds) and kept when it is faster."
             kind: "toggle"
             area: "Picture"
             section: "Graphics"

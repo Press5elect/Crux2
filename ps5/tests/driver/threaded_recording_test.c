@@ -214,16 +214,9 @@ int main(int argc, char** argv)
 		.queueCount = 1,
 		.pQueuePriorities = &priority};
 	const char* extensions[] = {VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME, VK_EXT_ATTACHMENT_FEEDBACK_LOOP_LAYOUT_EXTENSION_NAME,
-		VK_EXT_FRAGMENT_SHADER_INTERLOCK_EXTENSION_NAME, VK_EXT_SUBGROUP_SIZE_CONTROL_EXTENSION_NAME};
-	// ORDERED_WAVE32=1: the ordered pipeline asks for waves of 32, as PCSX2's does (VKBuilders.cpp).
-	const int wave32 = ordered && getenv("ORDERED_WAVE32") != NULL;
-	VkPhysicalDeviceSubgroupSizeControlFeaturesEXT subgroup_size = {
-		.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_SIZE_CONTROL_FEATURES_EXT,
-		.subgroupSizeControl = VK_TRUE,
-	};
+		VK_EXT_FRAGMENT_SHADER_INTERLOCK_EXTENSION_NAME};
 	VkPhysicalDeviceFragmentShaderInterlockFeaturesEXT interlock = {
 		.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_SHADER_INTERLOCK_FEATURES_EXT,
-		.pNext = wave32 ? &subgroup_size : NULL,
 		.fragmentShaderPixelInterlock = VK_TRUE,
 	};
 	VkPhysicalDeviceAttachmentFeedbackLoopLayoutFeaturesEXT feedback_loop = {
@@ -236,7 +229,7 @@ int main(int argc, char** argv)
 		.pNext = &feedback_loop,
 		.queueCreateInfoCount = 1,
 		.pQueueCreateInfos = &queue_info,
-		.enabledExtensionCount = wave32 ? 4 : ordered ? 3 : 2,
+		.enabledExtensionCount = ordered ? 3 : 2,
 		.ppEnabledExtensionNames = extensions,
 	};
 	CHECK(CreateDevice(physical, &device_info, NULL, &s_device));
@@ -380,17 +373,12 @@ int main(int argc, char** argv)
 	VkPipeline pipelines[2];
 	for (int i = 0; i < 2; i++)
 	{
-		const VkPipelineShaderStageRequiredSubgroupSizeCreateInfoEXT wave_size = {
-			.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_REQUIRED_SUBGROUP_SIZE_CREATE_INFO_EXT,
-			.requiredSubgroupSize = 32,
-		};
 		const VkPipelineShaderStageCreateInfo stages[] = {
 			{.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
 				.stage = VK_SHADER_STAGE_VERTEX_BIT,
 				.module = modules[0],
 				.pName = "main"},
 			{.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-				.pNext = (wave32 && i == 1) ? &wave_size : NULL,
 				.stage = VK_SHADER_STAGE_FRAGMENT_BIT,
 				.module = modules[(ordered && i == 1) ? 2 : 1],
 				.pName = "main"},

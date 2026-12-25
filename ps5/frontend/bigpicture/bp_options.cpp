@@ -808,7 +808,7 @@ Page graphicsPage(int layer, bool forGame)
 	// Crux2: ps5_gpu_tuner.h.
 	rows.push_back(hw(toggle("Automatic GPU tuning",
 		"Takes work off the GPU without changing the picture: textures are read before overlapping pixels wait for each other, and "
-			"other ways of drawing are measured once in each heavy game while you play (about half a minute) and kept when they are "
+			"another way of drawing is measured once in each heavy game while you play (about 15 seconds) and kept when it is "
 			"faster. Takes effect the next time a game starts.",
 		GS, "PS5GpuTuner", true, Option::NextStart)));
 	// Crux2: GSTextureCache::PS5FreeStaleTargets.

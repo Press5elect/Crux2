@@ -52,7 +52,6 @@ namespace PS5GpuTuner
 			{
 				case OrderedUnbinned: return "ordered view draws without binning";
 				case LateLock: return "textures read before the ordered view's lock";
-				case OrderedWave32: return "ordered view shaders in waves of 32";
 				default: return "?";
 			}
 		}
@@ -130,7 +129,7 @@ namespace PS5GpuTuner
 		}
 	} // namespace
 
-	void GameChanged(const std::string& serial, bool wave32)
+	void GameChanged(const std::string& serial)
 	{
 		// (The game before was closed in the middle of it: what was being tried is tried again next time.)
 		const bool unfinished = s_on && s_core.Running();
@@ -144,7 +143,7 @@ namespace PS5GpuTuner
 		s_known = s_use = 0;
 		s_busy = 0;
 		s_on = !serial.empty() && Host::GetBoolSettingValue("EmuCore/GS", "PS5GpuTuner", true);
-		s_can = (radv_set_live_tuning ? DRIVER_WAYS : 0u) | (wave32 ? OrderedWave32 : 0u);
+		s_can = radv_set_live_tuning ? DRIVER_WAYS : 0u;
 		if (s_on)
 		{
 			Load();
@@ -153,7 +152,7 @@ namespace PS5GpuTuner
 			ps5px_log("gpu tuner: %s: %s: used in every game", serial.c_str(), Name(ALWAYS));
 			if ((s_can & ~s_known) != 0)
 				ps5px_log("gpu tuner: %s is measured once its ordered view draws keep the graphics chip busy", serial.c_str());
-			for (uint32_t way = 1; way <= OrderedWave32; way <<= 1)
+			for (uint32_t way = 1; way <= LateLock; way <<= 1)
 			{
 				if (s_known & way)
 					ps5px_log("gpu tuner: %s: %s: %s (measured before)", serial.c_str(), Name(way), (s_use & way) ? "used" : "not used");

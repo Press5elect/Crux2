@@ -10,8 +10,9 @@ not shown). The full notes of each published release are in
 
 - Added: **Automatic GPU Tuning** (Settings > Graphics, on, for all games or one): games with many blended layers take
   less work from the graphics chip, with the same picture. Measured on a console in SLUS-21376 at 6x: 11.1 ms of
-  graphics time a frame, 16.7 ms without. Two more ways, one of them in the graphics driver, are measured once
-  in each heavy game while it is played, and kept where they help.
+  graphics time a frame, 16.7 ms without. One more way, in the graphics driver, is measured once in each heavy
+  game while it is played, and kept where it helps.
+- Changed: the build is optimised with a new profile of four games played on a console.
 - Added: guitar controllers over USB (Settings > Controllers > USB controllers, off, experimental): PS3,
   Xbox 360, PS4 and PS5 guitars, the CRKD ones among them, with their frets, strum, whammy and tilt in
   the right places. The first strum in a game puts the guitar on port 1 as a PS2 guitar, until it is

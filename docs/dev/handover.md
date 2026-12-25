@@ -103,8 +103,6 @@ asked for but not yet running (`PS5BootPending`).
 - The console results of the list above; take out whatever shows no benefit or does harm. Load Older Save
   States is on by default since a v1.0.25 state played on the console (2026-12-13); a v1.0.21-or-earlier
   state is the one still to try.
-- A new PGO profile at the next console session (the report then reads 0%), and `ps5/pgo/profile-pin.txt`
-  updated with it.
 - The items left in [`open-work.md`](open-work.md) that need a console (VIF1 batch debt, the reconnect
   throttle, USB pad edge cases, the crash save's PCSX2 lock).
 - Before a release: `ps5/tools/check-sources.sh` and move any pin that is behind, then the release

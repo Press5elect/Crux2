@@ -638,6 +638,13 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
   adaptive texture cache, EE above 300%, the disc worker delay HLE, the CHD reader rewrite, its save state
   record.
 
+## SLUS-20587 is held up by the drawing thread (2026-12-25): to look at with the new profile
+
+The owner's profiling run (a slower build): 79% of full speed on average, 177 s under 95%, at 4x with blending medium. The
+GS draw thread is 96-100% busy through the heavy scenes, the EE 68-88%, the GPU 40-53%: about 3,000 to 4,600 draws a
+frame, nearly all of them a draw call of their own in the ordered view. No run of it with a normal
+build is on record: measure that first.
+
 ## Automatic GPU Tuning (2026-12-25): the main part measured on a console
 
 - **Why**: in SLUS-21376 almost all of about 4,100 draws a frame are ordered view draws, and at 6x they did not fit in 16.7 ms.
@@ -650,19 +657,24 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
   | pixel shaders on all 36 compute units (Mesa patch 0025, bit 0) | 17.67 ms | 17.68 ms | 7 of 16 |
   | ordered view draws not binned (0025, bit 1) | 16.90 ms | 17.58 ms | 16 of 16 |
   | textures, palette and fog before the ordered view's lock (`ROV_LATE_LOCK`, tfx.glsl) | 11.11 ms | 16.72 ms | 16 of 16 |
-  | ordered view shaders in waves of 32 (`rov_wave32`) | the game was closed first | | |
+  | ordered view shaders in waves of 32 | the game was closed first | | |
+
+  And on top of the shorter lock (the profiling build of `0bef6dd`, 2026-12-25; the same game and resolution, another scene):
+
+  | Way | With | Without | Faster in |
+  | --- | --- | --- | --- |
+  | ordered view draws not binned | 9.16 ms | 9.27 ms | 6 of 16 |
+  | ordered view shaders in waves of 32 | 11.22 ms | 9.11 ms | 0 of 16 |
 
   No hang; the driver's submissions no longer waited for the GPU (`agc_ms` a window from 2,188 to 12).
 - **So now**: `[EmuCore/GS] PS5GpuTuner` (Graphics) is on by default. The shorter lock is used in every game (not in a shader that
-  samples its target); the first way is dropped; the other two are measured once a game, after 300 pictures in a row at 60% GPU or
-  more with ordered view draws, about 15 s each, and kept when the middle comparison is 1.5% faster or better and 12
+  samples its target); all compute units and waves of 32 are dropped; binning is still measured once a game, after 300 pictures
+  in a row at 60% GPU or more with ordered view draws, for about 15 s, and unbinned kept when the middle comparison is 1.5% faster or better and 12
   of 16 agree. Results by serial in `<cache>/gpu-tuner.txt` (delete it to measure again; its header's number goes up when a
   way changes: it did here, as binning was measured without the shorter lock). Off, everything is as upstream has it.
-- **Checked on the PC**: `ps5/tests/driver` (nothing chosen: the same commands as before; each choice writes its registers only;
-  waves of 32 only where asked), `ps5/tests/rov` (the shorter lock: the same colour and depth in every pixel on
+- **Checked on the PC**: `ps5/tests/driver` (nothing chosen: the same commands as before; each choice writes its registers only), `ps5/tests/rov` (the shorter lock: the same colour and depth in every pixel on
   lavapipe), `ps5/tests/gpu_tuner_test.cpp` (the measuring, against made-up chips with noise and scenes changing).
-- **To check on a console**: that the picture is the same with it on and off (the log cannot say; one game so far); waves
-  of 32, and binning on top of the shorter lock (the `gpu tuner:` lines of the next run); that the results are read back at
+- **To check on a console**: that the picture is the same with it on and off (the log cannot say; SLUS-21376, SLUS-21613, SLUS-20587 and SLUS-20827 have run with it, without a hang); that the results are read back at
   the game's next start ("measured before"). If the GPU hangs, the last such line says which way was being tried;
   the title does not try that one again in that game.
 - The wait's `s_sleep 0xffff` is right: from GFX10 on, leaving the lock wakes the waiting waves (Mesa's POPS notes).
@@ -695,8 +707,8 @@ Instant VU1 off and EE cycle skip 2; 120 runs, three at a time, without a hang.
 - Tried and dropped: comparing 16 bytes at a time in the manual-protection check (no gain that could be told from
   the noise).
 - To check on a console: `profile all` in the same scene of SLUS-21423 before and after (vifCode_DirectHL, VIF1transfer,
-  recEventTest, GSState::Transfer), and that MTVU games run without a hang. The profile lost 6.2% of its counts to
-  this and the pin moves: a new one for the next release.
+  recEventTest, GSState::Transfer), and that MTVU games run without a hang. The new profile (`406b1522964e`,
+  2026-12-25) is of this code.
 
 ## From LWTS-Dev's pcsx2-performance, second look (2026-12-15): three taken, untested on a console
 

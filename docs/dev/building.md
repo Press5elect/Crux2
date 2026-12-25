@@ -136,8 +136,8 @@ pin is not the one in `ps5/pgo/profile-pin.txt` (the pin the committed profile w
 new profile); `PS5PX_PGO_REPORT=1` runs it after every PGO build, `=0` never. When a new profile is worth
 its console session is a judgement: nothing has yet measured what a given share costs in frame time, so
 look at which functions are listed (the main loops matter, start-up code does not). On 2026-12-13 (cf68d51 with the two bug-hunt rounds) it was 2.06%, 1.91% of it
-`_cpuEventTest_Shared` (`R5900.cpp`, changed by the rounds). At `1c58e78` (2026-12-15) it is 5.69%, 3.07% of it
-`GSRendererHW::Draw` (upstream's frame-buffer-fetch blending change); a new profile is worth a console session.
+`_cpuEventTest_Shared` (`R5900.cpp`, changed by the rounds). At `1c58e78` (2026-12-15) it was 5.69%, 3.07% of it
+`GSRendererHW::Draw` (upstream's frame-buffer-fetch blending change); at `a06903e` (2026-12-25) 6.22%, and a new profile was made.
 
 BOLT (LLVM's post-link optimiser) was considered in place of PGO and not taken: it only lays out code
 (PGO also decides inlining and branch weights), its profile is tied to the exact binary (stale at every
@@ -147,7 +147,11 @@ hottest emulation code is the recompilers' output, which neither touches.
 
 `PS5PX_PGO_SPLIT=1` (cold splitting, cache-directed sort, a second round's counts) is off by
 default: measured on the console on 2026-10-12, it played worse than the first round's profile
-alone. The committed profile is `b6b7b6263fd7` (2026-12-15): a profiling build of the PCSX2 `1c58e78` sources
+alone. The committed profile is `406b1522964e` (2026-12-25): a profiling build of the PCSX2 `a06903e` sources
+(99201119299edc94) played on the console for 21 minutes, four PS2 games, merged with `b6b7b6263fd7` below, each side
+counting alike (`PS5PX_PGO_EQUAL=1`, the new run's folder and one with the old `.profdata`; weight 16 to 1): merged as they
+are, a function whose code changed has the new run's counts only and looks 16 times colder than it is. Before it,
+`b6b7b6263fd7` (2026-12-15): a profiling build of the PCSX2 `1c58e78` sources
 (139323b8b0082f32, both v1.0.28 settings on) played on the console for 27 minutes, four PS2 games with Texture
 Upscaling (Real-ESRGAN, 6x) on, merged with `b6efc751da44` below (a function whose code changed takes the new
 run's counts only). Before it, `b6efc751da44` (2026-12-11): a profiling build of the PCSX2 `cf68d51` sources

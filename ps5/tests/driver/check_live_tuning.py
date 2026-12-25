@@ -60,7 +60,4 @@ for name in "123":
     other = Counter(l for l in runs[name] if "<-" in l) - Counter(l for l in runs["0"] if "<-" in l)
     names = {re.search(r"(\w+) <-", l)[1] for l in other}
     check(names <= {"IB_CONTROL", "PA_SC_BINNER_CNTL_0", "SPI_SHADER_PGM_RSRC3_PS", "SPI_SHADER_PGM_RSRC4_PS"}, f"tuning {name}: no other register written ({sorted(names)})")
-# The wave size a pipeline asks for is the one it gets: only the ordered shader's.
-waves = {name: Counter(m[1] for line in lines(name) if (m := re.search(r"\bPS_W32_EN = (\d)", line))) for name in ("0", "wave32")}
-check(set(waves["0"]) == {"0"} and set(waves["wave32"]) == {"0", "1"}, f"waves of 32 for the ordered shader when it asks ({waves})")
 sys.exit(failed != 0)

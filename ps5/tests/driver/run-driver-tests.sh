@@ -97,8 +97,6 @@ if [[ -f $build/src/amd/vulkan/libvulkan_radeon.so ]]; then
         RADV_DEBUG=dumpibs RADV_LIVE_TUNING=${bits/none/} run "$build" "$out/threaded_recording_test" 0 check "$out/ordered.spv" \
             > /dev/null 2> "$out/tuning-$bits.txt" || { echo "FAILED: the run with live tuning $bits"; tail -5 "$out/tuning-$bits.txt"; status=1; }
     done
-    ORDERED_WAVE32=1 RADV_DEBUG=dumpibs run "$build" "$out/threaded_recording_test" 0 check "$out/ordered.spv" \
-        > /dev/null 2> "$out/tuning-wave32.txt" || { echo "FAILED: the run with ordered shaders in waves of 32"; status=1; }
     python3 -I "$tests/check_live_tuning.py" "$out" || status=1
 else
     echo "== threaded recording: skipped (no $build: build-host-driver.sh <Mesa tree> $work asan)"
