@@ -6,6 +6,7 @@ stays at the repository's root because the build copies it into the title folder
 
 | Release | Published | Notes | Main points |
 | --- | --- | --- | --- |
+| v1.0.29 | prepared 2026-12-25 | [`v1.0.29.md`](v1.0.29.md) | Automatic GPU Tuning (a third less GPU time in SLUS-21376 at 6x); USB guitars (experimental); less work for the EE, VU and GS threads; PCSX2 master of 2026-12-23; profile trained again |
 | v1.0.28 | 2026-12-15 | [`v1.0.28.md`](v1.0.28.md) | More texture packs (the PS2 texture pack catalog's free packs on the Internet Archive, MEGA, MediaFire and Google Drive); cheats from GameHacking.org; 7z/LZMA packs unpacked; PCSX2 master of 2026-12-15 |
 | v1.0.27 | 2026-12-13 | [`v1.0.27.md`](v1.0.27.md) | Texture upscaling on the GPU (RTE: Edge-Keeping, FSR 1, FSRCNN, Real-ESRGAN); older save states converted; two rounds of bug fixes; PCSX2 master of 2026-12-10 |
 | v1.0.26 | 2026-12-01 | [`v1.0.26.md`](v1.0.26.md) | Arcade games (Namco System 246/256, PCSX2x6's code) with a setup guide; PCSX2 master of 2026-11-30 |
