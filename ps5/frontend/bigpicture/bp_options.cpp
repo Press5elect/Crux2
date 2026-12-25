@@ -805,6 +805,12 @@ Page graphicsPage(int layer, bool forGame)
 		"Lowers the internal resolution when the game can't hold full speed, and raises it again when there's room. "
 			"Doesn't help when the CPU is the bottleneck.",
 		GS, "PS5AutoQuality", true)));
+	// Crux2: ps5_gpu_tuner.h.
+	rows.push_back(hw(toggle("Automatic GPU tuning",
+		"Takes work off the GPU without changing the picture: textures are read before overlapping pixels wait for each other, and "
+			"another way of drawing is measured once in each heavy game while you play (about 15 seconds) and kept when it is "
+			"faster. Takes effect the next time a game starts.",
+		GS, "PS5GpuTuner", true, Option::NextStart)));
 	// Crux2: GSTextureCache::PS5FreeStaleTargets.
 	rows.push_back(hwAny(toggle("Free Unused Targets When Memory Is Short",
 		"At very high resolutions, or with a texture pack, a heavy game can fill the console's graphics memory, and draws then go without their textures. Frees render targets that haven't been drawn to for two frames and whose picture is kept elsewhere, as is done after 60 frames anyway, when that happens or when targets hold more than 6 GB; when it happens, also the cached textures no draw uses (replacements are loaded again when needed). The resolution stays as you chose.",

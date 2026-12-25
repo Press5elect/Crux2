@@ -7,14 +7,14 @@ to do next. Rewrite it in place at the next handover.
 
 ## State
 
-- The work branch; everything below is in v1.0.28 (`## v1.0.28 (2026-12-15)` in
-  [`CHANGELOG.md`](../../CHANGELOG.md)), squash-merged to main. The last published release is v1.0.28 (2026-12-15).
-- PCSX2 at the pin `1c58e78` (moved after v1.0.27 from `cf68d51`) plus `ps5/patches/pcsx2/ps5.patch`, which
-  applies to a fresh checkout at the pin. RADV from Mesa `f8990a0` (`radv-crux2`), RTE `630e615`.
-- Last build: release v1.0.28 (identity `89079c964f8badec`, build 148, commit `dff9b94`), prepared
-  2026-12-15: `dist/release-v1.0.28/`, notes in [`../releases/v1.0.28.md`](../releases/v1.0.28.md); published 2026-12-15 on main's
-  `c67c8da` (the ZIP's SHA-256 read back and matching). The release ZIP has not run on a console; test builds of the
-  same work did (GameHacking.org cheats, MEGA and MediaFire packs; the new pin in the profiling build that made profile `b6b7b6263fd7`).
+- The work branch; everything below is in v1.0.29 (`## v1.0.29 (2026-12-25)` in
+  [`CHANGELOG.md`](../../CHANGELOG.md)). The last published release is v1.0.28 (2026-12-15).
+- PCSX2 at the pin `a06903e` plus `ps5/patches/pcsx2/ps5.patch`, which applies to a fresh checkout at the pin.
+  RADV from Mesa `22445b4` (`radv-crux2`, patches to 0025), RTE `630e615`, profile `406b1522964e`.
+- Last build: release v1.0.29 (identity `e47062bdc64eb04d`, build 160, commit `49e019c`), prepared 2026-12-25:
+  `dist/release-v1.0.29/`, notes in [`../releases/v1.0.29.md`](../releases/v1.0.29.md). The release ZIP has not run on a
+  console; a developer build of the same code did (3842bc8046f9715e: two games, 98-99% of full speed).
+  No module was made with its recomp kit yet.
 
 ## The last work
 
@@ -103,8 +103,6 @@ asked for but not yet running (`PS5BootPending`).
 - The console results of the list above; take out whatever shows no benefit or does harm. Load Older Save
   States is on by default since a v1.0.25 state played on the console (2026-12-13); a v1.0.21-or-earlier
   state is the one still to try.
-- A new PGO profile at the next console session (the report then reads 0%), and `ps5/pgo/profile-pin.txt`
-  updated with it.
 - The items left in [`open-work.md`](open-work.md) that need a console (VIF1 batch debt, the reconnect
   throttle, USB pad edge cases, the crash save's PCSX2 lock).
 - Before a release: `ps5/tools/check-sources.sh` and move any pin that is behind, then the release

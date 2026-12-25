@@ -6,6 +6,29 @@ where Settings > Network > Updates > What's New reads it: keep the `## vX.Y.Z (d
 not shown). The full notes of each published release are in
 [`docs/releases/`](docs/releases/README.md).
 
+## v1.0.29 (2026-12-25)
+
+- Added: **Automatic GPU Tuning** (Settings > Graphics, on, for all games or one): games with many blended layers take
+  less work from the graphics chip, with the same picture. Measured on a console in SLUS-21376 at 6x: 11.1 ms of
+  graphics time a frame, 16.7 ms without. One more way, in the graphics driver, is measured once in each heavy
+  game while it is played, and kept where it helps.
+- Changed: the profile-guided optimisation profile was made again on the new PCSX2 (four games played on a
+  console) and merged with the last one.
+- Added: guitar controllers over USB (Settings > Controllers > USB controllers, off, experimental): PS3,
+  Xbox 360, PS4 and PS5 guitars, the CRKD ones among them, with their frets, strum, whammy and tilt in
+  the right places. The first strum in a game puts the guitar on port 1 as a PS2 guitar, until it is
+  unplugged or the game closed; "Map it to a USB controller" does it for good. Not yet tried on a
+  console with a guitar.
+- Changed: USB controllers are read through the console's USB device nodes first, and through its USB
+  library when those give nothing.
+- Changed: the console's trophy notifications for achievements were written anew.
+- Changed: PCSX2 is master of 2026-12-23 (a06903e): deadlocks of the VU thread's buffers, the video
+  decoder's error cases, several blending cases and the picture of games with a scan mask are fixed.
+- Changed: less work for the EE, VU and GS threads in handing packets to each other, most in games that send
+  many small ones. Lower on a console too (no figures taken).
+- Changed: PS2Recomp is at `d21b8ac` (was `e563698`) for native modules: its converter's fixes are taken.
+  Native modules made before keep working; one has to be made again to get them. Not yet tried on a console.
+
 ## v1.0.28 (2026-12-15)
 
 - Added: More Texture Packs (Settings > Games and saves > Texture packs, on): the packs of the PS2

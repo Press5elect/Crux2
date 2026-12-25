@@ -18,12 +18,19 @@ item is done or something new is learned; delete what no longer applies.
   `iR5900MultDiv.cpp` were upstream's own fixes of PMADDUW with `$zero` and DIV's quotient, which Crux2 had fixed,
   upstream's side taken; `FPU.cpp` and `VUops.cpp` keep Crux2's soft-float paths with upstream's `sqrtf` and ACC
   clamp in the others; `GSDeviceVK.cpp` keeps frame generation's extra pictures on upstream's now optional push
-  descriptors; save states stay 9A5D; run on the console on 2026-12-15 in the profiling build 139323b8b0082f32: four PS2 games, 27 minutes, both new v1.0.28 settings on, no crash or hang). PS2Recomp is
-  left at `e563698`: its upstream's next commit (`ccc1655`, one commit of 14,000 lines) conflicts with
-  def-jam-vendetta-recomp's patch in 16 files, so `check-sources.sh` reports it behind until that patch is
-  rebased (crux2recomp's own job). None of it has run on a console. On 2026-12-12 upstream was 26 commits
-  ahead (`a25c97a`) and the patch conflicted in 18 files (93 places): still held, built with
-  `PS5PX_ALLOW_STALE=1`. paraLLEl-GS moved that day to `e687f14` (Granite `3b24327`): both patches applied
+  descriptors; save states stay 9A5D; run on the console on 2026-12-15 in the profiling build 139323b8b0082f32: four PS2 games, 27 minutes, both new v1.0.28 settings on, no crash or hang).
+  On 2026-12-23 it moved to `af128f3` (42 commits; three files conflicted: `MTGS.cpp`, where upstream now reads a VU
+  program's packets in parts and Crux2's wait counters went inside its loop, `Gif_Unit.cpp` and `GSRendererHW.cpp`,
+  both sides kept; save states stay 9A5D; not run on a console), and on 2026-12-24 to `a06903e` (8 commits of GS
+  and game database fixes; one conflict, `GSState.cpp`'s FlushPrim: upstream's new scan mask test joined Crux2's
+  `fb_sprite_blit`; save states stay 9A5D; not run on a console).
+  PS2Recomp moved the same day from `e563698` to `d21b8ac` (30 commits; def-jam-vendetta-recomp's patch conflicted in
+  18 files and was rebased, its header says which side each part follows: the converter is all upstream's; the
+  software GS, the SPU2, the IOP's batches and the clock stay the patch's). On the PC: the native-module test
+  gives the same 3,420,184 instructions and 26 checks as before; PS2Recomp's own suite (without its software GS
+  tests, which are written for its own GS; VENDETTA_GS_ASYNC=0) fails 24 of 448 against 23 of 373 before, the two new ones expecting
+  upstream's SPU2 and IOP batches. No game's module has been made with it, and nothing of it has run on a
+  console or in the Windows recomp kit. On 2026-12-12 paraLLEl-GS moved to `e687f14` (Granite `3b24327`): both patches applied
   as they were; `fetch-parallel-gs.sh` now commits def-jam-vendetta-recomp's new files too, so `--export`
   no longer copies them into `ps5.patch`.
 - The pins were moved on 2026-11-15 (PCSX2 master after v2.9.179, PS5_Vulkan
@@ -91,7 +98,16 @@ item is done or something new is learned; delete what no longer applies.
   toast never hides something one needs (the Disc tab's R1 glyph sits close to it with three tabs);
   the skin sheets (shots 71-*) against the television; Change disc from an image to the drive's disc
   and back, and from the drive to an image; L3 in the quick menu on a game's own value.
-- USB controllers (DualShock 3, Xbox 360 pads, guitars and drums): never tried on a console.
+- USB controllers (DualShock 3, Xbox 360 pads, guitars and drums): never tried on a console. They are
+  read through the ugen nodes first now, then libSceUsbd.
+- Guitars (`ps5_guitar_logic.h`, `ps5_guitar_port.cpp`; under USB controllers, off): the PS3, Xbox 360,
+  PS4 and PS5 layouts are from public descriptions and one published capture (a CRKD Les Paul's P3
+  mode), tested on the PC only. To check with a guitar: each fret, the strum both ways, the whammy's
+  whole travel, the tilt, Start and Select; that the first strum in a game puts it on port 1, and that
+  unplugging it or closing the game gives the port back. The boot log has the guitar's first reports
+  ("usb pads: guitar report").
+- The console's trophy notifications were written anew (`ps5_notify.cpp`, `notify_relay.c`): to check,
+  one achievement earned (its notification, picture and sound) and the "notify:" lines of the boot log.
 - VRR has not been tried on a TV that has it.
 - Surround: which console channel each ends up in has not been heard.
 - Online play through the network adapter's DNS presets (PS2 Online, PS Rewired) has not been tried.
@@ -260,7 +276,8 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
 - Tried and removed: leaving the ordered view after draws that did not need it. In SLUS-21376 those draws
   alternate one by one with draws that need it (705/705, 962/961 a frame), so a target either leaves and
   comes back each draw (a full-target copy each way: 87-88% speed) or never leaves. Taking one-barrier
-  draws into the view and fetching textures before the interlock were removed with it, untested.
+  draws into the view and fetching textures before the interlock were removed with it, untested (the second is
+  back: "Automatic GPU Tuning" below).
 - Deinterlacing (SCES-53247, adaptive) costs 0.09 ms a frame at 6x: not worth work.
 - Kept in the test windows: pixels shaded by pass kind (with the overlay's GPU statistics off) and the
   names of the merge, deinterlace, post and clear passes. Not done: why render passes end (counting it
@@ -621,6 +638,78 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
   adaptive texture cache, EE above 300%, the disc worker delay HLE, the CHD reader rewrite, its save state
   record.
 
+## SLUS-20587: the drawing thread is near its limit (2026-12-25)
+
+At 4x with blending medium: 79% of full speed on average in the owner's (slower) profiling run, the GS draw thread 96-100% busy;
+with the new profile (build 3842bc8046f9715e, 1.9 minutes) 98%, 8 s under 95%, the draw thread 62-95% busy and the GPU about 62%.
+About 3,000 to 4,600 draws a frame, nearly all of them a draw call of their own in the ordered view. Heavier scenes may still
+drop: the draw thread, not the GPU, is where to look.
+
+## Automatic GPU Tuning (2026-12-25): the main part measured on a console
+
+- **Why**: in SLUS-21376 almost all of about 4,100 draws a frame are ordered view draws, and at 6x they did not fit in 16.7 ms.
+  A PC cannot say what the console's chip does faster: so the title measures (`ps5/frontend/ps5_gpu_tuner*`).
+- **Measured on the console** (the owner's log of build `eb4f53f`, 2026-12-25; SLUS-21376, 6x, GPU time a frame, 16 comparisons each,
+  each on top of those kept before it):
+
+  | Way | With | Without | Faster in |
+  | --- | --- | --- | --- |
+  | pixel shaders on all 36 compute units (Mesa patch 0025, bit 0) | 17.67 ms | 17.68 ms | 7 of 16 |
+  | ordered view draws not binned (0025, bit 1) | 16.90 ms | 17.58 ms | 16 of 16 |
+  | textures, palette and fog before the ordered view's lock (`ROV_LATE_LOCK`, tfx.glsl) | 11.11 ms | 16.72 ms | 16 of 16 |
+  | ordered view shaders in waves of 32 | the game was closed first | | |
+
+  And on top of the shorter lock (the profiling build of `0bef6dd`, 2026-12-25; the same game and resolution, another scene):
+
+  | Way | With | Without | Faster in |
+  | --- | --- | --- | --- |
+  | ordered view draws not binned | 9.16 ms | 9.27 ms | 6 of 16 |
+  | ordered view shaders in waves of 32 | 11.22 ms | 9.11 ms | 0 of 16 |
+
+  No hang; the driver's submissions no longer waited for the GPU (`agc_ms` a window from 2,188 to 12).
+- **So now**: `[EmuCore/GS] PS5GpuTuner` (Graphics) is on by default. The shorter lock is used in every game (not in a shader that
+  samples its target); all compute units and waves of 32 are dropped; binning is still measured once a game, after 300 pictures
+  in a row at 60% GPU or more with ordered view draws, for about 15 s, and unbinned kept when the middle comparison is 1.5% faster or better and 12
+  of 16 agree. Results by serial in `<cache>/gpu-tuner.txt` (delete it to measure again; its header's number goes up when a
+  way changes: it did here, as binning was measured without the shorter lock). Off, everything is as upstream has it.
+- **Checked on the PC**: `ps5/tests/driver` (nothing chosen: the same commands as before; each choice writes its registers only), `ps5/tests/rov` (the shorter lock: the same colour and depth in every pixel on
+  lavapipe), `ps5/tests/gpu_tuner_test.cpp` (the measuring, against made-up chips with noise and scenes changing).
+- **To check on a console**: that the picture is the same with it on and off (the log cannot say; SLUS-21376, SLUS-21613, SLUS-20587 and SLUS-20827 have run with it, without a hang). (The results are read back at the game's next start: seen in
+  the owner's log of 2026-12-25). If the GPU hangs, the last such line says which way was being tried;
+  the title does not try that one again in that game.
+- The wait's `s_sleep 0xffff` is right: from GFX10 on, leaving the lock wakes the waiting waves (Mesa's POPS notes).
+
+## Less work in the hand-overs between the EE, VU and GS threads (2026-12-24): measured on the PC, lower on the console
+
+The owner's run of build `fa8333a`: the EE, VU and GS threads' usage all lower (no figures taken; no `profile all` yet).
+Found in a console profile of SLUS-21423 (`profile all`, before Graphics DMA Batching) matched with a rebuild of the
+logged version. The emulated results are the same, so there is no setting.
+- **Reads held up by a narrower write**: LLVM turns `reg |= 0x200` on a 32-bit register into a one-byte `orb`; the
+  whole-register read after it must wait for the cache. `vifCode_DirectHL<1>`'s hottest instruction (half of its
+  listed samples) is that wait. Off for the whole program: `-mllvm -combiner-reduce-load-op-store-width=false`
+  (build.sh and, for the LTO code, link-title.sh). `recEventTest` had ten such places, now one.
+  `Gif_Path::ExecuteGSPacket` and `FinishGSPacketMTVU` build the packet record in a local copy for the same reason.
+- **Locked instructions and shared cache lines for each packet**: `Gif_Path::readAmount` (added to by the EE or VU,
+  taken from by the GS) is two counters with one writer each; the producers and consumers of the VU and GS rings keep
+  the last position they saw of the other side and look again only when it isn't enough (`s_ReadPosSeen`,
+  `m_read_pos_seen`, `write_pos_seen`). Save states keep their layout.
+- **The VU thread is not woken for each VIF unpack** (`KickLater`, MTVU.cpp): the program's own kick does it, `WaitVU`,
+  or 1024 words waiting. That locked instruction was `VIF1transfer`'s hottest place.
+- Small packets are copied without a call into the system's `memcpy`.
+
+Measured on the PC (a 4-processor virtual machine): the whole core with PCSX2's null renderer and a test program of
+our own (small direct packets; VU1 geometry; both), each thread on a processor of its own, the runs in random order,
+the old build against itself as the control. Processor time for the same work, 32 rounds, median: geometry EE -27%,
+VU -27%, GS -31%; mixed EE -37%, VU -31%, GS -24% (the control: 3 to 9%). Small direct packets, 10 rounds: EE -56%,
+GS -80%. These scenes are nothing but packets: a game gains less. The GS figures are the packet side only, not
+drawing. The same checksums and the same hash of everything sent to the GS (4.2 million packets) with MTVU on and off,
+Instant VU1 off and EE cycle skip 2; 120 runs, three at a time, without a hang.
+- Tried and dropped: comparing 16 bytes at a time in the manual-protection check (no gain that could be told from
+  the noise).
+- To check on a console: `profile all` in the same scene of SLUS-21423 before and after (vifCode_DirectHL, VIF1transfer,
+  recEventTest, GSState::Transfer), and that MTVU games run without a hang. The new profile (`406b1522964e`,
+  2026-12-25) is of this code.
+
 ## From LWTS-Dev's pcsx2-performance, second look (2026-12-15): three taken, untested on a console
 
 The fork's 2026-12-13 checkpoint, Preview 2 and Preview 3 (base PCSX2 `a81f1aa`, 189 commits before the pin).
@@ -878,7 +967,7 @@ Left, with the reason:
   the notices entry names main's revision.
 - The recomp kit's three runner files (PS5_Crux2Recomp's `ps5/runner/`, on its `main` since
   2026-11-15) come from kit v1.6.4, older than the
-  runner and Vendetta patches in `crux2recomp/ps5/patches/ps2recomp/` (rebased for PS2Recomp e563698).
+  runner and Vendetta patches in `crux2recomp/ps5/patches/ps2recomp/` (rebased for PS2Recomp d21b8ac).
   The kit is made and its tools start, but no module has been made with it since: check one game on
   Windows and Linux before a release ships it.
 - **Mesa is held at `0618bfe0ffb`** (`ps5/patches/mesa-27/HOLD`, the owner's decision of 2026-11-15).

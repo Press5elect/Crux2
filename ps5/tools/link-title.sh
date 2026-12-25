@@ -47,7 +47,8 @@ lto_flags=()
 if [[ -f $work/pcsx2/libPCSX2_LTO.a ]]; then
     # (-O3 as the files are compiled with; the linker's own default for this step is -O2.)
     pcsx2_archive="$work/pcsx2/libPCSX2_LTO.a"
-    lto_flags=(--lto-O3)
+    # (No narrowed register writes, as in build.sh's codegen_flags.)
+    lto_flags=(--lto-O3 -mllvm -combiner-reduce-load-op-store-width=false)
     # The core's code is generated here, so what build.sh asks of the compiler for PGO is asked
     # of the linker's code generation too (ps5/tools/build.sh, PS5PX_PGO):
     case ${PS5PX_PGO:-} in

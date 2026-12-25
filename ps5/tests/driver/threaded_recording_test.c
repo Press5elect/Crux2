@@ -16,6 +16,8 @@
 //   threaded_recording_test <libvulkan_radeon.so> <vert.spv> <frag.spv> check
 //       one frame, submitted: with RADV_DEBUG=dumpibs the driver prints the recorded commands,
 //       and run-driver-tests.sh compares that text with and without threaded recording
+//   threaded_recording_test <libvulkan_radeon.so> <vert.spv> <frag.spv> check <ordered.spv>
+//       the same, every other pipeline an ordered one (fragment shader interlock, as PCSX2's "ROV" draws)
 //   threaded_recording_test <libvulkan_radeon.so> <vert.spv> <frag.spv> time <frames> <draws>
 //       records frames and prints what the recording cost the calling thread
 //
@@ -168,6 +170,7 @@ int main(int argc, char** argv)
 		return 2;
 	}
 	const int timing = (strcmp(argv[4], "time") == 0);
+	const char* const ordered = (!timing && argc > 5) ? argv[5] : NULL;
 	const unsigned frames = (timing && argc > 5) ? (unsigned)atoi(argv[5]) : 1;
 	const unsigned draws = (timing && argc > 6) ? (unsigned)atoi(argv[6]) : 96;
 
@@ -210,9 +213,15 @@ int main(int argc, char** argv)
 		.queueFamilyIndex = 0,
 		.queueCount = 1,
 		.pQueuePriorities = &priority};
-	const char* extensions[] = {VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME, VK_EXT_ATTACHMENT_FEEDBACK_LOOP_LAYOUT_EXTENSION_NAME};
+	const char* extensions[] = {VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME, VK_EXT_ATTACHMENT_FEEDBACK_LOOP_LAYOUT_EXTENSION_NAME,
+		VK_EXT_FRAGMENT_SHADER_INTERLOCK_EXTENSION_NAME};
+	VkPhysicalDeviceFragmentShaderInterlockFeaturesEXT interlock = {
+		.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_SHADER_INTERLOCK_FEATURES_EXT,
+		.fragmentShaderPixelInterlock = VK_TRUE,
+	};
 	VkPhysicalDeviceAttachmentFeedbackLoopLayoutFeaturesEXT feedback_loop = {
 		.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ATTACHMENT_FEEDBACK_LOOP_LAYOUT_FEATURES_EXT,
+		.pNext = ordered ? &interlock : NULL,
 		.attachmentFeedbackLoopLayout = VK_TRUE,
 	};
 	const VkDeviceCreateInfo device_info = {
@@ -220,7 +229,7 @@ int main(int argc, char** argv)
 		.pNext = &feedback_loop,
 		.queueCreateInfoCount = 1,
 		.pQueueCreateInfos = &queue_info,
-		.enabledExtensionCount = 2,
+		.enabledExtensionCount = ordered ? 3 : 2,
 		.ppEnabledExtensionNames = extensions,
 	};
 	CHECK(CreateDevice(physical, &device_info, NULL, &s_device));
@@ -347,11 +356,12 @@ int main(int argc, char** argv)
 	VkPipelineLayout layout;
 	CHECK(CreatePipelineLayout(s_device, &layout_info, NULL, &layout));
 
-	VkShaderModule modules[2];
-	for (int i = 0; i < 2; i++)
+	VkShaderModule modules[3];
+	const int module_count = ordered ? 3 : 2;
+	for (int i = 0; i < module_count; i++)
 	{
 		size_t size;
-		void* code = read_file(argv[2 + i], &size);
+		void* code = read_file(i == 2 ? ordered : argv[2 + i], &size);
 		const VkShaderModuleCreateInfo module_info = {.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
 			.codeSize = size,
 			.pCode = code};
@@ -370,7 +380,7 @@ int main(int argc, char** argv)
 				.pName = "main"},
 			{.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
 				.stage = VK_SHADER_STAGE_FRAGMENT_BIT,
-				.module = modules[1],
+				.module = modules[(ordered && i == 1) ? 2 : 1],
 				.pName = "main"},
 		};
 		const VkVertexInputBindingDescription vertex_binding = {0, 16, VK_VERTEX_INPUT_RATE_VERTEX};
@@ -594,8 +604,9 @@ int main(int argc, char** argv)
 	for (int i = 0; i < 2; i++)
 	{
 		DestroyPipeline(s_device, pipelines[i], NULL);
-		DestroyShaderModule(s_device, modules[i], NULL);
 	}
+	for (int i = 0; i < module_count; i++)
+		DestroyShaderModule(s_device, modules[i], NULL);
 	DestroyPipelineLayout(s_device, layout, NULL);
 	DestroyDescriptorSetLayout(s_device, set_layout, NULL);
 	DestroyFramebuffer(s_device, framebuffer, NULL);

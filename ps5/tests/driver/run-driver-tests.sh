@@ -90,6 +90,14 @@ if [[ -f $build/src/amd/vulkan/libvulkan_radeon.so ]]; then
         diff "$out/commands-0.txt" "$out/commands-1.txt" | head -20
         status=1
     fi
+
+    echo "== live tuning (radv_set_live_tuning, ps5/patches/mesa-27/0025): the registers each choice writes"
+    glslangValidator -V --target-env vulkan1.1 "$tests/ordered.frag" -o "$out/ordered.spv" > /dev/null
+    for bits in none 0 1 2 3; do
+        RADV_DEBUG=dumpibs RADV_LIVE_TUNING=${bits/none/} run "$build" "$out/threaded_recording_test" 0 check "$out/ordered.spv" \
+            > /dev/null 2> "$out/tuning-$bits.txt" || { echo "FAILED: the run with live tuning $bits"; tail -5 "$out/tuning-$bits.txt"; status=1; }
+    done
+    python3 -I "$tests/check_live_tuning.py" "$out" || status=1
 else
     echo "== threaded recording: skipped (no $build: build-host-driver.sh <Mesa tree> $work asan)"
 fi

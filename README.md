@@ -40,7 +40,7 @@ Games can be launched from the title's own folder, the console's internal or M.2
 | **Graphics** | Vulkan / Mesa RADV; PCSX2 hardware renderer and paraLLEl-GS option |
 | **Controls** | DualSense; DualShock 4; additional input paths are listed below |
 | **Game sources** | Internal storage, M.2, USB, SMB, NFS, console disc drive and USB DVD |
-| **Latest documented version** | `v1.0.28` — 15 December 2026 |
+| **Latest documented version** | `v1.0.29` — 25 December 2026 |
 | **License** | GPL-3.0-or-later with an additional attribution term; see [`NOTICE`](NOTICE) |
 
 ## Highlights
@@ -58,6 +58,7 @@ Games can be launched from the title's own folder, the console's internal or M.2
 - PCSX2's x86-64 recompilers and emulation settings, adapted to the PS5 host, with Crux2's own additions such as **Wait Loop Detection With Shifts** (on by default).
 - Vulkan rendering through a RADV driver built for the console.
 - Internal resolution scaling, blending accuracy options, Rasterizer Ordered View and GPU/CPU performance statistics.
+- **Automatic GPU Tuning** (on by default): less graphics work for the same picture in games with many blended layers. In SLUS-21376 at 6x, one console measured 11.1 ms of GPU time a frame instead of 16.7 ms.
 - **Complete Frames Without Deinterlacing** (on by default, with Automatic deinterlacing): games that draw whole frames but send them interlaced are shown as drawn, without deinterlacing shimmer.
 - FSR 1, NVIDIA Image Scaling (NIS), CAS sharpening, FXAA, SMAA and SSAA options.
 - Optional 120 Hz output and frame-generation methods. HDR10 and VRR availability depends on the display and the feature's test status.
@@ -171,7 +172,7 @@ The library includes ten views: Shelves, Grid, List, Flow, Bookcase, Table, Show
 
 The PS and Create buttons are handled by the console and are not passed to the title. Every game button can be remapped in **Settings → Controls → Controllers**; quick-menu hotkeys are configured separately.
 
-Other input features include multiple signed-in controllers, multitap layouts, DualSense motion aiming for GunCon 2 games, USB keyboards and USB microphones for supported karaoke games. PlayStation Move aiming requires the Move Management payload. Additional USB gamepads (including some DualShock 3/SIXAXIS and Xbox 360 devices) are experimental and have not been validated on a console as a general compatibility list.
+Other input features include multiple signed-in controllers, multitap layouts, DualSense motion aiming for GunCon 2 games, USB keyboards and USB microphones for supported karaoke games. PlayStation Move aiming requires the Move Management payload. Additional USB gamepads (including some DualShock 3/SIXAXIS and Xbox 360 devices) are experimental and have not been validated on a console as a general compatibility list. USB guitars (PS3, Xbox 360, PS4 and PS5 ones, CRKD guitars included) are read the same way: turn on **Settings → Controllers → USB controllers (experimental)**, start a game and strum once, and the guitar takes port 1 as a PS2 guitar until you unplug it or close the game.
 
 Crux2 also offers a remote-control page for a phone or computer under **Settings → Network → Remote Control**. Open the QR code shown by Crux2 to connect.
 
@@ -261,7 +262,7 @@ Nothing is migrated automatically. Create `/data/crux2/` over FTP and copy the d
 
 ## Current development status
 
-The latest documented changelog entry is **v1.0.28 (15 December 2026)**. It adds more texture packs (the PS2 texture pack catalog's free packs on the Internet Archive, MEGA, MediaFire and Google Drive), cheats from GameHacking.org, Delete Cheats, Wait Loop Detection With Shifts and Complete Frames Without Deinterlacing (both on by default), unpacks 7z/LZMA texture packs, and is built on PCSX2 master of 15 December 2026 with a profile-guided optimisation profile made again on it. RTE-based texture upscaling options from v1.0.27 remain disabled by default until confirmed on console.
+The latest documented changelog entry is **v1.0.29 (25 December 2026)**. It adds Automatic GPU Tuning (on by default) and USB guitar controllers (off by default, experimental), lowers the work of the EE, VU and GS threads, and is built on PCSX2 master of 23 December 2026 with a profile-guided optimisation profile made again on it. RTE-based texture upscaling options from v1.0.27 remain disabled by default until confirmed on console.
 
 The maintainer reports a six-minute test in a demanding game at 6x internal resolution, full blending accuracy and Rasterizer Ordered View: 100% emulation speed apart from four short dips, averaging 59.2 frames per second. This is one test on one console, not a compatibility or performance guarantee for every game.
 

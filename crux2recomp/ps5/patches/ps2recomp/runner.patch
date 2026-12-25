@@ -1,11 +1,11 @@
-Crux2 Recomp's changes to PS2Recomp (https://github.com/ran-j/PS2Recomp.git e5636981a1c9de368f6b71e819c3dc188dfedbf4). Copyright (C) 2026 Press5elect.
+Crux2 Recomp's changes to PS2Recomp (https://github.com/ran-j/PS2Recomp.git d21b8ac6cdb50e76e9f5417619cc07d5b4b4dac9). Copyright (C) 2026 Press5elect.
 GPL-3.0-or-later, with the attribution term of the NOTICE: keep "Crux2 by Press5elect".
 
 diff --git a/ps2xRuntime/CMakeLists.txt b/ps2xRuntime/CMakeLists.txt
-index 0189154..8c1fdb4 100644
+index 6f4bb9b..a5d0619 100644
 --- a/ps2xRuntime/CMakeLists.txt
 +++ b/ps2xRuntime/CMakeLists.txt
-@@ -419,7 +419,7 @@ if(PS2X_PARALLEL_GS_DIR AND EXISTS "${PS2X_PARALLEL_GS_DIR_CM}/gs/gs_interface.h
+@@ -421,7 +421,7 @@ if(PS2X_PARALLEL_GS_DIR AND EXISTS "${PS2X_PARALLEL_GS_DIR_CM}/gs/gs_interface.h
      target_sources(ps2_runtime PRIVATE src/lib/gs/gs_gpu_parallel.cpp src/lib/gs/gs_vulkan_present.cpp)
      set_source_files_properties(src/lib/gs/gs_gpu_parallel.cpp src/lib/gs/gs_vulkan_present.cpp PROPERTIES
          COMPILE_DEFINITIONS "NOMINMAX;WIN32_LEAN_AND_MEAN;_SILENCE_CXX20_IS_POD_DEPRECATION_WARNING")
@@ -15,10 +15,10 @@ index 0189154..8c1fdb4 100644
      message(STATUS "paraLLEl-GS: ${PS2X_PARALLEL_GS_DIR_CM}")
  else()
 diff --git a/ps2xRuntime/include/ps2_runtime.h b/ps2xRuntime/include/ps2_runtime.h
-index 3bee601..2320a3f 100644
+index adc33db..4a748cc 100644
 --- a/ps2xRuntime/include/ps2_runtime.h
 +++ b/ps2xRuntime/include/ps2_runtime.h
-@@ -561,10 +561,19 @@ private:
+@@ -564,10 +564,19 @@ private:
      uint8_t *m_boundGSVram = nullptr;
  };
  
@@ -2114,7 +2114,7 @@ index b6e4463..16bc552 100644
      return info;
  }
 diff --git a/ps2xRuntime/src/lib/ps2_memory.cpp b/ps2xRuntime/src/lib/ps2_memory.cpp
-index c80deea..2c93ec0 100644
+index b5ad7e1..99339a9 100644
 --- a/ps2xRuntime/src/lib/ps2_memory.cpp
 +++ b/ps2xRuntime/src/lib/ps2_memory.cpp
 @@ -13,6 +13,8 @@
@@ -2162,7 +2162,7 @@ index c80deea..2c93ec0 100644
          munmap(base, PS2_RAM_BACKING_SIZE);
  #endif
 diff --git a/ps2xRuntime/src/lib/vu/ps2_vu1_core.cpp b/ps2xRuntime/src/lib/vu/ps2_vu1_core.cpp
-index f7631d3..58dc5b2 100644
+index 7ad3f7c..6f62d16 100644
 --- a/ps2xRuntime/src/lib/vu/ps2_vu1_core.cpp
 +++ b/ps2xRuntime/src/lib/vu/ps2_vu1_core.cpp
 @@ -1,4 +1,8 @@

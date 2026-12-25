@@ -7,7 +7,7 @@
 // controller layout the input source speaks (SDL's buttons and axes, plus numbered buttons and
 // axes for what has no standard name).
 //
-// Three kinds of pad:
+// Four kinds of pad (guitars are ps5_guitar_logic.h's):
 //
 //  * Xbox 360 wired pads (and the many third-party pads that speak their protocol): USB class
 //    0xFF, subclass 0x5D, protocol 0x01. Their input report is always the same 20 bytes, so no
@@ -32,6 +32,8 @@
 // Everything here is pure data in, data out, for the PC tests (ps5/tests/input).
 
 #pragma once
+
+#include "ps5_guitar_logic.h"
 
 #include <algorithm>
 #include <array>
@@ -670,7 +672,35 @@ namespace PS5UsbPadLogic
 		XInput,
 		Hid,
 		DualShock3,
+		Guitar,
 	};
+
+	/// A guitar in the input source's terms: the frets where a pad's buttons of the same menus are
+	/// (green confirms, red goes back), the tilt as R1, the whammy as R2's travel. The whammy ends at
+	/// a half: PCSX2's Guitar has the bar all the way down there.
+	inline MappedPad MapGuitar(const PS5GuitarLogic::Guitar& g)
+	{
+		MappedPad pad;
+		const auto set = [&pad](bool on, uint32_t button) {
+			if (on)
+				pad.buttons |= 1u << button;
+		};
+		set(g.green, SDL_SOUTH);
+		set(g.red, SDL_EAST);
+		set(g.yellow, SDL_NORTH);
+		set(g.blue, SDL_WEST);
+		set(g.orange, SDL_LEFT_SHOULDER);
+		set(g.tilt, SDL_RIGHT_SHOULDER);
+		set(g.strum_up, SDL_DPAD_UP);
+		set(g.strum_down, SDL_DPAD_DOWN);
+		set(g.left, SDL_DPAD_LEFT);
+		set(g.right, SDL_DPAD_RIGHT);
+		set(g.select, SDL_BACK);
+		set(g.start, SDL_START);
+		set(g.home, SDL_GUIDE);
+		pad.axes[SDL_AXIS_RIGHT_TRIGGER] = g.whammy * 0.5f;
+		return pad;
+	}
 
 	inline Protocol Classify(uint16_t vendor, uint8_t interface_class, uint8_t subclass, uint8_t protocol,
 		const HidLayout* layout_if_hid)

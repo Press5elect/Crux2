@@ -1,37 +1,46 @@
-/*
- * Crux2 - the notification relay: a tiny payload that posts one PS5 notification.
- * SPDX-FileCopyrightText: 2026 Press5elect
- * SPDX-License-Identifier: GPL-3.0-or-later
- * Additional term (GPL-3.0 section 7(b)): keep the attribution "Crux2 by Press5elect"; see NOTICE.
- *
- * From Porpoise 1679c95 (tools/notify-relay/notify_relay.c, GPL-3.0-or-later), whose approach and
- * findings (only notifications kept in the list show, the 3 s wait, _exit) are PS5SX2's
- * (ps5/coreorbis/notify-relay/notify_relay.c, GPL-3.0-or-later).
- *
- * A title may be refused libSceNotification on recent firmware, so the trophy-style notifications
- * of RetroAchievements' unlocks go through the payload loader instead: Crux2
- * (frontend/ps5_notify.cpp) writes the notification's JSON over g_payload's marker in a copy of
- * this program (notify-relay.elf in the title folder, built by ps5/tools/build-notify-relay.sh)
- * and sends it to 127.0.0.1:9021, where the loader runs it as a process of its own.
- */
+// Crux2 - posts one console notification for the title (sent by ps5/frontend/ps5_notify.cpp).
+// SPDX-FileCopyrightText: 2026 Press5elect
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Additional term (GPL-3.0 section 7(b)): keep the attribution "Crux2 by Press5elect"; see NOTICE.
+//
+// A payload for the payload loader on port 9021, for when the console refuses the title
+// libSceNotification. The title writes the notice's JSON into the slot below, in its copy of this
+// program, and sends the program. sceNotificationSend as the payload SDK's samples/notify has it.
 
 #include <stdbool.h>
+#include <stdint.h>
 #include <unistd.h>
 
-int sceNotificationSend(int userId, bool isLogged, const char *payload);
+#define USER_SYSTEM 0xFE
+#define TEXT_BYTES (16 * 1024)
+#define STAY_SECONDS 3
 
-/* Initialized, so the whole array is in the file: the room Crux2 fills (kRelayRoom in
- * frontend/ps5_notify.cpp). volatile: what Crux2 wrote is read, not the marker seen here. */
-__attribute__((used)) volatile char g_payload[16384] = "CRUX2-NOTIFY-RELAY-JSON-V1";
+int sceNotificationSend(int userId, bool isLogged, const char* payload);
+
+// The same layout as in ps5_notify.cpp. Initialised, so all of it is in the file; volatile, so what
+// the title wrote is read and not what was built.
+struct notice_slot
+{
+	char magic[24];
+	uint32_t capacity;
+	uint32_t length;
+	char text[TEXT_BYTES];
+};
+
+__attribute__((used, section(".data"))) static volatile struct notice_slot s_slot = {
+	.magic = "Crux2 notice slot, 16 K",
+	.capacity = TEXT_BYTES,
+	.length = 0,
+	.text = {0},
+};
 
 int main(void)
 {
-    if (g_payload[0] != '{')
-        return 1;
-    /* 0xFE: the system user. Only a notification kept in the list shows. */
-    const int rc = sceNotificationSend(0xFE, true, (const char *)g_payload);
-    /* The library posts from a thread of its own: give it time, then end without unloading
-     * anything under it. */
-    sleep(3);
-    _exit(rc == 0 ? 0 : 2);
+	const uint32_t length = s_slot.length;
+	if (length == 0 || length > s_slot.capacity - 1)
+		return 1;
+	const int result = sceNotificationSend(USER_SYSTEM, true, (const char*)s_slot.text);
+	// The library posts from a thread of its own: it gets the time, and nothing is unloaded under it.
+	sleep(STAY_SECONDS);
+	_exit(result == 0 ? 0 : 1);
 }

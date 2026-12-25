@@ -32,6 +32,7 @@ set(PS5PX_FRONTEND_SOURCES
 	ps5_native_loader.cpp
 	ps5_arcade.cpp
 	ps5_extras.cpp
+	ps5_guitar_port.cpp
 	ps5_host.cpp
 	ps5_input_source.cpp
 	ps5_move_source.cpp
@@ -52,6 +53,7 @@ set(PS5PX_FRONTEND_SOURCES
 	ps5_thread_layout.cpp
 	ps5_free_bios.cpp
 	ps5_auto_quality.cpp
+	ps5_gpu_tuner.cpp
 	ps5_card_sync.cpp
 	ps5_texture_packs.cpp
 	ps5_texture_catalog.cpp

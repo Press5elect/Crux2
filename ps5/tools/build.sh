@@ -118,7 +118,12 @@ rte_dir=$(bash "$ps5/tools/fetch-rte.sh")
 # across files at link time, as PCSX2's release builds are.)
 # (The flags are given at configure time only: a build folder configured with other flags is
 # configured again, so a change of them here reaches every object.)
-configure_flags="$pgo_link_flags|$pgo_flags|$rte_dir"
+# LLVM makes a one-byte write of a change to one bit of a 32-bit register ("orb" for "orl"). The emulated
+# hardware registers are read whole right after, and a processor cannot hand a byte just written on to a wider
+# read: it waits for the write to reach the cache, every time (half of vifCode_DirectHL's own time in a profile
+# of the console). Off here, and in link-title.sh for the code made at link time.
+codegen_flags=" -mllvm -combiner-reduce-load-op-store-width=false"
+configure_flags="$pgo_link_flags|$pgo_flags|$codegen_flags|$rte_dir"
 if [[ -f $build/build.ninja && $(cat "$build/configure-flags.txt" 2>/dev/null) != "$configure_flags" ]]; then
     rm -f "$build/CMakeCache.txt" "$build/build.ninja"
 fi
@@ -133,8 +138,8 @@ if [[ ! -f $build/build.ninja ]]; then
         -DUSE_OPENGL=OFF -DUSE_VULKAN=ON -DX11_API=OFF -DWAYLAND_API=OFF -DUSE_BACKTRACE=OFF \
         -DDISABLE_ADVANCE_SIMD=OFF -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON -DLTO_PCSX2_CORE=ON \
         ${pgo_link_flags:+"-DCMAKE_EXE_LINKER_FLAGS=$pgo_link_flags"} \
-        "-DCMAKE_C_FLAGS=-ffunction-sections -fdata-sections -fno-omit-frame-pointer$pgo_flags" \
-        "-DCMAKE_CXX_FLAGS=-ffunction-sections -fdata-sections -fno-omit-frame-pointer$pgo_flags" \
+        "-DCMAKE_C_FLAGS=-ffunction-sections -fdata-sections -fno-omit-frame-pointer$codegen_flags$pgo_flags" \
+        "-DCMAKE_CXX_FLAGS=-ffunction-sections -fdata-sections -fno-omit-frame-pointer$codegen_flags$pgo_flags" \
         > "$build.configure.log" 2>&1 || { cat "$build.configure.log" >&2; exit 1; }
 fi
 

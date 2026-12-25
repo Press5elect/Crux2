@@ -1,0 +1,148 @@
+From ecb6792c85a0535fe99a14b6552457f5a306b812 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 13:47:31 +0000
+Subject: [PATCH] radv: choices of how draws are worked off, made while the
+ title runs
+
+radv_set_live_tuning(bits) lets the title try, on the console and in the game being played, ways of
+working the same commands off that change no pixel, and keep what its own timing finds faster. Command
+buffers take the bits as they begin. None is set until asked; RADV_LIVE_TUNING sets them for a whole
+run (tests).
+
+RADV_LIVE_TUNING_PS_ALL_CUS: pixel shaders on every compute unit. The preamble's GFX10.3 mask keeps
+them to as many a shader array as the smallest has; GFX10.1, whose fixed function this GPU has, does not.
+
+RADV_LIVE_TUNING_ORDERED_UNBINNED: no primitive binning for primitive-ordered shaders. Bins save work
+for the CB's and DB's caches, which such draws do not use, and bring overlapping pixels, which wait for
+one another, closer together. Written as RADV does wherever binning is off.
+---
+ src/amd/vulkan/radv_cmd_buffer.c | 52 +++++++++++++++++++++++++++++++-
+ src/amd/vulkan/radv_cmd_buffer.h |  7 +++++
+ 2 files changed, 58 insertions(+), 1 deletion(-)
+
+diff --git a/src/amd/vulkan/radv_cmd_buffer.c b/src/amd/vulkan/radv_cmd_buffer.c
+index cd1c1e0ce51..e97772063eb 100644
+--- a/src/amd/vulkan/radv_cmd_buffer.c
++++ b/src/amd/vulkan/radv_cmd_buffer.c
+@@ -15,6 +15,8 @@
+ #include "tools/radv_debug_hang.h"
+ #include "tools/radv_rmv.h"
+ #include "tools/radv_rra.h"
++#include "util/u_debug.h"
++#include "util/u_call_once.h"
+ #include "ac_formats.h"
+ #include "ac_shader_util.h"
+ #include "radv_cp_dma.h"
+@@ -3085,6 +3087,32 @@ radv_get_disabled_binning_state(struct radv_cmd_buffer *cmd_buffer)
+    return pa_sc_binner_cntl_0;
+ }
+ 
++/* Choices of how the GPU works a draw off that change no pixel, made while the title runs (it measures the GPU's
++ * time with and without them): RADV_LIVE_TUNING_* bits, taken by each command buffer as it begins. None is made
++ * until the title asks; RADV_LIVE_TUNING names them for a whole run (tests). */
++static uint32_t radv_live_tuning;
++static once_flag radv_live_tuning_once = ONCE_FLAG_INIT;
++
++static void
++radv_live_tuning_init(void)
++{
++   p_atomic_set(&radv_live_tuning, (uint32_t)debug_get_num_option("RADV_LIVE_TUNING", 0));
++}
++
++PUBLIC void
++radv_set_live_tuning(uint32_t bits)
++{
++   call_once(&radv_live_tuning_once, radv_live_tuning_init);
++   p_atomic_set(&radv_live_tuning, bits);
++}
++
++static uint32_t
++radv_get_live_tuning(void)
++{
++   call_once(&radv_live_tuning_once, radv_live_tuning_init);
++   return p_atomic_read(&radv_live_tuning);
++}
++
+ static unsigned
+ radv_get_binning_state(struct radv_cmd_buffer *cmd_buffer)
+ {
+@@ -3100,7 +3128,12 @@ radv_get_binning_state(struct radv_cmd_buffer *cmd_buffer)
+       bin_size = radv_gfx9_compute_bin_size(cmd_buffer);
+    }
+ 
+-   if (device->pbb_allowed && bin_size.width && bin_size.height) {
++   /* Primitive-ordered shaders with nothing for the CB and DB to cache: walking a batch bin by bin only brings
++    * overlapping pixels, which wait for one another, closer together. */
++   const struct radv_shader *ps = cmd_buffer->state.shaders[MESA_SHADER_FRAGMENT];
++   const bool unbinned = (cmd_buffer->live_tuning & RADV_LIVE_TUNING_ORDERED_UNBINNED) && ps && ps->info.ps.pops;
++
++   if (device->pbb_allowed && !unbinned && bin_size.width && bin_size.height) {
+       const struct radv_binning_settings *settings = &pdev->binning_settings;
+ 
+       pa_sc_binner_cntl_0 =
+@@ -3133,6 +3166,18 @@ radv_emit_binning_state(struct radv_cmd_buffer *cmd_buffer)
+ 
+       radeon_begin(cs);
+       radeon_opt_set_context_reg(R_028C44_PA_SC_BINNER_CNTL_0, AC_TRACKED_PA_SC_BINNER_CNTL_0, pa_sc_binner_cntl_0);
++      if ((cmd_buffer->live_tuning & RADV_LIVE_TUNING_PS_ALL_CUS) &&
++          (pdev->info.gfx_level == GFX10 || pdev->info.gfx_level == GFX10_3)) {
++         /* Every compute unit may run pixel shaders, as on GFX10.1. The preamble's GFX10.3 mask leaves out what
++          * the largest shader arrays have over the smallest (4 of 36 in arrays of 10, 10, 8 and 8). Written with
++          * this state: the preamble, which every submission starts with, undoes it for command buffers without
++          * the bit. */
++         radeon_set_sh_reg(R_00B01C_SPI_SHADER_PGM_RSRC3_PS,
++                           ac_apply_cu_en(S_00B01C_CU_EN(0xffff) | S_00B01C_WAVE_LIMIT_GFX7(0x3F), C_00B01C_CU_EN, 0,
++                                          &pdev->info));
++         radeon_set_sh_reg(R_00B004_SPI_SHADER_PGM_RSRC4_PS,
++                           ac_apply_cu_en(S_00B004_CU_EN(0xffff), C_00B004_CU_EN, 16, &pdev->info));
++      }
+       radeon_end();
+    }
+ }
+@@ -8398,6 +8443,7 @@ radv_BeginCommandBuffer(VkCommandBuffer commandBuffer, const VkCommandBufferBegi
+       return result;
+ 
+    cmd_buffer->usage_flags = pBeginInfo->flags;
++   cmd_buffer->live_tuning = radv_get_live_tuning();
+ 
+    radv_init_default_state(cmd_buffer);
+ 
+@@ -9457,6 +9503,10 @@ radv_bind_fragment_shader(struct radv_cmd_buffer *cmd_buffer, const struct radv_
+                                                    ps->info.ps.disallow_force_vrs_per_vertex))
+       cmd_buffer->state.dirty |= RADV_CMD_DIRTY_FSR_STATE;
+ 
++   if ((cmd_buffer->live_tuning & RADV_LIVE_TUNING_ORDERED_UNBINNED) &&
++       (!previous_ps || previous_ps->info.ps.pops != ps->info.ps.pops))
++      cmd_buffer->state.dirty |= RADV_CMD_DIRTY_BINNING_STATE;
++
+    if (!previous_ps || previous_ps->regs.ps.db_shader_control != ps->regs.ps.db_shader_control ||
+        previous_ps->info.ps.pops_is_per_sample != ps->info.ps.pops_is_per_sample ||
+        previous_ps->info.ps.uses_fbfetch_output != ps->info.ps.uses_fbfetch_output ||
+diff --git a/src/amd/vulkan/radv_cmd_buffer.h b/src/amd/vulkan/radv_cmd_buffer.h
+index 404e0f2d96b..9f3f68613ab 100644
+--- a/src/amd/vulkan/radv_cmd_buffer.h
++++ b/src/amd/vulkan/radv_cmd_buffer.h
+@@ -496,6 +496,12 @@ struct radv_cmd_buffer_queue_state {
+    bool uses_perf_counters;
+ };
+ 
++/* See radv_set_live_tuning. */
++#define RADV_LIVE_TUNING_PS_ALL_CUS       (1u << 0)
++#define RADV_LIVE_TUNING_ORDERED_UNBINNED (1u << 1)
++
++PUBLIC void radv_set_live_tuning(uint32_t bits);
++
+ struct radv_cmd_buffer {
+    struct vk_command_buffer vk;
+ 
+@@ -512,6 +518,7 @@ struct radv_cmd_buffer {
+    } utrace;
+ 
+    VkCommandBufferUsageFlags usage_flags;
++   uint32_t live_tuning; /* RADV_LIVE_TUNING_*, as set when it began */
+    struct radv_cmd_stream *cs;
+    struct radv_cmd_state state;
+    enum radv_queue_family qf;
+-- 
+2.43.0
+

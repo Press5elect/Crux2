@@ -74,13 +74,13 @@ Where each pin lives, and its value on this branch (the v1.0.18 tree plus b075fe
 
 | Source | Pinned in | Pin |
 | --- | --- | --- |
-| PCSX2 | `ps5/tools/fetch-pcsx2.sh` (`revision=`) | `1c58e78ee9c8` (master of 2026-12-15: EE/VU/IOP interpreter and recompiler fixes, optional push descriptors; `cf68d5193632` in v1.0.27, `8b37ff471f8f` in v1.0.26, `840774630f7a` in v1.0.22 to v1.0.25) |
+| PCSX2 | `ps5/tools/fetch-pcsx2.sh` (`revision=`) | `a06903e805d0` (master of 2026-12-23: `af128f3b8106`'s MTVU ring buffer, IPU and GS blending fixes, then 8 commits of display circuit, scan mask and page rearranging fixes; `1c58e78ee9c8` in v1.0.28, `cf68d5193632` in v1.0.27, `8b37ff471f8f` in v1.0.26, `840774630f7a` in v1.0.22 to v1.0.25) |
 | Payload SDK fork | `ps5/tools/setup-sdk.sh` (`sdk_revision=`) | `88d6e41` (over upstream's v0.45 release; `3345cde` in v1.0.26, `b5efad5` over v0.42 before) |
 | PS5_Vulkan | `ps5/tools/bootstrap.sh` (`vulkan_revision=`); the checkout beside this repository is checked against it | `7f492b4` (v1.0.18 was built with `f410e67`) |
 | PS5 Mesa | PS5_Vulkan's `tools/build-radv.sh` (`mesa_revision=`) | `1ba9874` (at PS5_Vulkan `f410e67` and `ace98a9`) |
 | Mesa main (the 27.0-devel merge) | `ps5/patches/mesa-27/0012` | `0618bfe0ffb` (2026-10-31), **held** (`ps5/patches/mesa-27/HOLD`: the 2026-11-15 refresh hung the GPU) |
 | paraLLEl-GS, Granite, volk, Vulkan headers | `crux2recomp/ps5/tools/fetch-parallel-gs.sh` | `cc6184a`, `16e7395`, `47cddf7`, `11d6898` |
-| PS2Recomp | `crux2recomp/ps5/tools/fetch-ps2recomp.sh` (`revision=`) | `e563698` |
+| PS2Recomp | `crux2recomp/ps5/tools/fetch-ps2recomp.sh` (`revision=`) | `d21b8ac` (2026-12-23; `e563698` in v1.0.25 to v1.0.28) |
 | RTE (texture upscaling) | `ps5/tools/fetch-rte.sh` (`revision=`); not checked by `check-sources.sh` | `e3bcec4` (2026-12-07: 6x added; on RTE's main) |
 
 The reverted v1.0.19/v1.0.20 work had moved several of these (PCSX2 to v2.9.166, the SDK to
@@ -136,8 +136,8 @@ pin is not the one in `ps5/pgo/profile-pin.txt` (the pin the committed profile w
 new profile); `PS5PX_PGO_REPORT=1` runs it after every PGO build, `=0` never. When a new profile is worth
 its console session is a judgement: nothing has yet measured what a given share costs in frame time, so
 look at which functions are listed (the main loops matter, start-up code does not). On 2026-12-13 (cf68d51 with the two bug-hunt rounds) it was 2.06%, 1.91% of it
-`_cpuEventTest_Shared` (`R5900.cpp`, changed by the rounds). At `1c58e78` (2026-12-15) it is 5.69%, 3.07% of it
-`GSRendererHW::Draw` (upstream's frame-buffer-fetch blending change); a new profile is worth a console session.
+`_cpuEventTest_Shared` (`R5900.cpp`, changed by the rounds). At `1c58e78` (2026-12-15) it was 5.69%, 3.07% of it
+`GSRendererHW::Draw` (upstream's frame-buffer-fetch blending change); at `a06903e` (2026-12-25) 6.22%, and a new profile was made.
 
 BOLT (LLVM's post-link optimiser) was considered in place of PGO and not taken: it only lays out code
 (PGO also decides inlining and branch weights), its profile is tied to the exact binary (stale at every
@@ -147,7 +147,11 @@ hottest emulation code is the recompilers' output, which neither touches.
 
 `PS5PX_PGO_SPLIT=1` (cold splitting, cache-directed sort, a second round's counts) is off by
 default: measured on the console on 2026-10-12, it played worse than the first round's profile
-alone. The committed profile is `b6b7b6263fd7` (2026-12-15): a profiling build of the PCSX2 `1c58e78` sources
+alone. The committed profile is `406b1522964e` (2026-12-25): a profiling build of the PCSX2 `a06903e` sources
+(99201119299edc94) played on the console for 21 minutes, four PS2 games, merged with `b6b7b6263fd7` below, each side
+counting alike (`PS5PX_PGO_EQUAL=1`, the new run's folder and one with the old `.profdata`; weight 16 to 1): merged as they
+are, a function whose code changed has the new run's counts only and looks 16 times colder than it is. Before it,
+`b6b7b6263fd7` (2026-12-15): a profiling build of the PCSX2 `1c58e78` sources
 (139323b8b0082f32, both v1.0.28 settings on) played on the console for 27 minutes, four PS2 games with Texture
 Upscaling (Real-ESRGAN, 6x) on, merged with `b6efc751da44` below (a function whose code changed takes the new
 run's counts only). Before it, `b6efc751da44` (2026-12-11): a profiling build of the PCSX2 `cf68d51` sources
@@ -170,6 +174,10 @@ Checked on the PC: the same imports as without it, no native thread-local storag
 emulated), frame pointers kept in functions that call others. On the console it was worth about 3%
 in the measured scene.
 
+Everything is compiled with `-mllvm -combiner-reduce-load-op-store-width=false` (`codegen_flags` in build.sh, and the
+link in link-title.sh, which generates the core's code): without it LLVM writes one byte of a 32-bit register it
+changes one bit of, and the next read of the whole register stalls ([`open-work.md`](open-work.md)).
+
 ## The recomp kit
 
 `ps5/tools/make-recomp-kit.sh <version> [out]` packs the recomp kit (`ps5/recomp/`, with Crux2
@@ -179,6 +187,8 @@ Recomp's runner files (`ps5/runner/`: `crux2_recomp_config.h`, `tools/vu1_recomp
 `tools/build-runner-module.py`) and patches from a checkout of
 [Press5elect/PS5_Crux2Recomp](https://github.com/Press5elect/PS5_Crux2Recomp) beside this one
 (`git clone https://github.com/Press5elect/PS5_Crux2Recomp ../PS5_Crux2Recomp`);
-`build-recomp-windows.sh` falls back to this repository's `crux2recomp/` for the patches. `make-release-zip.py` makes the kit
+`build-recomp-windows.sh` falls back to this repository's `crux2recomp/` for the patches. When the patches here are
+newer than that repository's (since PS2Recomp `d21b8ac`, 2026-12-23), name with `CRUX2_RECOMP_DIR` a folder that has its
+`ps5/runner/` and this repository's `crux2recomp/ps5/patches/ps2recomp/`: v1.0.29's kit was made so. `make-release-zip.py` makes the kit
 for every release (`--no-kit` leaves it out). Using the kit is
 described for users in [`../native-modules.md`](../native-modules.md).

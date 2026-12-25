@@ -1031,8 +1031,149 @@ static void ManagerDualShock3()
 	m.Stop();
 }
 
+// Guitars: each kind's report, from the public descriptions of them.
+static void Guitars()
+{
+	using namespace PS5GuitarLogic;
+	using namespace PS5UsbPadLogic;
+	CHECK(KindOf(0x12ba, 0x0100, false, 0, false) == Kind::Ps3Square);
+	CHECK(KindOf(0x12ba, 0x0200, false, 0, false) == Kind::Ps3Triangle);
+	CHECK(KindOf(0x3651, 0x1000, true, 0, false) == Kind::Xbox360);
+	CHECK(KindOf(0x3651, 0x1000, false, 0, false) == Kind::None); // the ID, but not that interface
+	CHECK(KindOf(0x9999, 0x0001, true, 0x07, false) == Kind::Xbox360); // any, by its subtype
+	CHECK(KindOf(0x045e, 0x028e, true, 0x01, false) == Kind::None);
+	CHECK(KindOf(0x3651, 0x5500, false, 0, true) == Kind::Ps4);
+	CHECK(KindOf(0x3651, 0x5500, false, 0, false) == Kind::None); // its phone mode: a plain pad
+	CHECK(KindOf(0x0e6f, 0x0249, false, 0, true) == Kind::Ps5);
+
+	// The capture of a CRKD Les Paul in P3 mode: 27 bytes, centred, flat.
+	const auto ps3 = []() {
+		std::vector<uint8_t> r(27, 0);
+		r[2] = 0x08;
+		r[3] = r[4] = r[5] = r[6] = 0x80;
+		r[20] = 0x02; // the acceleration, 0x200
+		return r;
+	};
+	Memory memory;
+	Guitar g;
+	auto r = ps3();
+	CHECK(Decode(Kind::Ps3Square, r.data(), r.size(), &memory, &g));
+	CHECK(!g.green && !g.red && !g.yellow && !g.blue && !g.orange && !g.strum_up && !g.strum_down && !g.tilt && g.whammy == 0.0f);
+	const struct
+	{
+		uint8_t bit;
+		bool Guitar::*fret;
+	} capture[] = {{0x02, &Guitar::green}, {0x04, &Guitar::red}, {0x01, &Guitar::yellow}, {0x08, &Guitar::blue}, {0x10, &Guitar::orange}};
+	for (const auto& c : capture)
+	{
+		r = ps3();
+		r[0] = c.bit;
+		CHECK(Decode(Kind::Ps3Square, r.data(), r.size(), &memory, &g) && g.*c.fret);
+		CHECK(g.green + g.red + g.yellow + g.blue + g.orange == 1);
+	}
+	r = ps3();
+	r[2] = 0x00;
+	r[5] = 0xff;
+	r[1] = 0x02;
+	CHECK(Decode(Kind::Ps3Square, r.data(), r.size(), &memory, &g) && g.strum_up && !g.strum_down && g.whammy == 1.0f && g.start);
+	r[2] = 0x04;
+	CHECK(Decode(Kind::Ps3Square, r.data(), r.size(), &memory, &g) && g.strum_down && !g.strum_up);
+	r[2] = 0x1f; // the first maker's own guitars: centred
+	CHECK(Decode(Kind::Ps3Square, r.data(), r.size(), &memory, &g) && !g.strum_down && !g.strum_up && !g.left && !g.right);
+	// The tilt: its flag, or the acceleration, which lets go lower than it takes hold.
+	r = ps3();
+	r[0] = 0x20;
+	CHECK(Decode(Kind::Ps3Square, r.data(), r.size(), &memory, &g) && g.tilt);
+	const auto lean = [&](int x) {
+		r = ps3();
+		r[19] = static_cast<uint8_t>(x);
+		r[20] = static_cast<uint8_t>(x >> 8);
+		return Decode(Kind::Ps3Square, r.data(), r.size(), &memory, &g) && g.tilt;
+	};
+	CHECK(!lean(0x1c0));
+	CHECK(lean(0x180));
+	CHECK(lean(0x1b0)); // still up
+	CHECK(!lean(0x1d0));
+	CHECK(!lean(0x1b0));
+	CHECK(!lean(0x280)); // pointing down
+	CHECK(!lean(0)); // no sensor
+	CHECK(!Decode(Kind::Ps3Square, r.data(), 5, &memory, &g));
+
+	// The other PS3 family: yellow and blue change places; a bar at rest goes to 0x7f by itself.
+	r = ps3();
+	r[0] = 0x08 | 0x20;
+	r[5] = 0x7f;
+	CHECK(Decode(Kind::Ps3Triangle, r.data(), r.size(), &memory, &g) && g.yellow && !g.blue && g.tilt && g.whammy == 0.0f);
+	r[5] = 0xff;
+	CHECK(Decode(Kind::Ps3Triangle, r.data(), r.size(), &memory, &g) && g.whammy == 1.0f);
+
+	// Xbox 360.
+	memory = {};
+	const auto put16 = [&r](size_t at, int v) {
+		r[at] = static_cast<uint8_t>(v);
+		r[at + 1] = static_cast<uint8_t>(v >> 8);
+	};
+	r.assign(20, 0);
+	r[1] = 0x14;
+	CHECK(Decode(Kind::Xbox360, r.data(), r.size(), &memory, &g) && g.whammy == 0.0f && !g.tilt);
+	put16(10, -32768);
+	r[2] = 0x01;
+	r[3] = 0x40 | 0x01;
+	CHECK(Decode(Kind::Xbox360, r.data(), r.size(), &memory, &g) && g.whammy == 0.0f && g.yellow && g.orange && !g.blue && g.strum_up);
+	put16(10, 32767);
+	put16(12, 32767);
+	r[3] = 0x80;
+	CHECK(Decode(Kind::Xbox360, r.data(), r.size(), &memory, &g) && g.whammy == 1.0f && g.tilt && g.blue && !g.yellow);
+	const uint8_t status[] = {0x01, 0x03, 0x0e};
+	CHECK(!Decode(Kind::Xbox360, status, sizeof(status), &memory, &g));
+
+	// PS5 and PS4.
+	for (const Kind kind : {Kind::Ps5, Kind::Ps4})
+	{
+		memory = {};
+		const size_t b = kind == Kind::Ps5 ? 8 : 5, e = kind == Kind::Ps5 ? 41 : 44;
+		r.assign(64, 0);
+		r[0] = 0x01;
+		r[b] = 0x0f;
+		CHECK(Decode(kind, r.data(), r.size(), &memory, &g) && !g.strum_up && !g.strum_down && !g.green && !g.tilt && g.whammy == 0.0f);
+		r[b] = 0x04 | 0x80;
+		r[b + 1] = 0x20;
+		r[e] = 0xff;
+		r[e + 1] = 0xff;
+		r[e + 2] = 0x04;
+		r[e + 3] = 0x10; // a lower fret
+		CHECK(Decode(kind, r.data(), r.size(), &memory, &g) && g.strum_down && g.yellow && g.orange && !g.blue && g.start && g.tilt && g.whammy == 1.0f);
+		CHECK(!Decode(kind, r.data(), 32, &memory, &g));
+	}
+
+	// In the input source's terms: the bar all the way down is a half, as PCSX2's Guitar takes it.
+	const MappedPad m = MapGuitar(g);
+	CHECK(m.buttons == ((1u << SDL_NORTH) | (1u << SDL_LEFT_SHOULDER) | (1u << SDL_RIGHT_SHOULDER) | (1u << SDL_DPAD_DOWN) | (1u << SDL_START)));
+	CHECK(m.axes[SDL_AXIS_RIGHT_TRIGGER] == 0.5f);
+
+	// Through the manager, without a report descriptor.
+	auto owned = std::make_unique<FakeTransport>();
+	FakeTransport& t = *owned;
+	PS5UsbPads::Manager manager;
+	CHECK(manager.Start(std::move(owned), false));
+	PS5UsbPads::DeviceInfo d;
+	d.id = 9;
+	d.vendor = 0x12ba;
+	d.product = 0x0100;
+	d.interface_class = 0x03;
+	t.devices = {d};
+	r = ps3();
+	r[0] = 0x02;
+	t.reports[10].push_back(r);
+	manager.PollOnce(0.0, 0);
+	const PS5UsbPads::Slot s = manager.Get(0);
+	CHECK(s.connected && s.protocol == Protocol::Guitar && s.state.buttons == (1u << SDL_SOUTH));
+	manager.Stop();
+}
+
 int main()
 {
+	Guitars();
 	Combo();
 	Buzz();
 	Pressure();

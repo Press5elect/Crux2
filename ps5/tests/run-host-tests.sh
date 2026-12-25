@@ -343,6 +343,13 @@ echo "== downsampling and SMAA (before the picture is sharpened and shown)"
 # ps5_aa.h's decisions under the sanitizers; ps5_aa.glsl's five passes compiled as the device does and run on
 # lavapipe against the maths in double precision, SMAA on staircases (run-aa-tests.sh: says what is missing).
 bash "$tests/aa/run-aa-tests.sh" "$work/aa" || status=1
+# The ordered view's shaders with a shorter lock (one of PS5GpuTuner's ways) draw what upstream's order draws, on lavapipe.
+bash "$tests/rov/run-rov-tests.sh" "$work/rov" || status=1
+
+echo "== the GPU tuner's measuring"
+# ps5_gpu_tuner_core.h against made-up graphics chips: noise, scenes changing, frames that say nothing.
+c++ -std=c++20 -O1 -g -Wall -Wextra $sanitize -I "$frontend" "$tests/gpu_tuner_test.cpp" -o "$work/gpu_tuner_test"
+"$work/gpu_tuner_test" || status=1
 
 echo "== no setting read through Host while the settings' lock is held"
 python3 "$tests/check-settings-lock.py" || status=1
