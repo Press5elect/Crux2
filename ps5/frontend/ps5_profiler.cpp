@@ -738,6 +738,12 @@ extern "C" void ps5_title_thread_named(const char* name)
 	const bool recorder = name && std::strcmp(name, "RADV recorder") == 0;
 	if (recorder && PS5ThreadLayout::Wanted() && PS5ThreadLayout::DriverOwnCore())
 		PS5ThreadLayout::PinCallingThread(PS5ThreadLayout::kParallelGsMask, "the driver's recording thread");
+	// The thread that hands submissions to AGC (ps5/patches/mesa-27 0028) starts from whichever thread submits first: the
+	// GS split's DRAW thread keeps to one processor, and the submit thread would share it and stop it as before. It goes
+	// to the driver's core, which is kept free, or else to the last three processors.
+	if (name && std::strcmp(name, "RADV submit") == 0 && PS5ThreadLayout::Wanted())
+		PS5ThreadLayout::PinCallingThread(PS5ThreadLayout::DriverOwnCore() ? PS5ThreadLayout::kParallelGsMask : uint64_t{0x1C00},
+			"the driver's submit thread");
 	ps5px_profile_thread_named(name);
 }
 

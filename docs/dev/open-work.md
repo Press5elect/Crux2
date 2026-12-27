@@ -638,6 +638,17 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
   adaptive texture cache, EE above 300%, the disc worker delay HLE, the CHD reader rewrite, its save state
   record.
 
+## The driver's waits and its submit thread (2026-12-27, Mesa patches 0026 to 0028)
+
+From Cemu-PS5 and OGBox (see `ps5/patches/mesa-27/README.md`); on the PC the wait test fails on the old driver and passes on
+the new one. OGBox has run all three on the console, Crux2 has not. No log of Crux2 shows the race itself (0026).
+- **To check on a console**: no new freeze, flicker or fault; the boot log's `driver thread started: RADV submit` and
+  `the driver's submit thread on processors 0xc0`; a scene with the GPU at its limit (SLUS-21376 at 6x or 7x): the time in
+  `agc_ms` no longer counts against the DRAW thread, which should show less busy in `gs split:`.
+- **To look into**: `VMManager::SetEmuThreadAffinities` sets the processors of the whole process at a game's start. On FreeBSD
+  that moves threads already pinned too, so the driver's recording thread (and now the submit thread), pinned when the
+  device is made, may sit on 10-12 in a game and not on core 3. Not verified on the console.
+
 ## SLUS-20587: the drawing thread is near its limit (2026-12-25)
 
 At 4x with blending medium: 79% of full speed on average in the owner's (slower) profiling run, the GS draw thread 96-100% busy;

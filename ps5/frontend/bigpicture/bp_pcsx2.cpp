@@ -5138,7 +5138,7 @@ public:
 				"How long the driver keeps checking whether the GPU is done before it starts sleeping between checks.", "PS5", "GpuWaitSpinUs", 1500, 0, 5000, 250,
 				" us", A | bp::Option::Advanced | bp::Option::Restart));
 			rows.push_back(Range("Wait for the GPU: sleeps of",
-				"How long the driver sleeps between checks while waiting for the GPU.", "PS5", "GpuWaitSleepUs", 1000, 50, 2000, 50, " us", A | bp::Option::Advanced | bp::Option::Restart));
+				"The longest the driver sleeps between checks while waiting for the GPU.", "PS5", "GpuWaitSleepUs", 1000, 50, 2000, 50, " us", A | bp::Option::Advanced | bp::Option::Restart));
 			rows.push_back(Action("Profile the next start",
 				"Records detailed performance data on the next start and writes it to crux2-boot.log. Useful for finding out "
 					"why a game is slow.",
