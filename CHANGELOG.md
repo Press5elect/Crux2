@@ -6,7 +6,7 @@ where Settings > Network > Updates > What's New reads it: keep the `## vX.Y.Z (d
 not shown). The full notes of each published release are in
 [`docs/releases/`](docs/releases/README.md).
 
-## Unreleased
+## v1.0.30 (2026-12-28)
 
 - Fixed: very rarely, the graphics driver could stop waiting for the graphics chip for the rest of a session, and
   graphics memory still in use was given away (flickering, broken pictures or a crash could follow).
