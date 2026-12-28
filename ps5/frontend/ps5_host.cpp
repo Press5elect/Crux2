@@ -2537,7 +2537,7 @@ int main(int argc, char* argv[])
 		{
 			setenv("RADV_PS5_WAIT_SPIN_US", std::to_string(spin).c_str(), 1);
 			setenv("RADV_PS5_WAIT_SLEEP_US", std::to_string(sleep).c_str(), 1);
-			ps5px_log("graphics driver: a wait for the GPU checks for %d us, then sleeps %d us between checks", spin, sleep);
+			ps5px_log("graphics driver: a wait for the GPU checks for %d us, then sleeps up to %d us between checks", spin, sleep);
 		}
 	}
 

@@ -99,3 +99,14 @@ Crux2 Recomp's). The recomp kit's own patch to PS2Recomp is `ps5/recomp/patches/
 ## Dependencies: `ps5/patches/deps/`
 
 `libpng-1.6.56-apng.patch` (APNG for libpng, applied by `build-deps.sh`).
+
+## The payload SDK's startup code: `ps5/patches/payload-sdk/`
+
+`crt-firmware-14.patch`, for the three payloads only (`sandbox-elevator.elf`, `write-broker.elf`,
+`notify-relay.elf`); the title is built with the SDK as pinned. The installed `crt1.o` is the SDK release's
+(v0.45), which knows firmware up to 14.10 and ends a payload before its `main()` on any other.
+`ps5/tools/build-payload-sdk.sh` copies the pinned SDK to `build/payload-sdk` and builds `crt1.o` again from
+the pinned revision's source (14.20 and 14.22 are in it) with the patch: 14.23, 14.40 and 14.42 and three fixes from
+upstream (two writes past a buffer's end, a freed entry read at the end), and no search for the IOMMU, which no payload here uses and without which the startup code gives up. The
+payload builders build again when it changes. Drop the patch once the pin's release knows these firmwares
+and its startup code goes on without the IOMMU.

@@ -38,6 +38,23 @@ else
     echo "timed waits: no patched driver tree at $radv_src (skipped)"
 fi
 
+# The driver's waits for the GPU (ps5/patches/mesa-27/0026 and 0027), cut out of the patched tree.
+winsys=$radv_src/src/amd/vulkan/winsys/ps5/radv_ps5_winsys.c
+if [[ -f $winsys ]]; then
+    mkdir -p "$out/qw"
+    python3 - "$winsys" "$out/qw/wait.c" <<'PY'
+import sys
+s = open(sys.argv[1]).read()
+start = s.index("uint64_t\nradv_ps5_queue_poll(")
+end = s.index("\n}\n", s.index("\nradv_ps5_queue_wait_seq(", start)) + 3
+open(sys.argv[2], "w").write(s[start:end])
+PY
+    cc -std=gnu11 -O2 -Wall -Wextra -I "$out/qw" "$tests/queue_wait_test.c" -o "$out/queue_wait_test" -lpthread
+    "$out/queue_wait_test" || status=1
+else
+    echo "waits for the GPU: no patched driver tree at $radv_src (skipped)"
+fi
+
 glslangValidator -V "$tests/test.vert" -o "$out/vert.spv" > /dev/null
 glslangValidator -V "$tests/test.frag" -o "$out/frag.spv" > /dev/null
 

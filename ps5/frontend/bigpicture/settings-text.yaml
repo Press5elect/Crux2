@@ -9712,7 +9712,7 @@ pages:
             text: "written"
           - id: "PS5.GpuWaitSleepUs"
             label: "GPU Wait Sleep Time"
-            desc: "Determines how long the driver sleeps between checks while waiting for the GPU."
+            desc: "Determines the longest the driver sleeps between checks while waiting for the GPU."
             kind: "intrange"
             area: "System"
             section: "PlayStation 5"

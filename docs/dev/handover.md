@@ -7,13 +7,14 @@ to do next. Rewrite it in place at the next handover.
 
 ## State
 
-- The work branch; everything below is in v1.0.29 (`## v1.0.29 (2026-12-25)` in
-  [`CHANGELOG.md`](../../CHANGELOG.md)). The last published release is v1.0.29 (2026-12-25), on main's `7de4b85`
-  (the ZIP's SHA-256 read back and matching; the recomp kit is not attached).
+- The work branch; everything below is in v1.0.30 (`## v1.0.30 (2026-12-28)` in
+  [`CHANGELOG.md`](../../CHANGELOG.md)), prepared and on main, not published yet. The last published release is
+  v1.0.29 (2026-12-25), on main's `7de4b85`.
 - PCSX2 at the pin `a06903e` plus `ps5/patches/pcsx2/ps5.patch`, which applies to a fresh checkout at the pin.
-  RADV from Mesa `22445b4` (`radv-crux2`, patches to 0025), RTE `630e615`, profile `406b1522964e`.
-- Last build: release v1.0.29 (identity `e47062bdc64eb04d`, build 160, commit `49e019c`), prepared 2026-12-25:
-  `dist/release-v1.0.29/`, notes in [`../releases/v1.0.29.md`](../releases/v1.0.29.md). A developer build of the same code did (3842bc8046f9715e: two games, 98-99% of full speed).
+  RADV from Mesa `22445b4` (`radv-crux2`, patches to 0028), RTE `630e615`, profile `406b1522964e`.
+- Last build: release v1.0.30 (identity `cdf6faa99104d05a`, build 170, commit `911e00f`), prepared 2026-12-28:
+  `dist/release-v1.0.30/`, notes in [`../releases/v1.0.30.md`](../releases/v1.0.30.md). The driver's changes ran on the
+  console in a developer build (fcdb255ba418776e); the rebuilt helpers have not.
   No module was made with its recomp kit yet.
 
 ## The last work

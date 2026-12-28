@@ -661,7 +661,7 @@ inline constexpr SettingsText settingsText[] = {
 	{"PS5.CoarseThreadTimes", "Coarse Thread Times", "Threads note their processor time at most once a millisecond instead of each time they wake. Reading it is a system call on the console. The thread loads shown may lag by up to a millisecond of work.", "", "PlayStation 5", "THE CONSOLE", "System", "PlayStation 5", 2, false},
 	{"PS5.WakeSpinUs", "Wake-Up Spin Time", "Determines how long a thread waiting for work keeps checking before it sleeps. Longer can wake threads sooner and costs processor time.", "", "PlayStation 5", "THE CONSOLE", "System", "PlayStation 5", 2, false},
 	{"PS5.GpuWaitSpinUs", "GPU Wait Spin Time", "Determines how long the driver keeps checking whether the GPU is done before it starts sleeping between checks.", "", "PlayStation 5", "THE CONSOLE", "System", "PlayStation 5", 1, false},
-	{"PS5.GpuWaitSleepUs", "GPU Wait Sleep Time", "Determines how long the driver sleeps between checks while waiting for the GPU.", "", "PlayStation 5", "THE CONSOLE", "System", "PlayStation 5", 1, false},
+	{"PS5.GpuWaitSleepUs", "GPU Wait Sleep Time", "Determines the longest the driver sleeps between checks while waiting for the GPU.", "", "PlayStation 5", "THE CONSOLE", "System", "PlayStation 5", 1, false},
 	{"action:profile-the-next-start", "Profile Next Start", "Records detailed performance data on the next startup and writes it to \"crux2-boot.log\". Helps find out why a game is slow.", "", "PlayStation 5", "THE CONSOLE", "System", "PlayStation 5", 1, false},
 	{"info:crux2", "Version", "", "", "PlayStation 5", "ABOUT", "System", "About", 0, false},
 	{"info:made-by", "Author", "", "", "PlayStation 5", "ABOUT", "System", "About", 0, false},

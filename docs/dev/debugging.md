@@ -106,5 +106,6 @@ file.
 | `[PS5] LogMode = always` | Every line written as it is logged |
 | `RADV_PS5_GFX101_WORKAROUNDS=0` | The GFX10.1 hardware workarounds off (Mesa 0014) |
 | `RADV_PS5_WAIT_SPIN_US`, `RADV_PS5_WAIT_SLEEP_US` | GPU waits' spin and sleep (set from the settings) |
+| `RADV_PS5_SUBMIT_THREAD=0` | Submissions handed to the system software in place, not by the driver's submit thread (Mesa 0028) |
 | `PS5_VIDEOOUT_59HZ`, `PS5_VIDEOOUT_VRR=1` | Keep 59.94 Hz; ask for variable refresh |
 | `watchdog.txt`, `usb-off.txt` | See above |

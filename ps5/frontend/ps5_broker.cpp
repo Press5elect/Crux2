@@ -399,7 +399,7 @@ bool Session::Up()
 	if (e != 0 || version != ::broker::kVersion)
 	{
 		BROKER_LOG("broker: %s: not through the broker: %s; the title writes the files itself", m_what,
-			e != 0 ? ("it didn't answer (" + Said(m_client.get(), e) + ")").c_str() :
+			e != 0 ? ("it didn't answer (" + Said(m_client.get(), e) + "; it knows firmware 1.00 to 14.42)").c_str() :
 					 ("it is of another version (" + std::to_string(version) + ")").c_str());
 		m_client->Finish(kFinishMs);
 		m_client.reset();

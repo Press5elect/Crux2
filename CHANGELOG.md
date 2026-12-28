@@ -6,6 +6,16 @@ where Settings > Network > Updates > What's New reads it: keep the `## vX.Y.Z (d
 not shown). The full notes of each published release are in
 [`docs/releases/`](docs/releases/README.md).
 
+## v1.0.30 (2026-12-28)
+
+- Fixed: very rarely, the graphics driver could stop waiting for the graphics chip for the rest of a session, and
+  graphics memory still in use was given away (flickering, broken pictures or a crash could follow).
+- Changed: waits for the graphics chip end sooner after it is done.
+- Changed: work is handed to the graphics chip by a thread of its own, so the drawing thread is no longer held up
+  while the chip is at its limit.
+- Added: firmware 14.20 to 14.42 for Crux2's three helpers (USB drives and `/data`, fast writes, console
+  notifications), which ended before they started there. Not yet tried on a console with firmware 14.
+
 ## v1.0.29 (2026-12-25)
 
 - Added: **Automatic GPU Tuning** (Settings > Graphics, on, for all games or one): games with many blended layers take

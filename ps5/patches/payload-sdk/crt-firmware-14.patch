@@ -1,0 +1,142 @@
+The payload SDK's startup code (crt) for Crux2's three payloads: sandbox-elevator.elf, write-broker.elf
+and notify-relay.elf. The crt1.o the pinned SDK installs is its release's (v0.45), which knows firmware up to
+14.10 and ends a payload before its main() on any other: the title then waits for an answer that never
+comes. Built from the pinned revision's source (14.00 to 14.22), with
+  from upstream (ps5-payload-dev/sdk, GPL-3.0-or-later, Copyright (C) John Törnblom and its contributors),
+  6dfb63e, d981b98 and dfcd88c: firmware 14.23, 14.40 and 14.42, whose addresses are 14.00's;
+  1af8c2c and d7782fc: kernel_proc_copyin and _copyout don't write past the end of the buffer;
+  c733146: no freed entry is read when the libraries are closed;
+  Crux2's: no search for the IOMMU, which no payload here uses and without which the startup code gives up.
+Used by ps5/tools/build-payload-sdk.sh. The same is done in OGBox (on v0.42) and Cemu-PS5.
+
+--- a/crt/kernel.c
++++ b/crt/kernel.c
+@@ -176,26 +176,6 @@
+ }
+ 
+ 
+-static int
+-kernel_is_heap_addr(unsigned long kaddr) {
+-  unsigned int hi;
+-
+-  if(!kaddr || (kaddr & 7)) {
+-    return 0;
+-  }
+-  if((kaddr >> 48) != 0xffff) {
+-    return 0;
+-  }
+-
+-  hi = (unsigned int)((kaddr >> 32) & 0xffff);
+-  if(hi == 0 || hi == 0xffff) {
+-    return 0;
+-  }
+-
+-  return 1;
+-}
+-
+-
+ static unsigned long
+ kernel_find_dmap_base(void) {
+   unsigned long vmspace;
+@@ -224,31 +204,6 @@
+ }
+ 
+ 
+-static unsigned long
+-kernel_find_iommu_softc(void) {
+-  unsigned long softc;
+-  unsigned long kaddr;
+-  unsigned long paddr;
+-
+-  for(kaddr=KERNEL_ADDRESS_ALLPROC; kaddr>=KERNEL_ADDRESS_DATA_BASE+8; kaddr-=8) {
+-    if(kernel_copyout(kaddr, &softc, sizeof(softc))) {
+-      return 0;
+-    }
+-    if(!kernel_is_heap_addr(softc)) {
+-      continue;
+-    }
+-    if(kernel_copyout(softc+0x48, &paddr, sizeof(paddr))) {
+-      continue;
+-    }
+-    if(paddr == 0xfdd80000UL) {
+-      return softc;
+-    }
+-  }
+-
+-  return 0;
+-}
+-
+-
+ /**
+  * Read the firmware version from libSceLibcInternal.sprx since some payloads
+  * modify the version reported by the kernel.
+@@ -568,6 +523,9 @@
+   case 0x14100000:
+   case 0x14200000:
+   case 0x14220000:
++  case 0x14230000:
++  case 0x14400000:
++  case 0x14420000:
+     KERNEL_ADDRESS_TEXT_BASE        = KERNEL_ADDRESS_DATA_BASE - 0x0CE0000;
+     KERNEL_ADDRESS_ALLPROC          = KERNEL_ADDRESS_DATA_BASE + 0x28D9EA0;
+     KERNEL_ADDRESS_SECURITY_FLAGS   = KERNEL_ADDRESS_DATA_BASE + 0x0DA4064;
+@@ -589,9 +547,6 @@
+   if(!(KERNEL_ADDRESS_DMAP_BASE=kernel_find_dmap_base())) {
+     return -ENOSYS;
+   }
+-  if(!(KERNEL_ADDRESS_IOMMU_SOFTC=kernel_find_iommu_softc())) {
+-    return -ENOSYS;
+-  }
+ 
+   if(!KERNEL_DLSYM(0x1, __error)) {
+     if(!KERNEL_DLSYM(0x2001, __error)) {
+--- a/crt/kernel_procio.c
++++ b/crt/kernel_procio.c
+@@ -104,8 +104,8 @@
+       return -1;
+     }
+ 
+-    if(plen > len) {
+-      plen = len;
++    if(plen > len - i) {
++      plen = len - i;
+     }
+ 
+     if(kernel_copyin(((unsigned char*)buf) + i,
+@@ -134,8 +134,8 @@
+       return -1;
+     }
+ 
+-    if(plen > len) {
+-      plen = len;
++    if(plen > len - i) {
++      plen = len - i;
+     }
+ 
+     if(kernel_copyout(KERNEL_ADDRESS_DMAP_BASE + paddr,
+--- a/crt/rtld.c
++++ b/crt/rtld.c
+@@ -356,9 +356,13 @@
+ 
+     if(it->prev) {
+       it->prev->next = it->next;
++    } else {
++      ctx->children.head = it->next;
+     }
+     if(it->next) {
+       it->next->prev = it->prev;
++    } else {
++      ctx->children.tail = it->prev;
+     }
+ 
+     free(it);
+@@ -490,7 +494,8 @@
+     return 0;
+   }
+ 
+-  for(rtld_lib_seq_t* it=ctx->children.tail; it; it=it->prev) {
++  for(rtld_lib_seq_t* it=ctx->children.tail, *prev; it; it=prev) {
++    prev = it->prev;
+     if((err=__rtld_lib_close(it->lib))) {
+       return err;
+     }

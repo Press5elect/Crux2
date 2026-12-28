@@ -125,12 +125,15 @@
 			"name": "PS5 platform layer and payload SDK fork (libps5platform.a, CRT, libc and libc++ link stubs)",
 			"licence": "GPL-3.0-or-later (platform layer); as released upstream for the SDK",
 			"copyright": "Mihawk; John Tornblom and ps5-payload-dev",
-			"modifications": "none",
+			"modifications": "none in eboot.bin; the startup code of the three payloads is built again with ps5/patches/payload-sdk/crt-firmware-14.patch (firmware 14.23 to 14.42 and three fixes, from upstream; no search for the IOMMU)",
 			"texts": {
 				"PS5_PayloadSDK-LICENSE.txt": "../PS5_PayloadSDK/LICENSE"
 			},
 			"artifacts": [
-				"eboot.bin"
+				"eboot.bin",
+				"sandbox-elevator.elf",
+				"write-broker.elf",
+				"notify-relay.elf"
 			],
 			"source": {
 				"url": "https://github.com/mihawk-99/PS5_PayloadSDK",
