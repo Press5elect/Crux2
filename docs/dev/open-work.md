@@ -638,6 +638,19 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
   adaptive texture cache, EE above 300%, the disc worker delay HLE, the CHD reader rewrite, its save state
   record.
 
+## Firmware 14.00 to 14.42 (2026-12-28): built, no console with it to try
+
+- **The payloads' startup code** knows 14.20 to 14.42 now ([`patches.md`](patches.md)); 14.00 and 14.10 it knew.
+  The addresses are upstream's, not checked here; the host tests run the startup code with 30 versions. The entries for older firmware are unchanged; the search for
+  the IOMMU is gone on every firmware, so the helpers have to be seen working again on an older one too.
+- **Random addresses**: kstuff (up to v1.06) does not turn address randomisation off on 14.xx, so the title is
+  loaded high up (seen in another title's log) and not at `0x400000`. Read through, nothing changed: the title
+  is position-independent, the recompilers' area is reserved around wherever the title is
+  (`ps5/common/PS5HostSys.cpp`), the addresses Crux2's recompiler code adds are loaded in full, and generated
+  code calls only the title's own functions. `hostsys_test` passed 200 runs at random addresses on the PC.
+- To see in a boot log from 14.xx: `memory: 590 MiB ... within reach of the title's code (title at ...)`, and
+  `USB drives: sandbox elevation granted`.
+
 ## The driver's waits and its submit thread (2026-12-27, Mesa patches 0026 to 0028)
 
 From Cemu-PS5 and OGBox (see `ps5/patches/mesa-27/README.md`); on the PC the wait test fails on the old driver and passes on

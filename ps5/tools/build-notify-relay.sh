@@ -14,14 +14,14 @@ set -euo pipefail
 
 ps5=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 root=$(dirname "$ps5")
-sdk=$(bash "$ps5/tools/setup-sdk.sh")
 out=${1:-$root/build/notify-relay.elf}
-export PS5_PAYLOAD_SDK=$sdk
 export PS5_CLANG=${PS5_CLANG:-$(command -v clang || true)}
+sdk=$(bash "$ps5/tools/build-payload-sdk.sh")   # (the pinned SDK, its startup code knowing firmware 14)
+export PS5_PAYLOAD_SDK=$sdk
 
 source=$ps5/elevation/notify-relay/notify_relay.c
 mkdir -p "$(dirname "$out")"
-if [[ ! -f $out || $source -nt $out || ${BASH_SOURCE[0]} -nt $out ]]; then
+if [[ ! -f $out || $source -nt $out || ${BASH_SOURCE[0]} -nt $out || $sdk/.stamp -nt $out ]]; then
     # (under another name until it is whole: a build that fails leaves nothing that looks current)
     "$sdk/bin/prospero-clang" -std=c17 -O2 -Wall -Wextra -Werror -Wl,--build-id=none \
         -o "$out.new" "$source" -lSceNotification >&2

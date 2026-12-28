@@ -16,12 +16,13 @@ set -euo pipefail
 
 ps5=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 root=$(dirname "$ps5")
-sdk=$(bash "$ps5/tools/setup-sdk.sh")
 out=${1:-$root/build/sandbox-elevator.elf}
 export PS5_CLANG=${PS5_CLANG:-$(command -v clang || true)}
+sdk=$(bash "$ps5/tools/build-payload-sdk.sh")   # (the pinned SDK, its startup code knowing firmware 14)
 
 mkdir -p "$(dirname "$out")"
-if [[ ! -f $out || $ps5/elevation/payload/main.cpp -nt $out || $ps5/elevation/protocol.hpp -nt $out ]]; then
+if [[ ! -f $out || $ps5/elevation/payload/main.cpp -nt $out || $ps5/elevation/protocol.hpp -nt $out ||
+      $sdk/.stamp -nt $out ]]; then
     "$sdk/bin/prospero-clang++" -std=c++20 -O2 -g -Wall -Wextra -Werror -Wl,--build-id=none \
         -o "$out" "$ps5/elevation/payload/main.cpp"
 fi

@@ -278,6 +278,16 @@ c++ -std=c++20 -O1 -g -Wall -Wextra $sanitize -I "$ps5/elevation" "$tests/elevat
     "$ps5/elevation/elevation.cpp" -o "$work/elevation_retry_test"
 "$work/elevation_retry_test" || status=1
 
+echo "== the firmware versions the payloads' startup code knows (tools/build-payload-sdk.sh)"
+if payload_sdk=$(bash "$ps5/tools/build-payload-sdk.sh" 2>/dev/null); then
+    objcopy --weaken-symbol=__crt_syscall --redefine-sym _start=payload_start "$payload_sdk/target/lib/crt1.o" "$work/payload_crt1.o"
+    cc -std=gnu11 -O1 -g -Wall -Wextra -no-pie "$tests/elevation/helper_firmware_test.c" "$work/payload_crt1.o" \
+        -o "$work/helper_firmware_test"
+    "$work/helper_firmware_test" || status=1
+else
+    echo "skipped (needs the payload SDK: ps5/tools/setup-sdk.sh)"
+fi
+
 echo "== the write broker (ps5/broker) and its client (frontend/ps5_broker.cpp) over a socketpair"
 # shellcheck disable=SC2086
 c++ -std=c++20 -O1 -g -Wall -Wextra -Werror $sanitize -pthread -I "$frontend" "$tests/broker/broker_test.cpp" \

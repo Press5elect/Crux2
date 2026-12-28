@@ -159,7 +159,7 @@ const char* ElevationStatusText(elevation::Status status)
     case elevation::Status::rollback_failed:
       return "the change failed and could not be undone";
     case elevation::Status::transport_error:
-      return "no payload loader (elfldr) answered on port 9021";
+      return "no answer on port 9021: no payload loader (elfldr) runs, or the helper does not know this firmware (it knows 1.00 to 14.42)";
     case elevation::Status::protocol_error:
       return "the helper's answer was not understood";
   }

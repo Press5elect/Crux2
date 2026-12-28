@@ -13,6 +13,8 @@ not shown). The full notes of each published release are in
 - Changed: waits for the graphics chip end sooner after it is done.
 - Changed: work is handed to the graphics chip by a thread of its own, so the drawing thread is no longer held up
   while the chip is at its limit.
+- Added: firmware 14.20 to 14.42 for Crux2's three helpers (USB drives and `/data`, fast writes, console
+  notifications), which ended before they started there. Not yet tried on a console with firmware 14.
 
 ## v1.0.29 (2026-12-25)
 
