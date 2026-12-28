@@ -641,10 +641,13 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
 ## The driver's waits and its submit thread (2026-12-27, Mesa patches 0026 to 0028)
 
 From Cemu-PS5 and OGBox (see `ps5/patches/mesa-27/README.md`); on the PC the wait test fails on the old driver and passes on
-the new one. OGBox has run all three on the console, Crux2 has not. No log of Crux2 shows the race itself (0026).
-- **To check on a console**: no new freeze, flicker or fault; the boot log's `driver thread started: RADV submit` and
-  `the driver's submit thread on processors 0xc0`; a scene with the GPU at its limit (SLUS-21376 at 6x or 7x): the time in
-  `agc_ms` no longer counts against the DRAW thread, which should show less busy in `gs split:`.
+the new one. OGBox has run all three on the console, and
+Crux2 on 2026-12-28 (build fcdb255ba418776e: SLUS-20587 at 4x for 3.2 minutes, SCES-53247 at 8x and 7x for 2.7): no crash or
+hang, both driver threads on 0xc0, closed cleanly. No log of Crux2 shows the race itself (0026).
+- Speed: the DRAW thread's load for the same work is unchanged (13.5% per 1,000 items a frame in SLUS-20587, as in build
+  3842bc8046f9715e); its 93% on average, 98% before, is heavier scenes (6,800 items a frame against 6,050; the thread is full
+  at about 7,500 to 8,000). In SCES-53247 AGC took 1.7 s of 10 s with the GPU at 100%, now off the DRAW thread.
+- **Still to check**: longer play in more games, and SLUS-21376 at 6x or 7x with the GPU at its limit.
 - **To look into**: `VMManager::SetEmuThreadAffinities` sets the processors of the whole process at a game's start. On FreeBSD
   that moves threads already pinned too, so the driver's recording thread (and now the submit thread), pinned when the
   device is made, may sit on 10-12 in a game and not on core 3. Not verified on the console.
