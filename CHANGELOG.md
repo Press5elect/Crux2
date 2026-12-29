@@ -11,6 +11,10 @@ not shown). The full notes of each published release are in
 - Fixed: broken menus and graphics (scrambled textures, coloured blocks, missing parts), with the software renderer
   too, in games that send textures to the graphics chip while they draw (SLUS-21672, issue 33). Graphics DMA
   Batching ran the drawing ahead of the textures; it now stands aside in such games.
+- Improved: less work for the graphics chip in games that clear their depth buffer in two halves with one draw
+  (SLUS-21672): four full-screen copies a frame are gone, and they grew with Upscaling.
+- Improved: less processor time for sound in every game, and for graphics in games that clear memory with draws wider
+  than the buffer (SLUS-21672). Sound and picture are unchanged.
 - Changed: texture upscaling (RTE) updated: Real-ESRGAN gets ready when the game starts, so its first texture no
   longer holds up a frame.
 

@@ -640,6 +640,24 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
   adaptive texture cache, EE above 300%, the disc worker delay HLE, the CHD reader rewrite, its save state
   record.
 
+## Less CPU and GPU work, measured on a PC (2026-12-29)
+
+Measured with this code in a PC build (software Vulkan, a free BIOS), in SLUS-21672 and SLUS-21376 with progressive
+scan on. None of it has run on a console yet; there, compare `gpu` and the `GS`/`EE` threads in the boot log.
+
+- **Double half clear** (`GSRendererHW::DetectDoubleHalfClear`): SLUS-21672 clears its depth buffer in two halves with
+  one draw, every frame. The lookup at the half point found the buffer being cleared and took it for another one, so
+  the clear became four full-screen copies (depth to colour and back, and through a temporary Z). Stretched pixels a
+  frame at native: 900,552 -> 38,662. The pictures are identical. To check on a console: `gpu` in SLUS-21672 upscaled.
+- **`ClearGSLocalMemory`**: 27 clears a frame there are wider than their buffer (640 pixels, FBW 1 to 4) and went pixel
+  by pixel over the same pages up to ten times. Each page is filled once now. The GS thread's CPU time in a song:
+  10.6 -> 7.9 s over 1,200 frames. 27,500 clears compared with the old code over all 4 MB: no difference.
+- **`spu2Mix`**: about 30% less time in the mixer (every game): interrupt addresses worked out once a tick, the volume
+  slide check and the memory pointer without calls. Sound output, SPU2 memory and voice state hashed against the old
+  mixer every 500 ticks in six runs (about 4 million ticks): identical.
+- SLUS-21376's load is its drawing (3.9 million pixels a frame at native, more than half blended in the shader). Its one
+  full-screen copy a frame is needed: a screen effect reads the picture it draws on.
+
 ## Firmware 14.00 to 14.42 (2026-12-28): the title runs on 14.42
 
 - Issue 33 (2026-12-29): v1.0.30 starts and runs a game on 14.42. No log yet, so the helpers are not confirmed.
