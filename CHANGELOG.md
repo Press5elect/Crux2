@@ -8,6 +8,9 @@ not shown). The full notes of each published release are in
 
 ## Unreleased
 
+- Added: PS3 controllers (DualShock 3, SIXAXIS) without a cable, through a USB Bluetooth adapter: Settings, Controls,
+  PS3 Controllers via Bluetooth (off by default), then Pair a PS3 Controller with the controller on its USB cable.
+  Pressure-sensitive buttons, rumble and the player's light included. Experimental: not tried on a console yet.
 - Fixed: broken menus and graphics (scrambled textures, coloured blocks, missing parts), with the software renderer
   too, in games that send textures to the graphics chip while they draw (SLUS-21672, issue 33). Graphics DMA
   Batching ran the drawing ahead of the textures; it now stands aside in such games.

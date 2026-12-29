@@ -100,6 +100,13 @@ item is done or something new is learned; delete what no longer applies.
   and back, and from the drive to an image; L3 in the quick menu on a game's own value.
 - USB controllers (DualShock 3, Xbox 360 pads, guitars and drums): never tried on a console. They are
   read through the ugen nodes first now, then libSceUsbd.
+- PS3 controllers by Bluetooth (`ps5_btpads.cpp`, `bluetooth/`; `[PS5] BluetoothPads`, off): tested on the PC
+  only, with a made-up adapter, pads and cable (`ps5/tests/btpads`). The adapter's side is Cemu-PS5's, which
+  has run an RTL8761B adapter on the console; the DualShock 3's side never met a real one. To check, with the
+  adapter in: the log's "bluetooth: ready"; Pair a PS3 Controller with the cable in ("calls ..." in the log);
+  unplugged, the PS button ("the DualShock 3 ... is ready"); buttons and their pressure, sticks, rumble, the
+  light; two pads; the cable put in to charge (it stays the same player); rest mode; that the DualSense is
+  undisturbed. Copies of the pad (PIN 0000) as well. Only `/dev/ugen0.2` is taken for the console's own chip.
 - Guitars (`ps5_guitar_logic.h`, `ps5_guitar_port.cpp`; under USB controllers, off): the PS3, Xbox 360,
   PS4 and PS5 layouts are from public descriptions and one published capture (a CRKD Les Paul's P3
   mode), tested on the PC only. To check with a guitar: each fret, the strum both ways, the whammy's

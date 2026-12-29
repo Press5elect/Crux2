@@ -70,6 +70,12 @@ set(PS5PX_FRONTEND_SOURCES
 	ps5_keyboard.cpp
 	ps5_usbpad.cpp
 	ps5_usbpad_console.cpp
+	ps5_btpads.cpp
+	ps5_btpads_console.cpp
+	bluetooth/ds3_host.cpp
+	bluetooth/realtek.cpp
+	bluetooth/ugen_bus.cpp
+	bluetooth/usb_bus.cpp
 	ps5_ugen.cpp
 	ps5_osd.cpp
 	third_party/qrcodegen/qrcodegen.c

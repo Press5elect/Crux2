@@ -34,6 +34,7 @@
 //    aiming a GunCon 2 with the motion sensor (one player or two) and R2's click for it. Each is
 //    described where it happens below.
 
+#include "ps5_btpads.h"
 #include "ps5_input_source.h"
 
 #include "ps5_keyboard.h"
@@ -470,6 +471,7 @@ void PS5InputSource::ReadSettings(SettingsInterface& si)
 
 	PS5Keyboard::SetEnabled(si.GetBoolValue("PS5", "USBKeyboard", true));
 	m_usb_pads_setting = si.GetBoolValue("PS5", "USBPads", false);
+	m_bt_pads_setting = si.GetBoolValue("PS5", "BluetoothPads", false);
 }
 
 bool PS5InputSource::Initialize(SettingsInterface& si, std::unique_lock<std::mutex>& settings_lock)
@@ -479,29 +481,36 @@ bool PS5InputSource::Initialize(SettingsInterface& si, std::unique_lock<std::mut
 	ps5px_log("pads: sceUserServiceInitialize 0x%x, scePadInit 0x%x", static_cast<u32>(user_rc), static_cast<u32>(pad_rc));
 	m_initialized = true;
 	ReadSettings(si);
-	ps5px_log("pads: leave-the-game hold %s, pressure from R2 %s, motion aim %s%s, USB keyboard %s, USB pads %s",
+	ps5px_log("pads: leave-the-game hold %s, pressure from R2 %s, motion aim %s%s, USB keyboard %s, USB pads %s, Bluetooth pads %s",
 		m_leave_mask ? "on" : "off", m_pressure_from_r2 ? "on" : "off", m_motion_aim_setting ? "on" : "off",
 		m_guncon_plugged ? " (a GunCon 2 is plugged in)" : "", si.GetBoolValue("PS5", "USBKeyboard", true) ? "on" : "off",
-		m_usb_pads_setting ? "on" : "off");
+		m_usb_pads_setting ? "on" : "off", m_bt_pads_setting ? "on" : "off");
 
 	// Connections are announced from PollEvents, which runs without the settings lock: the
 	// announcement loads the bindings of the device, and so takes that lock itself.
 	settings_lock.unlock();
 	FindUsers();
-	if (m_usb_pads_setting)
-	{
-		m_usb = std::make_unique<PS5UsbPads::Manager>();
-		if (!m_usb->Start(PS5UsbPads::CreateConsoleTransport()))
-			m_usb.reset();
-	}
+	StartUsbPads();
 	settings_lock.lock();
 	return true;
+}
+
+void PS5InputSource::StartUsbPads()
+{
+	if (!m_usb_pads_setting && !m_bt_pads_setting)
+		return;
+	std::unique_ptr<PS5UsbPads::Transport> transport = PS5UsbPads::CreateConsoleTransport();
+	if (m_bt_pads_setting)
+		transport = PS5BtPads::WithBluetooth(std::move(transport), PS5BtPads::ConsoleServices(), m_usb_pads_setting);
+	m_usb = std::make_unique<PS5UsbPads::Manager>();
+	if (!m_usb->Start(std::move(transport)))
+		m_usb.reset();
 }
 
 void PS5InputSource::UpdateSettings(SettingsInterface& si, std::unique_lock<std::mutex>& settings_lock)
 {
 	const bool light_bars = m_light_bars;
-	const bool usb_pads = m_usb_pads_setting;
+	const bool usb_pads = m_usb_pads_setting, bt_pads = m_bt_pads_setting;
 	ReadSettings(si);
 
 	if (light_bars != m_light_bars)
@@ -512,22 +521,17 @@ void PS5InputSource::UpdateSettings(SettingsInterface& si, std::unique_lock<std:
 			ShowPlayer(i);
 	}
 
-	if (usb_pads != m_usb_pads_setting)
+	if (usb_pads != m_usb_pads_setting || bt_pads != m_bt_pads_setting)
 	{
 		settings_lock.unlock();
-		if (m_usb_pads_setting && !m_usb)
-		{
-			m_usb = std::make_unique<PS5UsbPads::Manager>();
-			if (!m_usb->Start(PS5UsbPads::CreateConsoleTransport()))
-				m_usb.reset();
-		}
-		else if (!m_usb_pads_setting && m_usb)
+		if (m_usb) // (which pads it gives is said when it starts)
 		{
 			for (u32 i = 0; i < MAX_USB_PADS; i++)
 				SetUsbConnected(i, false);
 			m_usb->Stop();
 			m_usb.reset();
 		}
+		StartUsbPads();
 		settings_lock.lock();
 	}
 }

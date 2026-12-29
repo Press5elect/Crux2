@@ -23,6 +23,7 @@
 // queued to the graphics thread (MTGS::RunOnGSThread).
 
 #include "bp.h"
+#include "../ps5_btpads.h"
 #include "../ps5_priority.h"
 
 #include "../ps5_platform.h"
@@ -2050,7 +2051,7 @@ public:
 				fmt::format("Every button of this port goes on the console's controller {} (the first one, if there are fewer)", global + 1),
 				[this, global] { AutomaticMapping(global); }, bp::Option::AllGames));
 			// (Read from si: this page holds the settings lock, which Host::GetBase*SettingValue takes again.)
-			if (si->GetBoolValue("PS5", "USBPads", false))
+			if (si->GetBoolValue("PS5", "USBPads", false) || si->GetBoolValue("PS5", "BluetoothPads", false))
 			{
 				page.rows.push_back(Action("Map it to a USB controller",
 					"Maps this port to a controller plugged into the console's USB port. A guitar also makes it a Guitar port.",
@@ -5009,6 +5010,43 @@ public:
 					"and drums. A guitar goes on port 1 when you first strum it in a game, until you unplug it or close the game. "
 					"Experimental.",
 				"PS5", "USBPads", false, A));
+			rows.push_back(Toggle("PS3 controllers by Bluetooth (experimental)",
+				"Lets you use DualShock 3 and SIXAXIS controllers wirelessly, through a USB Bluetooth adapter plugged into the console. "
+					"The console's own Bluetooth is not used. Experimental.",
+				"PS5", "BluetoothPads", false, A));
+			{
+				bp::Option pair = Action("Pair a PS3 controller",
+					"Connect the controller with a USB cable to pair it with the Bluetooth adapter. It has to be paired again with a "
+						"PlayStation 3 to be used there.",
+					[] {
+						using PS5BtPads::Radio;
+						const Radio radio = PS5BtPads::GetStatus().radio;
+						if (radio != Radio::Ready && radio != Radio::Starting && radio != Radio::FirmwareComing)
+						{
+							bp::message("The controller cannot be paired now", radio == Radio::Off ?
+								"Switch on \"PS3 Controllers via Bluetooth\" first." : PS5BtPads::RadioText(radio));
+							return;
+						}
+						PS5BtPads::StartPairing();
+						bp::message("Pair a PS3 controller",
+							"Connect the controller to the console with a USB cable now. A message says when it is paired: then unplug it and "
+							"press its PS button.\n\nTo use it with a PlayStation 3 again, connect it to that with the cable.");
+					});
+				rows.push_back(std::move(pair));
+			}
+			rows.push_back(Action("Forget the paired PS3 controllers", "Removes every PS3 controller paired with the Bluetooth adapter.", [] {
+				if (PS5BtPads::GetStatus().radio == PS5BtPads::Radio::Off)
+				{
+					bp::message("Nothing was removed", "Switch on \"PS3 Controllers via Bluetooth\" first.");
+					return;
+				}
+				bp::confirm("Forget the paired PS3 controllers?", "They have to be paired again with the cable to be used by Bluetooth.", [](bool yes) {
+					if (!yes)
+						return;
+					PS5BtPads::ForgetAll();
+					bp::toast("The paired PS3 controllers were forgotten.");
+				});
+			}));
 		}
 		else if (w == "saves")
 		{

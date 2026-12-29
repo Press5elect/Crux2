@@ -140,6 +140,29 @@ c++ -std=c++20 -O1 -g -Wall -Wextra $sanitize -pthread -I "$frontend" "$tests/us
 	-o "$work/ugen_test"
 "$work/ugen_test" 2> >(grep -v '^usb pads:' >&2) || status=1
 
+echo "== DualShock 3 pads by Bluetooth (a made-up adapter, pads and cables; under the thread sanitizer as well)"
+btpads_build() { # btpads_build NAME FLAGS...
+	local name=$1
+	shift
+	c++ -std=c++20 -O1 -g -Wall -Wextra "$@" -pthread -I "$frontend" "$tests/btpads/btpads_test.cpp" "$frontend/ps5_btpads.cpp" \
+		"$frontend/ps5_usbpad.cpp" "$frontend/bluetooth/"{ds3_host,realtek,usb_bus}.cpp -o "$work/btpads_$name"
+}
+# shellcheck disable=SC2086
+btpads_build plain $sanitize &
+btpads_build threads -fsanitize=thread &
+wait
+for name in plain threads; do
+	"$work/btpads_$name" > "$work/btpads_$name.log" 2>&1 &
+done
+wait
+for name in plain threads; do
+	tail -1 "$work/btpads_$name.log"
+	if ! grep -q '^btpads: .* 0 failed$' "$work/btpads_$name.log" || grep -q 'Sanitizer\|runtime error' "$work/btpads_$name.log"; then
+		grep -v '^usb pads:' "$work/btpads_$name.log" | head -60
+		status=1
+	fi
+done
+
 echo "== profile folding"
 # shellcheck disable=SC2086
 c++ -std=c++20 -O1 -g -Wall -Wextra $sanitize -I "$frontend" "$tests/profile_fold_test.cpp" -o "$work/profile_fold_test"

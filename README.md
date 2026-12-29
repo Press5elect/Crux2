@@ -175,6 +175,15 @@ The PS and Create buttons are handled by the console and are not passed to the t
 
 Other input features include multiple signed-in controllers, multitap layouts, DualSense motion aiming for GunCon 2 games, USB keyboards and USB microphones for supported karaoke games. PlayStation Move aiming requires the Move Management payload. Additional USB gamepads (including some DualShock 3/SIXAXIS and Xbox 360 devices) are experimental and have not been validated on a console as a general compatibility list. USB guitars (PS3, Xbox 360, PS4 and PS5 ones, CRKD guitars included) are read the same way: turn on **Settings → Controllers → USB controllers (experimental)**, start a game and strum once, and the guitar takes port 1 as a PS2 guitar until you unplug it or close the game.
 
+PS3 controllers (DualShock 3 and SIXAXIS) can also be used wirelessly through a USB Bluetooth adapter; the console's own Bluetooth cannot be used for them. This is experimental and has not been tried on a console yet.
+
+1. Plug the adapter into the console and turn on **Settings → Controls → PS3 Controllers via Bluetooth**.
+2. Choose **Pair a PS3 Controller** and connect the controller with a USB cable. A message says when it is paired.
+3. Unplug the cable and press the PS button.
+4. Map it under the controller port with **Map to USB Controller**.
+
+Common adapters with a CSR8510 chip need nothing else. Adapters with a Realtek RTL8761B or RTL8761C chip need their firmware, which Crux2 downloads once. Intel and MediaTek adapters are not supported. To use the controller with a PlayStation 3 again, connect it to that console with the cable.
+
 Crux2 also offers a remote-control page for a phone or computer under **Settings → Network → Remote Control**. Open the QR code shown by Crux2 to connect.
 
 ## Graphics, image quality and performance
