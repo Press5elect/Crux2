@@ -452,6 +452,8 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
 
 ## Texture upscaling by RTE (2026-12-07): 4x and 6x shown on a console
 
+- RTE `f562643` (2026-12-29): `Backend::prepare`, called where Crux2 makes RTE (the first VSync, or a changed setting):
+  Real-ESRGAN's weights are unpacked there (24 ms on a PC) and not in the first image's frame. Not run on a console.
 - FSRCNN and Real-ESRGAN (2026-12-12, RTE `4f39051`; not run on a console in Crux2): Texture Upscaling Filter
   gains FSRCNN (3) and Real-ESRGAN (4); new FSRCNN Precision (`TextureUpscaleFp16`, Half by default) and
   FSRCNN Loading (`TextureUpscaleSpread`, Edge-Keeping First by default), OGBox's defaults from its console
@@ -641,6 +643,12 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
 ## Firmware 14.00 to 14.42 (2026-12-28): the title runs on 14.42
 
 - Issue 33 (2026-12-29): v1.0.30 starts and runs a game on 14.42. No log yet, so the helpers are not confirmed.
+- Issue 33's broken menus (SLUS-21672, both renderers): Graphics DMA Batching. Reproduced on a PC with this code and a
+  free BIOS: right at Off and 256, scrambled at 4096 (the default). The game masks PATH3 (`MSKPATH3`) to send textures
+  in step with VIF1's drawing, and a batch ran past the point where the GIF would have sent the next one.
+  `PS5Vif1Schedule` now does not batch while PATH3 is masked, nor for two frames after the last mask; on the PC the
+  pictures then match batching Off. Not yet tried on a console. To check there: the game's menus, and that SLUS-21423
+  at 180% keeps the gain (if it masks PATH3 too, it no longer batches: the `events:` line's VIF1 handlers a second).
 
 - **The payloads' startup code** knows 14.20 to 14.42 now ([`patches.md`](patches.md)); 14.00 and 14.10 it knew.
   The addresses are upstream's, not checked here; the host tests run the startup code with 30 versions. The entries for older firmware are unchanged; the search for

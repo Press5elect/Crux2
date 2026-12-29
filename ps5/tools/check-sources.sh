@@ -22,6 +22,7 @@
 #   paraLLEl-GS      its newest commit
 #   Granite, volk    the revisions paraLLEl-GS itself pins (its submodules), not their newest
 #   PS2Recomp        its newest commit
+#   RTE              its newest commit
 #
 # build.sh runs this first and stops when something is behind; PS5PX_ALLOW_STALE=1 builds anyway
 # (say why in the commit that does). A source that cannot be reached is said so and does not stop
@@ -141,6 +142,7 @@ report Granite "$(pin_of "$pgs_script" granite_revision)" "$granite_want" "paraL
 report volk "$(pin_of "$pgs_script" volk_revision)" "$volk_want" "Granite pins"
 
 report PS2Recomp "$(pin_of "$root/crux2recomp/ps5/tools/fetch-ps2recomp.sh" revision)" "$(head_of https://github.com/ran-j/PS2Recomp.git)"
+report RTE "$(pin_of "$ps5/tools/fetch-rte.sh" revision)" "$(head_of https://github.com/Press5elect/RTE.git)"
 
 echo
 if ((behind > 0)); then

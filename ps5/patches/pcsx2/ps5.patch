@@ -15394,10 +15394,10 @@ index d28b642..013fac4 100644
  extern std::unique_ptr<GSTextureCache> g_texture_cache;
 diff --git a/pcsx2/GS/Renderers/HW/GSTextureCache_RTE.cpp b/pcsx2/GS/Renderers/HW/GSTextureCache_RTE.cpp
 new file mode 100644
-index 0000000..8ad5351
+index 0000000..0e42043
 --- /dev/null
 +++ b/pcsx2/GS/Renderers/HW/GSTextureCache_RTE.cpp
-@@ -0,0 +1,555 @@
+@@ -0,0 +1,556 @@
 +// SPDX-FileCopyrightText: 2026 Press5elect (Crux2)
 +// SPDX-License-Identifier: GPL-3.0+
 +
@@ -15804,6 +15804,7 @@ index 0000000..8ad5351
 +			else
 +			{
 +				s_rte.backend->logCaps();
++				rte::vk::Backend::prepare(c.algo); // Real-ESRGAN's weights unpacked now, not in the first image's frame
 +				s_rte.sched = std::make_unique<rte::TextureScheduler>(c, OBJECTS);
 +				s_rte.ids.assign(OBJECTS, nullptr);
 +				s_rte.free_ids.clear();
@@ -26586,7 +26587,7 @@ index b068101..949f9d4 100644
  			{
  				if (!strcmp((char*)PSM(g_osdsys_str), "rom0:OSDSYS"))
 diff --git a/pcsx2/R5900.h b/pcsx2/R5900.h
-index b3aa90d..fe173c9 100644
+index b3aa90d..2c20889 100644
 --- a/pcsx2/R5900.h
 +++ b/pcsx2/R5900.h
 @@ -364,6 +364,7 @@ enum EE_intProcessStatus
@@ -26597,7 +26598,7 @@ index b3aa90d..fe173c9 100644
  
  enum EE_EventType
  {
-@@ -394,6 +395,11 @@ enum EE_EventType
+@@ -394,6 +395,12 @@ enum EE_EventType
  };
  
  extern void CPU_INT( EE_EventType n, s32 ecycle );
@@ -26606,6 +26607,7 @@ index b3aa90d..fe173c9 100644
 +// VIF1 event (Vif1_Dma.cpp). Read at each recompiler reset.
 +extern int g_ps5_vif1_batch;
 +extern void PS5Vif1BatchReset();
++extern void PS5Vif1NotePath3Mask();
  extern void CPU_SET_DMASTALL(EE_EventType n, bool set);
  extern uint intcInterrupt();
  extern uint dmacInterrupt();
@@ -30762,10 +30764,10 @@ index 1216b9b..223c155 100644
  void VXITOP()  { VU0.code = cpuRegs.code; _vuXITOP(&VU0); }
 -
 diff --git a/pcsx2/Vif1_Dma.cpp b/pcsx2/Vif1_Dma.cpp
-index c85af24..3f419e6 100644
+index c85af24..8f81f53 100644
 --- a/pcsx2/Vif1_Dma.cpp
 +++ b/pcsx2/Vif1_Dma.cpp
-@@ -11,6 +11,35 @@
+@@ -11,6 +11,50 @@
  
  u32 g_vif1Cycles = 0;
  
@@ -30776,8 +30778,23 @@ index c85af24..3f419e6 100644
 +// cycles); past the limit, the next VIF1 event is scheduled for the tag's cycles and the whole debt. The DMA
 +// still takes its time in all; the tags inside a batch start earlier, up to the limit. Waits for the VU, the GIF
 +// path and stalls are scheduled as before. Needs proper testing.
++// Not while a game masks PATH3 (MSKPATH3, or the GIF's own M3R): it then sends textures over PATH3 in step with
++// VIF1's drawing, and a batch ran past the point where the GIF would have sent the next one, so draws used the
++// wrong textures (SLUS-21672's menus). Such a game keeps PCSX2's timing until two frames after its last mask.
 +int g_ps5_vif1_batch = 0;
 +static u32 s_ps5_vif1_debt = 0;
++static u64 s_ps5_path3_mask_cycle = 0;
++static constexpr u64 PS5_PATH3_MASK_HOLD = PS2CLK_DEFAULT / 30;
++
++void PS5Vif1NotePath3Mask()
++{
++	s_ps5_path3_mask_cycle = cpuRegs.cycle;
++}
++
++static __fi bool PS5Path3MaskInUse()
++{
++	return vif1Regs.mskpath3 || gifRegs.stat.M3R || (cpuRegs.cycle - s_ps5_path3_mask_cycle) < PS5_PATH3_MASK_HOLD;
++}
 +
 +void PS5Vif1BatchReset()
 +{
@@ -30787,7 +30804,7 @@ index c85af24..3f419e6 100644
 +static void PS5Vif1Schedule(u32 cycles)
 +{
 +	if (g_ps5_vif1_batch > 0 && eeRunInterruptScan != INT_NOT_RUNNING && !(cpuRegs.dmastall & (1 << DMAC_VIF1)) &&
-+		s_ps5_vif1_debt + cycles <= static_cast<u32>(g_ps5_vif1_batch))
++		s_ps5_vif1_debt + cycles <= static_cast<u32>(g_ps5_vif1_batch) && !PS5Path3MaskInUse())
 +	{
 +		s_ps5_vif1_debt += cycles;
 +		CPU_INT(DMAC_VIF1, 0); // under 4 cycles: run again in this scan
@@ -30801,7 +30818,7 @@ index c85af24..3f419e6 100644
  __fi void vif1FLUSH()
  {
  	if (VU0.VI[REG_VPU_STAT].UL & 0x500) // T bit stop or Busy
-@@ -404,7 +433,7 @@ __fi void vif1Interrupt()
+@@ -404,7 +448,7 @@ __fi void vif1Interrupt()
  				CPU_INT(DMAC_VIF1, std::max(static_cast<int>(g_vif1Cycles), cpuGetCycles(VU_MTVU_BUSY)));
  			}
  			else
@@ -30810,7 +30827,7 @@ index c85af24..3f419e6 100644
  		}
  		return;
  	}
-@@ -432,7 +461,7 @@ __fi void vif1Interrupt()
+@@ -432,7 +476,7 @@ __fi void vif1Interrupt()
  				CPU_INT(DMAC_VIF1, std::max(static_cast<int>(g_vif1Cycles), cpuGetCycles(VU_MTVU_BUSY)));
  			}
  			else
@@ -30819,6 +30836,18 @@ index c85af24..3f419e6 100644
  		}
  		return;
  	}
+diff --git a/pcsx2/Vif_Codes.cpp b/pcsx2/Vif_Codes.cpp
+index 6f71cb3..423cbc2 100644
+--- a/pcsx2/Vif_Codes.cpp
++++ b/pcsx2/Vif_Codes.cpp
+@@ -512,6 +512,7 @@ vifOp(vifCode_MskPath3)
+ 	vif1Only();
+ 	pass1
+ 	{
++		PS5Vif1NotePath3Mask(); // Crux2: no VIF1 chain batching around it (Vif1_Dma.cpp)
+ 		vif1Regs.mskpath3 = (vif1Regs.code >> 15) & 0x1;
+ 		gifRegs.stat.M3P = (vif1Regs.code >> 15) & 0x1;
+ 		GUNIT_LOG("Vif1 - MskPath3 [p3 = %s]", vif1Regs.mskpath3 ? "masked" : "enabled");
 diff --git a/pcsx2/ps2/BiosTools.cpp b/pcsx2/ps2/BiosTools.cpp
 index 9043e14..dcc09f0 100644
 --- a/pcsx2/ps2/BiosTools.cpp
