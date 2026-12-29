@@ -1,0 +1,116 @@
+gametitle=SCES-53247 CBBC2E7F
+
+[60 FPS, 480p, No Interlacing, Deblur]
+author=Press5elect
+description=True 60 fps at the right game speed, 480p progressive output, no interlacing, no output blur. Start the game fresh: turned on halfway or in a save state made without it, it does nothing.
+// the program unpacks itself at start: hold it at the end of that until every line below is in place
+patch=1,EE,E0110C28,extended,00100008
+patch=1,EE,E0100A1C,extended,006432D0
+patch=1,EE,E00FF809,extended,006432D8
+patch=1,EE,20643300,extended,3C010033
+patch=1,EE,20643304,extended,34217FA0
+patch=1,EE,20643308,extended,24035A5A
+patch=1,EE,2064330C,extended,AC230000
+patch=1,EE,20643310,extended,3C010010
+patch=1,EE,20643314,extended,8C21030C
+patch=1,EE,20643318,extended,3C032408
+patch=1,EE,2064331C,extended,34630001
+patch=1,EE,20643320,extended,1423FFFB
+patch=1,EE,20643324,extended,00000000
+patch=1,EE,20643328,extended,0200F809
+patch=1,EE,2064332C,extended,00000000
+patch=1,EE,20643330,extended,08190CB8
+patch=1,EE,20643334,extended,00000000
+patch=1,EE,206432D8,extended,08190CC0
+// only in a game started with this patch (nothing happens when it is turned on halfway)
+patch=1,EE,E04F5A5A,extended,00337FA0
+// the game's own 60 Hz mode
+patch=1,EE,2010030C,extended,24080001
+// video mode: 720x480 progressive, no interlacing
+patch=1,EE,20309CB4,extended,24020050
+patch=1,EE,20309CBC,extended,0000282D
+patch=1,EE,203077B4,extended,FC200020
+patch=1,EE,20307A70,extended,FC200020
+// display: magnification x5 -> x2, width x2
+patch=1,EE,203075F8,extended,3C020080
+patch=1,EE,203078CC,extended,3C030080
+patch=1,EE,203076AC,extended,00073040
+patch=1,EE,203076B0,extended,00C03021
+patch=1,EE,20307758,extended,00061040
+patch=1,EE,2030775C,extended,00403021
+patch=1,EE,20307984,extended,00094040
+patch=1,EE,20307988,extended,01004021
+patch=1,EE,20307A00,extended,00072840
+patch=1,EE,20307A08,extended,00A02821
+// display position
+patch=1,EE,20307670,extended,24C60170
+patch=1,EE,20307728,extended,24E70170
+patch=1,EE,20307948,extended,25080170
+patch=1,EE,203079EC,extended,25250170
+patch=1,EE,20307684,extended,24E7000B
+patch=1,EE,20307730,extended,24C6000B
+patch=1,EE,2030795C,extended,254A000B
+patch=1,EE,203079F4,extended,2505000B
+// both output circuits on the same line (no anti-flicker blur)
+patch=1,EE,2047B950,extended,00000000
+// videos: 25 pictures a second at 60 Hz (they waited for the interlace field)
+patch=1,EE,20307CE4,extended,000218C0
+patch=1,EE,20307CE8,extended,00621023
+patch=1,EE,20307CEC,extended,2403000C
+patch=1,EE,20307CF4,extended,0043001B
+patch=1,EE,20307CF8,extended,00001010
+patch=1,EE,20307CFC,extended,2C420007
+// the game draws its full 512 lines (as at 50 Hz), the picture on screen has 480
+patch=1,EE,203064B8,extended,24060200
+patch=1,EE,2030C91C,extended,240C01E0
+patch=1,EE,2030C934,extended,A48C0028
+// final copy: 512 drawn lines scaled to 480 with filtering, so nothing is cut off
+patch=1,EE,2030855C,extended,24110261
+patch=1,EE,203086AC,extended,FC331FC0
+patch=1,EE,203086C4,extended,2CCC0001
+patch=1,EE,203086DC,extended,24E50208
+patch=1,EE,203086F0,extended,A5250008
+patch=1,EE,20308700,extended,A52C000A
+// deblur: no blending of the previous frame, no zoom blur
+patch=1,EE,20329870,extended,1000000A
+patch=1,EE,2033ACD0,extended,100000F1
+// the copy also clears the depth buffer: keep it 512 lines tall
+patch=1,EE,2030865C,extended,70631C88
+patch=1,EE,203086E8,extended,24030200
+patch=1,EE,203086CC,extended,000C6023
+patch=1,EE,203086FC,extended,318C2222
+// timers: 16 or 17 ms a frame, 16.67 on average (rounded, the race clock ran 2% fast)
+patch=1,EE,203112D0,extended,080CDFD8
+patch=1,EE,203112D4,extended,8C850000
+patch=1,EE,203112F0,extended,080CDFC8
+patch=1,EE,203112F4,extended,8C850000
+patch=1,EE,20337F20,extended,8C830004
+patch=1,EE,20337F24,extended,2461FFF0
+patch=1,EE,20337F28,extended,2C210002
+patch=1,EE,20337F2C,extended,10200008
+patch=1,EE,20337F30,extended,00000000
+patch=1,EE,20337F34,extended,3C01005C
+patch=1,EE,20337F38,extended,8C211970
+patch=1,EE,20337F3C,extended,24030003
+patch=1,EE,20337F40,extended,0023001B
+patch=1,EE,20337F44,extended,00000810
+patch=1,EE,20337F48,extended,0001082B
+patch=1,EE,20337F4C,extended,24230010
+patch=1,EE,20337F50,extended,00A31821
+patch=1,EE,20337F54,extended,03E00008
+patch=1,EE,20337F58,extended,AC830000
+patch=1,EE,20337F60,extended,8C830004
+patch=1,EE,20337F64,extended,2461FFF0
+patch=1,EE,20337F68,extended,2C210002
+patch=1,EE,20337F6C,extended,10200008
+patch=1,EE,20337F70,extended,00000000
+patch=1,EE,20337F74,extended,3C01005C
+patch=1,EE,20337F78,extended,8C211970
+patch=1,EE,20337F7C,extended,24030003
+patch=1,EE,20337F80,extended,0023001B
+patch=1,EE,20337F84,extended,00000810
+patch=1,EE,20337F88,extended,0001082B
+patch=1,EE,20337F8C,extended,24230010
+patch=1,EE,20337F90,extended,00A31823
+patch=1,EE,20337F94,extended,03E00008
+patch=1,EE,20337F98,extended,AC830000
