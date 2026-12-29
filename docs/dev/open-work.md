@@ -101,20 +101,11 @@ item is done or something new is learned; delete what no longer applies.
 - USB controllers: a DualShock 3 works on a console over its cable (build 190, boot log of 2026-12-29), read
   through the ugen nodes; Xbox 360 pads, generic ones, guitars and drums have not been seen there.
 - PS3 controllers by Bluetooth (`ps5_btpads.cpp`, `bluetooth/`; `[PS5] BluetoothPads`, off): pairing, connecting,
-  buttons and rumble work on a console with an RTL8761B adapter (build 190). To check:
-  - Rumble that stays on (seen with build 190): an output report is now sent only when the pad has answered the
-    one before (the newest wins, tried three times), and a stop is repeated three times. The cause is inferred
-    from the code, not seen in a log.
-  - The PS button: the quick menu opens and closes in a game, Settings on the main screens; switching the pad on
-    with it during a game opens nothing.
+  buttons, rumble and the PS button (quick menu) work on a console with an RTL8761B adapter (build 192, boot log of
+  2026-12-29: 9 drains in 5 s of play, 171 with build 190, and no 6144x6144 copies). To check:
   - The first call after pairing ended in "let go (its channels did not open)" after 8 s; the next one was ready
     in a second. Not explained.
   - Two pads; the cable put in to charge (it stays the same player); rest mode; copies of the pad (PIN 0000).
-- The interface's keys no longer go through calls to the graphics thread (`ps5_ui_keys.h`): with a DualShock 3
-  held buttons made MTGS wait for the DRAW thread 100 to 240 times in 5 s in SCES-53247 (10 to 18 with a
-  DualSense). To check: "drains" in the boot log's "gs split" lines, back to about 20 or less.
-- "Bilinear (Sharp)" by the present shader (`ps_ps5_sharp_bilinear`, `GSDevice::PS5SetSharp`): to check there, the
-  same picture as before, and no more surfaces created per frame at 7x and below.
 - Guitars (`ps5_guitar_logic.h`, `ps5_guitar_port.cpp`; under USB controllers, off): the PS3, Xbox 360,
   PS4 and PS5 layouts are from public descriptions and one published capture (a CRKD Les Paul's P3
   mode), tested on the PC only. To check with a guitar: each fret, the strum both ways, the whammy's
