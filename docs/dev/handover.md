@@ -13,9 +13,10 @@ to do next. Rewrite it in place at the next handover.
 - PCSX2 at the pin `a06903e` plus `ps5/patches/pcsx2/ps5.patch`, which applies to a fresh checkout at the pin. The
   owner keeps the pin so that the profile need not be trained again.
   RADV from Mesa `22445b4` (`radv-crux2`, patches to 0028), RTE `f562643`, profile `406b1522964e`.
-- Last build: release v1.0.31 (third build: identity `a6e042f7325277be`, build 190, commit `22031a5`; the first two, `503a225` and `255bba5`,
-  could not read USB controllers on a console and are not to be published), prepared 2026-12-29:
-  `dist/release-v1.0.31/`, notes in [`../releases/v1.0.31.md`](../releases/v1.0.31.md). Nothing new in it has run on
+- Last build: release v1.0.31 (fourth build: identity `1a1107d47fdb6ff9`, build 192, commit `2475e23`; the first two, `503a225` and `255bba5`,
+  could not read USB controllers on a console; the third, `22031a5`, ran there with a PS3 controller, whose rumble
+  could stay on; none of them is to be published), prepared 2026-12-29:
+  `dist/release-v1.0.31/`, notes in [`../releases/v1.0.31.md`](../releases/v1.0.31.md). This build has not run on
   a console. The recomp kit needs the PS5_Crux2Recomp patches rebased on PS2Recomp `d21b8ac`, which are not on that
   repository's main: take them from an earlier kit's `recomp/runner/` (`CRUX2_RECOMP_DIR`). A failed attempt leaves
   `.deps/recomp-windows/ps2recomp` unpatched: remove `.deps/recomp-windows/SOURCES.txt` before the next.
