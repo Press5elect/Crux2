@@ -6,7 +6,7 @@ stays at the repository's root because the build copies it into the title folder
 
 | Release | Published | Notes | Main points |
 | --- | --- | --- | --- |
-| v1.0.30 | prepared | [`v1.0.30.md`](v1.0.30.md) | The graphics driver's waits for the GPU fixed, its submissions on a thread of their own; helpers for firmware 14.20 to 14.42 (not yet tried on such a console) |
+| v1.0.30 | 2026-12-28 | [`v1.0.30.md`](v1.0.30.md) | The graphics driver's waits for the GPU fixed, its submissions on a thread of their own; helpers for firmware 14.20 to 14.42 (a user runs it on 14.42) |
 | v1.0.29 | 2026-12-25 | [`v1.0.29.md`](v1.0.29.md) | Automatic GPU Tuning (a third less GPU time in SLUS-21376 at 6x); USB guitars (experimental); less work for the EE, VU and GS threads; PCSX2 master of 2026-12-23; profile trained again |
 | v1.0.28 | 2026-12-15 | [`v1.0.28.md`](v1.0.28.md) | More texture packs (the PS2 texture pack catalog's free packs on the Internet Archive, MEGA, MediaFire and Google Drive); cheats from GameHacking.org; 7z/LZMA packs unpacked; PCSX2 master of 2026-12-15 |
 | v1.0.27 | 2026-12-13 | [`v1.0.27.md`](v1.0.27.md) | Texture upscaling on the GPU (RTE: Edge-Keeping, FSR 1, FSRCNN, Real-ESRGAN); older save states converted; two rounds of bug fixes; PCSX2 master of 2026-12-10 |
