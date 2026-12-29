@@ -15394,10 +15394,10 @@ index d28b642..013fac4 100644
  extern std::unique_ptr<GSTextureCache> g_texture_cache;
 diff --git a/pcsx2/GS/Renderers/HW/GSTextureCache_RTE.cpp b/pcsx2/GS/Renderers/HW/GSTextureCache_RTE.cpp
 new file mode 100644
-index 0000000..8ad5351
+index 0000000..0e42043
 --- /dev/null
 +++ b/pcsx2/GS/Renderers/HW/GSTextureCache_RTE.cpp
-@@ -0,0 +1,555 @@
+@@ -0,0 +1,556 @@
 +// SPDX-FileCopyrightText: 2026 Press5elect (Crux2)
 +// SPDX-License-Identifier: GPL-3.0+
 +
@@ -15804,6 +15804,7 @@ index 0000000..8ad5351
 +			else
 +			{
 +				s_rte.backend->logCaps();
++				rte::vk::Backend::prepare(c.algo); // Real-ESRGAN's weights unpacked now, not in the first image's frame
 +				s_rte.sched = std::make_unique<rte::TextureScheduler>(c, OBJECTS);
 +				s_rte.ids.assign(OBJECTS, nullptr);
 +				s_rte.free_ids.clear();

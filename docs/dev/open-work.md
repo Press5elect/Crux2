@@ -452,6 +452,8 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
 
 ## Texture upscaling by RTE (2026-12-07): 4x and 6x shown on a console
 
+- RTE `f562643` (2026-12-29): `Backend::prepare`, called where Crux2 makes RTE (the first VSync, or a changed setting):
+  Real-ESRGAN's weights are unpacked there (24 ms on a PC) and not in the first image's frame. Not run on a console.
 - FSRCNN and Real-ESRGAN (2026-12-12, RTE `4f39051`; not run on a console in Crux2): Texture Upscaling Filter
   gains FSRCNN (3) and Real-ESRGAN (4); new FSRCNN Precision (`TextureUpscaleFp16`, Half by default) and
   FSRCNN Loading (`TextureUpscaleSpread`, Edge-Keeping First by default), OGBox's defaults from its console
