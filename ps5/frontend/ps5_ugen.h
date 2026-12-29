@@ -280,7 +280,8 @@ namespace PS5Ugen
 						if (const auto k = m_known.find(id); k != m_known.end())
 						{
 							seen.emplace(id, k->second);
-							if (k->second.pad && !d->dead)
+							// (Unplugged: its node is not there any more, whatever its open one still answers.)
+							if (k->second.pad && !d->dead && (!m_ops.identity || m_ops.identity(NodePath(bus, addr).c_str())))
 								devices->push_back(k->second.info);
 						}
 						continue;
@@ -678,6 +679,9 @@ namespace PS5Ugen
 			return true;
 		}
 
+		/// ENOTTY too: what an open node of a device that was unplugged answers on the console (its node is dead).
+		static bool MeansGone(int r) { return r == -ENXIO || r == -ENODEV || r == -ENOTTY; }
+
 		void MarkDead(Device& d, const char* what, int err)
 		{
 			if (!d.dead)
@@ -696,7 +700,7 @@ namespace PS5Ugen
 			FsIndex s{static_cast<uint8_t>(t)};
 			if (const int r = m_ops.ioctl(d.fd, FS_START, &s); r != 0)
 			{
-				if (r == -ENXIO || r == -ENODEV)
+				if (MeansGone(r))
 					MarkDead(d, "USB_FS_START", -r);
 				else if (d.errors++ < 5)
 					Log("usb pads: ugen: %s: USB_FS_START %d errno %d", d.node.c_str(), t, -r);
@@ -731,7 +735,7 @@ namespace PS5Ugen
 				if (const int r = m_ops.ioctl(d.fd, FS_COMPLETE, &c); r != 0)
 				{
 					// EBUSY: nothing finished. Only a device that is gone ends it all.
-					if (r == -ENXIO || r == -ENODEV)
+					if (MeansGone(r))
 						MarkDead(d, "USB_FS_COMPLETE", -r);
 					else if (r != -EBUSY && d.errors++ < 5)
 						Log("usb pads: ugen: %s: USB_FS_COMPLETE errno %d", d.node.c_str(), -r);

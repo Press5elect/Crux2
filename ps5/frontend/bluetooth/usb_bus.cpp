@@ -44,7 +44,8 @@ namespace ps5::usb
 
 	bool MeansGone(int error)
 	{
-		return error == ENXIO || error == ENODEV || error == EBADF;
+		// ENOTTY: what the console answers for the open node of a device that was unplugged.
+		return error == ENXIO || error == ENODEV || error == EBADF || error == ENOTTY;
 	}
 
 	void SetHooks(void (*log)(const char* line), void (*thread)(const char* name))

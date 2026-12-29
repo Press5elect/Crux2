@@ -101,10 +101,14 @@ item is done or something new is learned; delete what no longer applies.
 - USB controllers (DualShock 3, Xbox 360 pads, guitars and drums): never seen working on a console. They
   are read through the ugen nodes, then libSceUsbd (which a title cannot load there: 0x80020063, 0x80020002).
   Until v1.0.31's second build the ugen side gave up at start, because the console shows no root hub nodes
-  (`ugenB.1`; boot log of 2026-12-29). To check: "usb pads: ugen: found 054c:0268", "opened", "woken".
+  (`ugenB.1`; boot log of 2026-12-29). The second build found and opened a DualShock 3 at ugen2.2, and lost it at
+  once: the Bluetooth layer (`ps5_btpads.cpp`) took the ugen transport's handles (bit 30) for its own, so nothing
+  was read, and its cable counted as in for the session. An unplugged device's open node answers ENOTTY there.
+  To check: "DualShock 3: woken", its buttons, "let go" when it is unplugged.
 - PS3 controllers by Bluetooth (`ps5_btpads.cpp`, `bluetooth/`; `[PS5] BluetoothPads`, off): tested on the PC
   only, with a made-up adapter, pads and cable (`ps5/tests/btpads`). The adapter's side works on the
-  console (2026-12-29: an RTL8761B at ugen1.2, firmware fetched and loaded, "ready"); the DualShock 3's side never met a real one. To check, with the
+  console (2026-12-29: an RTL8761B at ugen1.2, firmware fetched and loaded, "ready"), and so does pairing (a real pad kept the address and called); it was refused then
+  for the fault above, so its connection has not been seen. To check, with the
   adapter in: the log's "bluetooth: ready"; Pair a PS3 Controller with the cable in ("calls ..." in the log);
   unplugged, the PS button ("the DualShock 3 ... is ready"); buttons and their pressure, sticks, rumble, the
   light; two pads; the cable put in to charge (it stays the same player); rest mode; that the DualSense is

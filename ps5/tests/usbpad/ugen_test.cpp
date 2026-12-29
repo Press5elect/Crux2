@@ -87,6 +87,7 @@ struct FakeDevice
 	bool full_desc = true; // the kernel's copy of the configuration can be read
 	bool hang_on_stop = false; // a stopped read never completes (a drain that does not end)
 	bool gone = false; // unplugged while open
+	int gone_errno = ENXIO; // what its open node answers then
 	std::deque<std::vector<uint8_t>> reports; // what the pad sends
 	// What was done to it.
 	int open_fd = -1;
@@ -239,7 +240,7 @@ static int FakeIoctl(int fd, unsigned long request, void* arg)
 	if (request == FS_START)
 	{
 		if (d->gone)
-			return -ENXIO;
+			return -d->gone_errno;
 		if (!d->opened[t] || d->running[t])
 			return -EINVAL;
 		d->running[t] = true;
@@ -270,7 +271,7 @@ static int FakeIoctl(int fd, unsigned long request, void* arg)
 	if (request == FS_COMPLETE)
 	{
 		if (d->gone)
-			return -ENXIO;
+			return -d->gone_errno;
 		CompleteReads(*d);
 		if (d->done.empty())
 			return -EBUSY;
@@ -545,8 +546,9 @@ static void WithTheManager()
 	m.SetRumble(0, 200, 100);
 	m.PollOnce(0.2, 0);
 	CHECK(!x.writes.empty() && x.writes.back().size() == 8 && x.writes.back()[3] == 200 && x.writes.back()[4] == 100);
-	// Unplugged: the slot is let go.
+	// Unplugged: the slot is let go. (ENOTTY: what the console answered, 2026-12-29.)
 	x.gone = true;
+	x.gone_errno = ENOTTY;
 	m.PollOnce(0.3, 0);
 	m.PollOnce(1.5, 0);
 	CHECK(!m.Get(0).connected);
