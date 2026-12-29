@@ -179,6 +179,8 @@ private:
 	void SetUsbConnected(u32 slot, bool connected);
 	void ApplyUsbState(u32 slot, const PS5UsbPadLogic::MappedPad& state);
 	bool m_usb_pads_setting = false;
+	bool m_bt_pads_setting = false; // [PS5] BluetoothPads: DualShock 3s by a USB Bluetooth adapter (ps5_btpads.h)
+	void StartUsbPads();
 	std::unique_ptr<PS5UsbPads::Manager> m_usb;
 	std::array<UsbPad, MAX_USB_PADS> m_usb_pads;
 };

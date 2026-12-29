@@ -1240,6 +1240,21 @@
 			}
 		},
 		{
+			"id": "cemu-ps5-bluetooth",
+			"name": "Cemu-PS5's Bluetooth host for a USB adapter: the USB nodes, the HCI and L2CAP code, the loading of a Realtek adapter's firmware and where it is fetched from; in ps5/frontend/bluetooth, ps5_btpads.cpp and ps5_btpads_console.cpp, for DualShock 3 controllers. How a Realtek chip gets its firmware was learned there from Linux's drivers/bluetooth/btrtl.c (GPL-2.0-or-later, Copyright (C) 2015 Endless Mobile, Inc.) and Dolphin's RealtekFirmwareLoader.cpp (GPL-2.0-or-later, Copyright 2025 Dolphin Emulator Project), and the DualShock 3's reports from Linux's drivers/hid/hid-sony.c; no code of theirs is used. The firmware itself (Copyright (c) 2010, Realtek Semiconductor Corporation) is not in the package: the title downloads it from linux-firmware, under Realtek's licence there (LICENCE.rtlwifi-firmware.txt), when such an adapter is used",
+			"licence": "GPL-3.0-or-later",
+			"copyright": "Copyright (C) 2026 Press5elect",
+			"modifications": "a host for the DualShock 3 in place of the one for Wii Remotes, the pairing over its cable, the pads given to Crux2's USB pads",
+			"texts": {},
+			"artifacts": [
+				"eboot.bin"
+			],
+			"source": {
+				"url": "https://github.com/Press5elect/cemu-ps5",
+				"revision": "06770c13edb6e96427e761f6421b3ae40d65591a"
+			}
+		},
+		{
 			"id": "porpoise-aim",
 			"name": "Project Porpoise's aim and controller code: src/porpoise_aim.cpp (the motion fusion, the pointer's geometry, the grips and their levelling, the edge easing and the pointer's smoothing) and its use in src/porpoise_pad.cpp (centring, the grip read when centring, the screen measured from two corners), for aiming the GunCon 2 with a DualSense or a PlayStation Move (ps5/frontend/ps5_aim_logic.h, ps5_move_logic.h); the adaptive trigger's weapon effect (porpoise_pad.cpp) and the stick sensitivity curve (porpoise_core.cpp), in ps5/frontend/ps5_input_source_logic.h; FreeBSD's ugen USB ioctls as spelt out in src/porpoise_ugen.hpp and the bounded transfer teardown of src/porpoise_usbhid.cpp (its pull requests 36 and 37), in ps5/frontend/ps5_ugen.h",
 			"licence": "GPL-3.0-or-later",

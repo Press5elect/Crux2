@@ -14547,7 +14547,7 @@ index 1351587..e28aa80 100644
  {
  	GSRenderer::UpdateRenderFixes();
 diff --git a/pcsx2/GS/Renderers/HW/GSRendererHW.cpp b/pcsx2/GS/Renderers/HW/GSRendererHW.cpp
-index a70a790..ba3fe98 100644
+index a70a790..59aac02 100644
 --- a/pcsx2/GS/Renderers/HW/GSRendererHW.cpp
 +++ b/pcsx2/GS/Renderers/HW/GSRendererHW.cpp
 @@ -11,6 +11,9 @@
@@ -14811,7 +14811,86 @@ index a70a790..ba3fe98 100644
  	m_conf.tex = src_copy.get();
  }
  
-@@ -11356,6 +11511,7 @@ void GSRendererHW::EndHLEHardwareDraw(bool force_copy_on_hazard /* = false */)
+@@ -10274,7 +10429,13 @@ bool GSRendererHW::DetectDoubleHalfClear(bool& no_rt, bool& no_ds)
+ 		half_point_pages *= (half_point->m_valid.w + (zbuf_psm.pgs.y - 1)) / zbuf_psm.pgs.y;
+ 		half_point = (half_point && half_point->m_valid_rgb && half_point->HasValidAlpha() == req_valid_alpha && half_point_pages >= static_cast<int>(written_pages)) ? half_point : nullptr;
+ 	}
+-	if (half_point && half_point->m_age <= 1)
++	// Crux2: the target found at the half point can be the very target being cleared: it starts at the base and ends
++	// where the second half ends (SLUS-21672's depth buffer, every frame). That is a double half clear, not another
++	// buffer in the way. Refusing it cost four full screen copies a frame (depth to colour and back, and a temporary Z).
++	const bool ps5_half_is_whole = half_point && half_point->m_TEX0.TBP0 == (base * GS_BLOCKS_PER_PAGE) &&
++		half_point->m_TEX0.TBW == m_cached_ctx.FRAME.FBW && half == (base + written_pages) &&
++		half_point->UnwrappedEndBlock() == (((half + written_pages) * GS_BLOCKS_PER_PAGE) - 1);
++	if (half_point && half_point->m_age <= 1 && !ps5_half_is_whole)
+ 		return false;
+ 
+ 	// Don't allow double half clear to go through when the number of bits written through FRAME and Z are different.
+@@ -10674,18 +10835,26 @@ void GSRendererHW::ClearGSLocalMemory(const GSOffset& off, const GSVector4i& r,
+ 	const u32 fbw = m_cached_ctx.FRAME.FBW;
+ 	const u32 pages_wide = r.z / 64u;
+ 	const GSVector2i& pgs = GSLocalMemory::m_psm[psm].pgs;
+-	if (left == 0 && top == 0 && (right & (pgs.x - 1)) == 0 && pages_wide <= fbw)
++	// Crux2: a draw wider than the buffer (SLUS-21672 clears 640 pixels with FBW 1, 27 times a frame) overlaps the
++	// pages of its own next rows: they are one run of pages, each filled once here and not pixel by pixel up to
++	// ten times over (the fill is the same however often it is done).
++	const bool overlap = pages_wide > fbw && (off.bp() & (GS_BLOCKS_PER_PAGE - 1)) == 0;
++	if (left == 0 && top == 0 && (right & (pgs.x - 1)) == 0 && (pages_wide <= fbw || overlap))
+ 	{
+ 		const u32 pixels_per_page = pgs.x * pgs.y;
+ 		const int page_aligned_bottom = (bottom & ~(pgs.y - 1));
++		const u32 page_rows = static_cast<u32>(page_aligned_bottom / pgs.y);
++		const u32 fills = (overlap && page_rows > 0) ? std::min<u32>((page_rows - 1) * fbw + pages_wide, GS_MAX_PAGES) : page_rows;
++		const u32 fill_pages = overlap ? 1 : pages_wide;
++		const u32 fill_step = overlap ? 1 : fbw;
+ 
+ 		if (format == GSLocalMemory::PSM_FMT_32)
+ 		{
+ 			const GSVector4i vcolor = GSVector4i(vert_color & ~drawing_mask);
+-			const u32 iterations_per_page = (pages_wide * pixels_per_page) / 4;
++			const u32 iterations_per_page = (fill_pages * pixels_per_page) / 4;
+ 			const GSVector4i mask = GSVector4i(drawing_mask);
+ 			pxAssert((off.bp() & (GS_BLOCKS_PER_PAGE - 1)) == 0);
+-			for (u32 current_page = off.bp() >> 5; top < page_aligned_bottom; top += pgs.y, current_page += fbw)
++			for (u32 current_page = off.bp() >> 5, fill = 0; fill < fills; fill++, current_page += fill_step)
+ 			{
+ 				current_page &= (GS_MAX_PAGES - 1);
+ 				GSVector4i* ptr = reinterpret_cast<GSVector4i*>(m_mem.vm8() + current_page * GS_PAGE_SIZE);
+@@ -10709,9 +10878,9 @@ void GSRendererHW::ClearGSLocalMemory(const GSOffset& off, const GSVector4i& r,
+ 		{
+ 			const GSVector4i mask = GSVector4i::xff000000() | GSVector4i(drawing_mask);
+ 			const GSVector4i vcolor = GSVector4i((vert_color & 0x00ffffffu) & ~drawing_mask);
+-			const u32 iterations_per_page = (pages_wide * pixels_per_page) / 4;
++			const u32 iterations_per_page = (fill_pages * pixels_per_page) / 4;
+ 			pxAssert((off.bp() & (GS_BLOCKS_PER_PAGE - 1)) == 0);
+-			for (u32 current_page = off.bp() >> 5; top < page_aligned_bottom; top += pgs.y, current_page += fbw)
++			for (u32 current_page = off.bp() >> 5, fill = 0; fill < fills; fill++, current_page += fill_step)
+ 			{
+ 				current_page &= (GS_MAX_PAGES - 1);
+ 				GSVector4i* ptr = reinterpret_cast<GSVector4i*>(m_mem.vm8() + current_page * GS_PAGE_SIZE);
+@@ -10731,9 +10900,9 @@ void GSRendererHW::ClearGSLocalMemory(const GSOffset& off, const GSVector4i& r,
+ 			                           ((drawing_mask >> 6) & 0x7E0) | ((drawing_mask >> 3) & 0x1F);
+ 			const GSVector4i vcolor = GSVector4i::broadcast16(converted_color);
+ 			const GSVector4i mask = GSVector4i::broadcast16(converted_mask);
+-			const u32 iterations_per_page = (pages_wide * pixels_per_page) / 8;
++			const u32 iterations_per_page = (fill_pages * pixels_per_page) / 8;
+ 			pxAssert((off.bp() & (GS_BLOCKS_PER_PAGE - 1)) == 0);
+-			for (u32 current_page = off.bp() >> 5; top < page_aligned_bottom; top += pgs.y, current_page += fbw)
++			for (u32 current_page = off.bp() >> 5, fill = 0; fill < fills; fill++, current_page += fill_step)
+ 			{
+ 				current_page &= (GS_MAX_PAGES - 1);
+ 				GSVector4i* ptr = reinterpret_cast<GSVector4i*>(m_mem.vm8() + current_page * GS_PAGE_SIZE);
+@@ -10753,6 +10922,9 @@ void GSRendererHW::ClearGSLocalMemory(const GSOffset& off, const GSVector4i& r,
+ 				}
+ 			}
+ 		}
++
++		if (format == GSLocalMemory::PSM_FMT_32 || format == GSLocalMemory::PSM_FMT_24 || format == GSLocalMemory::PSM_FMT_16)
++			top = std::max(top, page_aligned_bottom);
+ 	}
+ 
+ 	if (format == GSLocalMemory::PSM_FMT_32)
+@@ -11356,6 +11528,7 @@ void GSRendererHW::EndHLEHardwareDraw(bool force_copy_on_hazard /* = false */)
  			const GSVector4i copy_rect = config.drawarea.rintersect(src->GetRect());
  			g_gs_device->CopyRect(src, copy, copy_rect - copy_rect.xyxy(), copy_rect.x, copy_rect.y);
  			config.tex = copy;
@@ -27247,7 +27326,7 @@ index 0027a59..4172e5b 100644
  
  	ActiveTSA = TDA;
 diff --git a/pcsx2/SPU2/Mixer.cpp b/pcsx2/SPU2/Mixer.cpp
-index 6e3dabc..2d214c5 100644
+index 6e3dabc..32f4faf 100644
 --- a/pcsx2/SPU2/Mixer.cpp
 +++ b/pcsx2/SPU2/Mixer.cpp
 @@ -6,6 +6,7 @@
@@ -27258,7 +27337,161 @@ index 6e3dabc..2d214c5 100644
  
  #include "common/Assertions.h"
  
-@@ -522,13 +523,27 @@ static __forceinline StereoOut32 MixCore(const uint coreidx, const VoiceMixSet&
+@@ -31,6 +32,19 @@ int g_counter_cache_ignores = 0;
+ 
+ MULTI_ISA_UNSHARED_START
+ 
++// Crux2: both cores' interrupt addresses for the tick being mixed (spu2Mix sets them; nothing in the mixer changes
++// them), with one no address can equal when the interrupt is off. 48 voices compare against them 48,000 times a second.
++static constexpr u32 PS5_NO_IRQ_ADDRESS = 0xffffffffu;
++static u32 s_ps5_irq_address[2] = {PS5_NO_IRQ_ADDRESS, PS5_NO_IRQ_ADDRESS};
++
++static __forceinline void CheckIrqAddress(u32 addr)
++{
++	if (addr == s_ps5_irq_address[0]) [[unlikely]]
++		SetIrqCall(0);
++	if (addr == s_ps5_irq_address[1]) [[unlikely]]
++		SetIrqCall(1);
++}
++
+ static const s32 tbl_XA_Factor[16][2] =
+ 	{
+ 		{0, 0},
+@@ -78,16 +92,7 @@ static void __forceinline IncrementNextA(V_Core& thiscore, uint voiceidx)
+ 	// Important!  Both cores signal IRQ when an address is read, regardless of
+ 	// which core actually reads the address.
+ 
+-	for (int i = 0; i < 2; i++)
+-	{
+-		if (Cores[i].IRQEnable && (vc.NextA == Cores[i].IRQA))
+-		{
+-			//if( IsDevBuild )
+-			//	ConLog(" * SPU2 Core %d: IRQ Requested (IRQA (%05X) passed; voice %d).\n", i, Cores[i].IRQA, thiscore.Index * 24 + voiceidx);
+-
+-			SetIrqCall(i);
+-		}
+-	}
++	CheckIrqAddress(vc.NextA);
+ 
+ 	vc.NextA++;
+ 	vc.NextA &= 0xFFFFF;
+@@ -135,16 +140,19 @@ static __forceinline void GetNextDataBuffered(V_Core& thiscore, uint voiceidx)
+ 			}
+ 
+ 
+-			s16* memptr = GetMemPtr(vc.NextA & 0xFFFF8);
++			s16* memptr = _spu2mem + (vc.NextA & 0xFFFF8);
+ 			XA_decode_block(vc.SBuffer, memptr, vc.Prev1, vc.Prev2);
+ 		}
+ 	}
+ 
+ 	// Get the sample index for NextA, we have to subtract 1 to ignore the loop header
+ 	int sampleIdx = ((vc.NextA % pcm_WordsPerBlock) - 1) * 4;
+-	for (int i = 0; i < 4; i++)
++	s16 samples[4];
++	std::memcpy(samples, &vc.SBuffer[sampleIdx], sizeof(samples));
++	const u32 write_pos = vc.DecPosWrite;
++	for (u32 i = 0; i < 4; i++)
+ 	{
+-		vc.DecodeFifo[(vc.DecPosWrite + i) % 32] = vc.SBuffer[sampleIdx + i];
++		vc.DecodeFifo[(write_pos + i) % 32] = samples[i];
+ 	}
+ }
+ 
+@@ -175,16 +183,15 @@ static __forceinline void UpdateBlockHeader(V_Core& thiscore, uint voiceidx)
+ {
+ 	V_Voice& vc(thiscore.Voices[voiceidx]);
+ 
+-	for (int i = 0; i < 2; i++)
+-		if (Cores[i].IRQEnable && Cores[i].IRQA == (vc.NextA & 0xFFFF8))
+-			SetIrqCall(i);
++	const u32 block = vc.NextA & 0xFFFF8;
++	CheckIrqAddress(block);
+ 
+-	s16* memptr = GetMemPtr(vc.NextA & 0xFFFF8);
++	const s16* memptr = _spu2mem + block;
+ 	vc.LoopFlags = *memptr >> 8; // grab loop flags from the upper byte.
+ 
+ 	if ((vc.LoopFlags & XAFLAG_LOOP_START) && !vc.LoopMode)
+ 	{
+-		vc.LoopStartA = vc.NextA & 0xFFFF8;
++		vc.LoopStartA = block;
+ 	}
+ }
+ 
+@@ -288,12 +295,13 @@ static __forceinline s32 GetVoiceValues(V_Core& thiscore, uint voiceidx)
+ {
+ 	V_Voice& vc(thiscore.Voices[voiceidx]);
+ 
+-	int phase = (vc.SP & 0x0ff0) >> 4;
++	const auto& coeffs = interpTable[(vc.SP & 0x0ff0) >> 4];
++	const u32 read_pos = vc.DecPosRead;
+ 	s32 out = 0;
+-	out += (interpTable[phase][0] * vc.DecodeFifo[(vc.DecPosRead + 0) % 32]) >> 15;
+-	out += (interpTable[phase][1] * vc.DecodeFifo[(vc.DecPosRead + 1) % 32]) >> 15;
+-	out += (interpTable[phase][2] * vc.DecodeFifo[(vc.DecPosRead + 2) % 32]) >> 15;
+-	out += (interpTable[phase][3] * vc.DecodeFifo[(vc.DecPosRead + 3) % 32]) >> 15;
++	out += (coeffs[0] * vc.DecodeFifo[(read_pos + 0) % 32]) >> 15;
++	out += (coeffs[1] * vc.DecodeFifo[(read_pos + 1) % 32]) >> 15;
++	out += (coeffs[2] * vc.DecodeFifo[(read_pos + 2) % 32]) >> 15;
++	out += (coeffs[3] * vc.DecodeFifo[(read_pos + 3) % 32]) >> 15;
+ 
+ 	return out;
+ }
+@@ -352,19 +360,12 @@ static __forceinline s32 GetNoiseValues(V_Core& thiscore)
+ static __forceinline void spu2M_WriteFast(u32 addr, s16 value)
+ {
+ 	// Fixes some of the oldest hangs in pcsx2's history! :p
+-	for (int i = 0; i < 2; i++)
+-	{
+-		if (Cores[i].IRQEnable && Cores[i].IRQA == addr)
+-		{
+-			//printf("Core %d special write IRQ Called (IRQ passed). IRQA = %x\n",i,addr);
+-			SetIrqCall(i);
+-		}
+-	}
++	CheckIrqAddress(addr);
+ // throw an assertion if the memory range is invalid:
+ #ifndef DEBUG_FAST
+ 	pxAssume(addr < SPU2_DYN_MEMLINE);
+ #endif
+-	*GetMemPtr(addr) = value;
++	_spu2mem[addr] = value;
+ }
+ 
+ 
+@@ -422,19 +423,24 @@ static __forceinline StereoOut32 MixVoice(uint coreidx, uint voiceidx)
+ 
+ static __forceinline void MixCoreVoices(VoiceMixSet& dest, const uint coreidx)
+ {
+-	V_Core& thiscore(Cores[coreidx]);
++	const V_Core& thiscore(Cores[coreidx]);
++	StereoOut32 dry(0, 0), wet(0, 0);
+ 
+ 	for (uint voiceidx = 0; voiceidx < V_Core::NumVoices; ++voiceidx)
+ 	{
+-		StereoOut32 VVal(MixVoice(coreidx, voiceidx));
++		const StereoOut32 VVal(MixVoice(coreidx, voiceidx));
++		const auto& gates = thiscore.VoiceGates[voiceidx];
+ 
+ 		// Note: Results from MixVoice are ranged at 16 bits.
+ 
+-		dest.Dry.Left += VVal.Left & thiscore.VoiceGates[voiceidx].DryL;
+-		dest.Dry.Right += VVal.Right & thiscore.VoiceGates[voiceidx].DryR;
+-		dest.Wet.Left += VVal.Left & thiscore.VoiceGates[voiceidx].WetL;
+-		dest.Wet.Right += VVal.Right & thiscore.VoiceGates[voiceidx].WetR;
++		dry.Left += VVal.Left & gates.DryL;
++		dry.Right += VVal.Right & gates.DryR;
++		wet.Left += VVal.Left & gates.WetL;
++		wet.Right += VVal.Right & gates.WetR;
+ 	}
++
++	dest.Dry = dry;
++	dest.Wet = wet;
+ }
+ 
+ static __forceinline StereoOut32 MixCore(const uint coreidx, const VoiceMixSet& inVoices, const StereoOut32& Input, const StereoOut32& Ext)
+@@ -522,13 +528,27 @@ static __forceinline StereoOut32 MixCore(const uint coreidx, const VoiceMixSet&
  void spu2Mix()
  {
  	// Note: Playmode 4 is SPDIF, which overrides other inputs.
@@ -27287,7 +27520,15 @@ index 6e3dabc..2d214c5 100644
  
  			// CDDA is on Core 1:
  			(PlayMode & 8) ? StereoOut32::Empty : ApplyVolume(Cores[1].ReadInput(), Cores[1].InpVol)};
-@@ -546,7 +561,13 @@ void spu2Mix()
+@@ -541,12 +561,21 @@ void spu2Mix()
+ 	// Todo: Replace me with memzero initializer!
+ 	VoiceMixSet VoiceData[2] = {{StereoOut32(), StereoOut32()}, {StereoOut32(), StereoOut32()}}; // mixed voice data for each core.
+ 
++	for (int i = 0; i < 2; i++)
++		s_ps5_irq_address[i] = Cores[i].IRQEnable ? Cores[i].IRQA : PS5_NO_IRQ_ADDRESS;
++
+ 	MixCoreVoices(VoiceData[0], 0);
+ 	MixCoreVoices(VoiceData[1], 1);
  
  	StereoOut32 Ext(MixCore(0, VoiceData[0], InputData[0], StereoOut32::Empty));
  
@@ -27302,6 +27543,27 @@ index 6e3dabc..2d214c5 100644
  		Ext = StereoOut32::Empty;
  	else
  	{
+diff --git a/pcsx2/SPU2/defs.h b/pcsx2/SPU2/defs.h
+index 2e25857..b23c4f6 100644
+--- a/pcsx2/SPU2/defs.h
++++ b/pcsx2/SPU2/defs.h
+@@ -157,10 +157,13 @@ public:
+ 	{
+ 	}
+ 
+-	void Update()
++	// Crux2: few games slide volumes, so the check is here and not in a call for each side of 48 voices a tick.
++	__forceinline void Update()
+ 	{
+-		Left.Update();
+-		Right.Update();
++		if (Left.Enable) [[unlikely]]
++			Left.Update();
++		if (Right.Enable) [[unlikely]]
++			Right.Update();
+ 	}
+ 
+ #ifdef PCSX2_DEVBUILD
 diff --git a/pcsx2/SPU2/spu2.cpp b/pcsx2/SPU2/spu2.cpp
 index 2c7a5f8..ccacc33 100644
 --- a/pcsx2/SPU2/spu2.cpp

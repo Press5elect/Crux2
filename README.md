@@ -40,7 +40,7 @@ Games can be launched from the title's own folder, the console's internal or M.2
 | **Graphics** | Vulkan / Mesa RADV; PCSX2 hardware renderer and paraLLEl-GS option |
 | **Controls** | DualSense; DualShock 4; additional input paths are listed below |
 | **Game sources** | Internal storage, M.2, USB, SMB, NFS, console disc drive and USB DVD |
-| **Latest documented version** | `v1.0.30` — 28 December 2026 |
+| **Latest documented version** | `v1.0.31` — 29 December 2026 |
 | **License** | GPL-3.0-or-later with an additional attribution term; see [`NOTICE`](NOTICE) |
 
 ## Highlights
@@ -175,6 +175,15 @@ The PS and Create buttons are handled by the console and are not passed to the t
 
 Other input features include multiple signed-in controllers, multitap layouts, DualSense motion aiming for GunCon 2 games, USB keyboards and USB microphones for supported karaoke games. PlayStation Move aiming requires the Move Management payload. Additional USB gamepads (including some DualShock 3/SIXAXIS and Xbox 360 devices) are experimental and have not been validated on a console as a general compatibility list. USB guitars (PS3, Xbox 360, PS4 and PS5 ones, CRKD guitars included) are read the same way: turn on **Settings → Controllers → USB controllers (experimental)**, start a game and strum once, and the guitar takes port 1 as a PS2 guitar until you unplug it or close the game.
 
+PS3 controllers (DualShock 3 and SIXAXIS) can also be used wirelessly through a USB Bluetooth adapter; the console's own Bluetooth cannot be used for them. This is experimental and has not been tried on a console yet.
+
+1. Plug the adapter into the console and turn on **Settings → Controls → PS3 Controllers via Bluetooth**.
+2. Choose **Pair a PS3 Controller** and connect the controller with a USB cable. A message says when it is paired.
+3. Unplug the cable and press the PS button.
+4. Map it under the controller port with **Map to USB Controller**.
+
+Common adapters with a CSR8510 chip need nothing else. Adapters with a Realtek RTL8761B or RTL8761C chip need their firmware, which Crux2 downloads once. Intel and MediaTek adapters are not supported. To use the controller with a PlayStation 3 again, connect it to that console with the cable.
+
 Crux2 also offers a remote-control page for a phone or computer under **Settings → Network → Remote Control**. Open the QR code shown by Crux2 to connect.
 
 ## Graphics, image quality and performance
@@ -263,7 +272,7 @@ Nothing is migrated automatically. Create `/data/crux2/` over FTP and copy the d
 
 ## Current development status
 
-The latest documented changelog entry is **v1.0.30 (28 December 2026)**. It fixes the graphics driver's waits for the GPU (flickering, broken pictures or a crash could follow, very rarely), hands work to the GPU from a thread of its own, and lets Crux2's helpers start on firmware 14.20 to 14.42 (a user runs it on 14.42). Before it, v1.0.29 added Automatic GPU Tuning (on by default) and USB guitar controllers (off by default, experimental), on PCSX2 master of 23 December 2026. RTE-based texture upscaling options from v1.0.27 remain disabled by default until confirmed on console.
+The latest documented changelog entry is **v1.0.31 (29 December 2026)**. It fixes scrambled textures in games that send textures while they draw, takes load off the processor and the GPU in some games, and adds PS3 controllers through a USB Bluetooth adapter (off by default, experimental). None of it has been confirmed on a console yet. Before it, v1.0.30 fixed the graphics driver's waits for the GPU (flickering, broken pictures or a crash could follow, very rarely), handed work to the GPU from a thread of its own, and let Crux2's helpers start on firmware 14.20 to 14.42 (a user runs it on 14.42). v1.0.29 added Automatic GPU Tuning (on by default) and USB guitar controllers (off by default, experimental), on PCSX2 master of 23 December 2026. RTE-based texture upscaling options from v1.0.27 remain disabled by default until confirmed on console.
 
 The maintainer reports a six-minute test in a demanding game at 6x internal resolution, full blending accuracy and Rasterizer Ordered View: 100% emulation speed apart from four short dips, averaging 59.2 frames per second. This is one test on one console, not a compatibility or performance guarantee for every game.
 

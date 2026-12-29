@@ -609,7 +609,8 @@ def area_of(row):
             return "Controls", "Light gun", None
         if sk == "PS5.MoveAim":
             return "Controls", "PS Move", None
-        if sk in ("PS5.USBKeyboard", "PS5.USBPads"):
+        if sk in ("PS5.USBKeyboard", "PS5.USBPads", "PS5.BluetoothPads") or \
+                rid in ("action:pair-a-ps3-controller", "action:forget-the-paired-ps3-controllers"):
             return "Controls", "USB devices", None
         if heading == "SINGSTAR":
             return "Controls", "USB devices", "the PS2's USB microphones: or Sound?"

@@ -100,6 +100,13 @@ item is done or something new is learned; delete what no longer applies.
   and back, and from the drive to an image; L3 in the quick menu on a game's own value.
 - USB controllers (DualShock 3, Xbox 360 pads, guitars and drums): never tried on a console. They are
   read through the ugen nodes first now, then libSceUsbd.
+- PS3 controllers by Bluetooth (`ps5_btpads.cpp`, `bluetooth/`; `[PS5] BluetoothPads`, off): tested on the PC
+  only, with a made-up adapter, pads and cable (`ps5/tests/btpads`). The adapter's side is Cemu-PS5's, which
+  has run an RTL8761B adapter on the console; the DualShock 3's side never met a real one. To check, with the
+  adapter in: the log's "bluetooth: ready"; Pair a PS3 Controller with the cable in ("calls ..." in the log);
+  unplugged, the PS button ("the DualShock 3 ... is ready"); buttons and their pressure, sticks, rumble, the
+  light; two pads; the cable put in to charge (it stays the same player); rest mode; that the DualSense is
+  undisturbed. Copies of the pad (PIN 0000) as well. Only `/dev/ugen0.2` is taken for the console's own chip.
 - Guitars (`ps5_guitar_logic.h`, `ps5_guitar_port.cpp`; under USB controllers, off): the PS3, Xbox 360,
   PS4 and PS5 layouts are from public descriptions and one published capture (a CRKD Les Paul's P3
   mode), tested on the PC only. To check with a guitar: each fret, the strum both ways, the whammy's
@@ -639,6 +646,28 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
 - Not taken: the fork's ordered alpha test (Crux2's ROV already covers it), its NVIDIA-only barriers, the
   adaptive texture cache, EE above 300%, the disc worker delay HLE, the CHD reader rewrite, its save state
   record.
+
+## Less CPU and GPU work, measured on a PC (2026-12-29)
+
+Measured with this code in a PC build (software Vulkan, a free BIOS), in SLUS-21672 and SLUS-21376 with progressive
+scan on. None of it has run on a console yet; there, compare `gpu` and the `GS`/`EE` threads in the boot log.
+
+- **Double half clear** (`GSRendererHW::DetectDoubleHalfClear`): SLUS-21672 clears its depth buffer in two halves with
+  one draw, every frame. The lookup at the half point found the buffer being cleared and took it for another one, so
+  the clear became four full-screen copies (depth to colour and back, and through a temporary Z). Stretched pixels a
+  frame at native: 900,552 -> 38,662. The pictures are identical. To check on a console: `gpu` in SLUS-21672 upscaled.
+- **`ClearGSLocalMemory`**: 27 clears a frame there are wider than their buffer (640 pixels, FBW 1 to 4) and went pixel
+  by pixel over the same pages up to ten times. Each page is filled once now. The GS thread's CPU time in a song:
+  10.6 -> 7.9 s over 1,200 frames. 27,500 clears compared with the old code over all 4 MB: no difference.
+- **`spu2Mix`**: about 30% less time in the mixer (every game): interrupt addresses worked out once a tick, the volume
+  slide check and the memory pointer without calls. Sound output, SPU2 memory and voice state hashed against the old
+  mixer every 500 ticks in six runs (about 4 million ticks): identical.
+- **Long comparison with plain PCSX2 at the pin** (software renderer, 480p, same buttons): SLUS-21376 identical in 44
+  shots over 26,400 frames from power-on and 24 shots over 3,600 frames of play. SLUS-21672 over 12,000 frames:
+  identical in all 40 shots with Graphics DMA Batching off; with it on (the default) both draw correctly but the
+  game's timing shifts slightly from about frame 3,900, so the stage camera ends up elsewhere.
+- SLUS-21376's load is its drawing (3.9 million pixels a frame at native, more than half blended in the shader). Its one
+  full-screen copy a frame is needed: a screen effect reads the picture it draws on.
 
 ## Firmware 14.00 to 14.42 (2026-12-28): the title runs on 14.42
 

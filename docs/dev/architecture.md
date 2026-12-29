@@ -41,6 +41,7 @@ sandbox) and leaves the sandbox only for USB drives, through the elevation helpe
 | `ps5_input_source.cpp`, `_logic.h` | The controllers (scePad) under SDL's names, so settings and profiles carry over; the 50 ms tap hold |
 | `ps5_move_source.cpp`, `ps5_move_logic.h` | A PlayStation Move as player 1's GunCon 2, read from Move Management's loopback stream |
 | `ps5_mic.cpp`, `ps5_keyboard.cpp` | USB microphones and keyboard |
+| `ps5_btpads.cpp`, `ps5_btpads_console.cpp`, `bluetooth/` | PS3 controllers by a USB Bluetooth adapter: the adapter and its firmware, the protocol, the pairing over the cable; the pads join `ps5_usbpad.cpp`'s |
 | `ps5_audio_stream.cpp` | Audio output (AudioOut): a worker writing 256 frames at a time, 48 kHz |
 | `ps5_pacing.cpp`, `ps5_framegen_pacer.h`, `ps5_clock.c` | Frame pacing, frame generation's pacing and figures, the title's clock |
 | `ps5_hdr.h` | HDR10 output's state and calibration (the passes are in the patch's `GSDeviceVK_PS5.cpp`) |
