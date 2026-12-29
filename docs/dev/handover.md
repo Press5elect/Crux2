@@ -8,13 +8,13 @@ to do next. Rewrite it in place at the next handover.
 ## State
 
 - The work branch; everything below is in v1.0.31 (`## v1.0.31 (2026-12-29)` in
-  [`CHANGELOG.md`](../../CHANGELOG.md)), not published yet; its first build is on main (`d75e70f`), the second only on the work branch. The last published release is
+  [`CHANGELOG.md`](../../CHANGELOG.md)), not published yet; its first build is on main (`d75e70f`), the third only on the work branch. The last published release is
   v1.0.30 (2026-12-28), on main's `c659ebc`.
 - PCSX2 at the pin `a06903e` plus `ps5/patches/pcsx2/ps5.patch`, which applies to a fresh checkout at the pin. The
   owner keeps the pin so that the profile need not be trained again.
   RADV from Mesa `22445b4` (`radv-crux2`, patches to 0028), RTE `f562643`, profile `406b1522964e`.
-- Last build: release v1.0.31 (second build: identity `7e4578b7ec4e93de`, build 188, commit `255bba5`; the first, `503a225`, never looked for
-  USB controllers on a console and is not to be published), prepared 2026-12-29:
+- Last build: release v1.0.31 (third build: identity `a6e042f7325277be`, build 190, commit `22031a5`; the first two, `503a225` and `255bba5`,
+  could not read USB controllers on a console and are not to be published), prepared 2026-12-29:
   `dist/release-v1.0.31/`, notes in [`../releases/v1.0.31.md`](../releases/v1.0.31.md). Nothing new in it has run on
   a console. The recomp kit needs the PS5_Crux2Recomp patches rebased on PS2Recomp `d21b8ac`, which are not on that
   repository's main: take them from an earlier kit's `recomp/runner/` (`CRUX2_RECOMP_DIR`). A failed attempt leaves
