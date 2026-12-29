@@ -98,11 +98,13 @@ item is done or something new is learned; delete what no longer applies.
   toast never hides something one needs (the Disc tab's R1 glyph sits close to it with three tabs);
   the skin sheets (shots 71-*) against the television; Change disc from an image to the drive's disc
   and back, and from the drive to an image; L3 in the quick menu on a game's own value.
-- USB controllers (DualShock 3, Xbox 360 pads, guitars and drums): never tried on a console. They are
-  read through the ugen nodes first now, then libSceUsbd.
+- USB controllers (DualShock 3, Xbox 360 pads, guitars and drums): never seen working on a console. They
+  are read through the ugen nodes, then libSceUsbd (which a title cannot load there: 0x80020063, 0x80020002).
+  Until v1.0.31's second build the ugen side gave up at start, because the console shows no root hub nodes
+  (`ugenB.1`; boot log of 2026-12-29). To check: "usb pads: ugen: found 054c:0268", "opened", "woken".
 - PS3 controllers by Bluetooth (`ps5_btpads.cpp`, `bluetooth/`; `[PS5] BluetoothPads`, off): tested on the PC
-  only, with a made-up adapter, pads and cable (`ps5/tests/btpads`). The adapter's side is Cemu-PS5's, which
-  has run an RTL8761B adapter on the console; the DualShock 3's side never met a real one. To check, with the
+  only, with a made-up adapter, pads and cable (`ps5/tests/btpads`). The adapter's side works on the
+  console (2026-12-29: an RTL8761B at ugen1.2, firmware fetched and loaded, "ready"); the DualShock 3's side never met a real one. To check, with the
   adapter in: the log's "bluetooth: ready"; Pair a PS3 Controller with the cable in ("calls ..." in the log);
   unplugged, the PS button ("the DualShock 3 ... is ready"); buttons and their pressure, sticks, rumble, the
   light; two pads; the cable put in to charge (it stays the same player); rest mode; that the DualSense is

@@ -525,8 +525,8 @@ namespace PS5BtPads
 							s.error = errno ? errno : EIO;
 							device.reset();
 						}
-						if (s.error)
-							s.again = now + std::chrono::seconds(10);
+						if (s.error) // (busy: the USB pads' look at it, over in a moment)
+							s.again = now + std::chrono::seconds(s.error == EBUSY ? 1 : 10);
 						else if (IsBluetooth(s.is))
 							Log("bluetooth pads: %s is a Bluetooth adapter (%04x:%04x %s)", node.path.c_str(), s.is.vendor, s.is.product,
 								s.is.name.c_str());
@@ -564,7 +564,7 @@ namespace PS5BtPads
 					{
 						error = s.error;
 						radio = s.error == EBUSY ? Radio::Busy : Radio::Failed;
-						s.again = now + std::chrono::seconds(10);
+						s.again = now + std::chrono::seconds(s.error == EBUSY ? 1 : 10);
 						continue;
 					}
 					if (!FindEndpoints(device->Configuration(), adapter))

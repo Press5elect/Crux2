@@ -65,11 +65,12 @@ namespace PS5BtPads
 			std::vector<uint8_t> bytes;
 			if (Read(folder, file, bytes))
 				return true;
-			// linux-firmware itself, then a copy of it: the same bytes, or they are not taken.
+			// A copy of linux-firmware, then itself (which gave the console a page in the file's place, 2026-12-29):
+			// the same bytes, or they are not taken.
 			const std::string places[] = {
+				fmt::format("https://raw.githubusercontent.com/endlessm/linux-firmware/master/rtl_bt/{}", file.name),
 				fmt::format("https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/rtl_bt/{}?id={}", file.name,
 					file.commit),
-				fmt::format("https://raw.githubusercontent.com/endlessm/linux-firmware/master/rtl_bt/{}", file.name),
 			};
 			for (const std::string& place : places)
 			{
