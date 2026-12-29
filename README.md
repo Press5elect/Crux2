@@ -40,7 +40,7 @@ Games can be launched from the title's own folder, the console's internal or M.2
 | **Graphics** | Vulkan / Mesa RADV; PCSX2 hardware renderer and paraLLEl-GS option |
 | **Controls** | DualSense; DualShock 4; additional input paths are listed below |
 | **Game sources** | Internal storage, M.2, USB, SMB, NFS, console disc drive and USB DVD |
-| **Latest documented version** | `v1.0.30` — 28 December 2026 |
+| **Latest documented version** | `v1.0.31` — 29 December 2026 |
 | **License** | GPL-3.0-or-later with an additional attribution term; see [`NOTICE`](NOTICE) |
 
 ## Highlights
@@ -272,7 +272,7 @@ Nothing is migrated automatically. Create `/data/crux2/` over FTP and copy the d
 
 ## Current development status
 
-The latest documented changelog entry is **v1.0.30 (28 December 2026)**. It fixes the graphics driver's waits for the GPU (flickering, broken pictures or a crash could follow, very rarely), hands work to the GPU from a thread of its own, and lets Crux2's helpers start on firmware 14.20 to 14.42 (a user runs it on 14.42). Before it, v1.0.29 added Automatic GPU Tuning (on by default) and USB guitar controllers (off by default, experimental), on PCSX2 master of 23 December 2026. RTE-based texture upscaling options from v1.0.27 remain disabled by default until confirmed on console.
+The latest documented changelog entry is **v1.0.31 (29 December 2026)**. It fixes scrambled textures in games that send textures while they draw, takes load off the processor and the GPU in some games, and adds PS3 controllers through a USB Bluetooth adapter (off by default, experimental). None of it has been confirmed on a console yet. Before it, v1.0.30 fixed the graphics driver's waits for the GPU (flickering, broken pictures or a crash could follow, very rarely), handed work to the GPU from a thread of its own, and let Crux2's helpers start on firmware 14.20 to 14.42 (a user runs it on 14.42). v1.0.29 added Automatic GPU Tuning (on by default) and USB guitar controllers (off by default, experimental), on PCSX2 master of 23 December 2026. RTE-based texture upscaling options from v1.0.27 remain disabled by default until confirmed on console.
 
 The maintainer reports a six-minute test in a demanding game at 6x internal resolution, full blending accuracy and Rasterizer Ordered View: 100% emulation speed apart from four short dips, averaging 59.2 frames per second. This is one test on one console, not a compatibility or performance guarantee for every game.
 
