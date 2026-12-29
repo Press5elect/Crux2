@@ -7,14 +7,17 @@ to do next. Rewrite it in place at the next handover.
 
 ## State
 
-- The work branch; everything below is in v1.0.30 (`## v1.0.30 (2026-12-28)` in
-  [`CHANGELOG.md`](../../CHANGELOG.md)), the last published release (2026-12-28), on main's `c659ebc`
-  (the ZIP's SHA-256 read back and matching; the recomp kit is not attached).
-- PCSX2 at the pin `a06903e` plus `ps5/patches/pcsx2/ps5.patch`, which applies to a fresh checkout at the pin.
-  RADV from Mesa `22445b4` (`radv-crux2`, patches to 0028), RTE `f562643` (v1.0.30 has `630e615`), profile `406b1522964e`.
-- Last build: release v1.0.30 (identity `cdf6faa99104d05a`, build 170, commit `911e00f`), prepared 2026-12-28:
-  `dist/release-v1.0.30/`, notes in [`../releases/v1.0.30.md`](../releases/v1.0.30.md). The driver's changes ran on the
-  console in a developer build (fcdb255ba418776e); the rebuilt helpers have not.
+- The work branch; everything below is in v1.0.31 (`## v1.0.31 (2026-12-29)` in
+  [`CHANGELOG.md`](../../CHANGELOG.md)), prepared and on main, not published yet. The last published release is
+  v1.0.30 (2026-12-28), on main's `c659ebc`.
+- PCSX2 at the pin `a06903e` plus `ps5/patches/pcsx2/ps5.patch`, which applies to a fresh checkout at the pin. The
+  owner keeps the pin so that the profile need not be trained again.
+  RADV from Mesa `22445b4` (`radv-crux2`, patches to 0028), RTE `f562643`, profile `406b1522964e`.
+- Last build: release v1.0.31 (identity `9445f6ebe881ca6d`, build 184, commit `503a225`), prepared 2026-12-29:
+  `dist/release-v1.0.31/`, notes in [`../releases/v1.0.31.md`](../releases/v1.0.31.md). Nothing new in it has run on
+  a console. The recomp kit needs the PS5_Crux2Recomp patches rebased on PS2Recomp `d21b8ac`, which are not on that
+  repository's main: take them from an earlier kit's `recomp/runner/` (`CRUX2_RECOMP_DIR`). A failed attempt leaves
+  `.deps/recomp-windows/ps2recomp` unpatched: remove `.deps/recomp-windows/SOURCES.txt` before the next.
   No module was made with its recomp kit yet.
 
 ## The last work
