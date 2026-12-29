@@ -87,7 +87,7 @@ Games can be launched from the title's own folder, the console's internal or M.2
 - A PlayStation 2 BIOS dumped from your own PS2.
 - A DualSense controller. A DualShock 4 can also be used.
 - For USB drives: a payload loader (`elfldr`) listening on **port 9021**, as provided by the relevant kstuff setup.
-- Firmware: Crux2's helpers for USB drives, `/data`, fast writes and notifications know firmware **1.00 to 14.42**. Firmware 14.xx has not been tried on a console yet.
+- Firmware: Crux2's helpers for USB drives, `/data`, fast writes and notifications know firmware **1.00 to 14.42**. A user runs v1.0.30 on firmware 14.42; the helpers have not been confirmed there yet.
 
 The USB-drive helper is not required for games stored in the title folder, internal storage, M.2 storage or network shares. If the payload loader is unavailable, Crux2 can still start; USB-drive access will simply be unavailable.
 
@@ -263,7 +263,7 @@ Nothing is migrated automatically. Create `/data/crux2/` over FTP and copy the d
 
 ## Current development status
 
-The latest documented changelog entry is **v1.0.30 (28 December 2026)**. It fixes the graphics driver's waits for the GPU (flickering, broken pictures or a crash could follow, very rarely), hands work to the GPU from a thread of its own, and lets Crux2's helpers start on firmware 14.20 to 14.42 (not yet tried on such a console). Before it, v1.0.29 added Automatic GPU Tuning (on by default) and USB guitar controllers (off by default, experimental), on PCSX2 master of 23 December 2026. RTE-based texture upscaling options from v1.0.27 remain disabled by default until confirmed on console.
+The latest documented changelog entry is **v1.0.30 (28 December 2026)**. It fixes the graphics driver's waits for the GPU (flickering, broken pictures or a crash could follow, very rarely), hands work to the GPU from a thread of its own, and lets Crux2's helpers start on firmware 14.20 to 14.42 (a user runs it on 14.42). Before it, v1.0.29 added Automatic GPU Tuning (on by default) and USB guitar controllers (off by default, experimental), on PCSX2 master of 23 December 2026. RTE-based texture upscaling options from v1.0.27 remain disabled by default until confirmed on console.
 
 The maintainer reports a six-minute test in a demanding game at 6x internal resolution, full blending accuracy and Rasterizer Ordered View: 100% emulation speed apart from four short dips, averaging 59.2 frames per second. This is one test on one console, not a compatibility or performance guarantee for every game.
 

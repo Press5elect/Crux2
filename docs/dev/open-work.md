@@ -638,7 +638,9 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
   adaptive texture cache, EE above 300%, the disc worker delay HLE, the CHD reader rewrite, its save state
   record.
 
-## Firmware 14.00 to 14.42 (2026-12-28): built, no console with it to try
+## Firmware 14.00 to 14.42 (2026-12-28): the title runs on 14.42
+
+- Issue 33 (2026-12-29): v1.0.30 starts and runs a game on 14.42. No log yet, so the helpers are not confirmed.
 
 - **The payloads' startup code** knows 14.20 to 14.42 now ([`patches.md`](patches.md)); 14.00 and 14.10 it knew.
   The addresses are upstream's, not checked here; the host tests run the startup code with 30 versions. The entries for older firmware are unchanged; the search for
