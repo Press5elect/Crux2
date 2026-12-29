@@ -48,7 +48,20 @@ for p in range(2):
     with open(f"{work}/aa{p}-alone.frag", "wb") as f:
         f.write(header + b"#define AA_PASS %d\n" % p + source)
 PY
-for name in aa0 aa1 aa2 aa3 aa4 aa0-alone aa1-alone; do
+# PCSX2's present.glsl: its plain copy and Crux2's "Bilinear (Sharp)" without the enlarged copy.
+present="$ps5/../vendor/pcsx2/bin/resources/shaders/vulkan/present.glsl"
+names=(aa0 aa1 aa2 aa3 aa4 aa0-alone aa1-alone)
+if [[ -f $present ]]; then
+    for entry in ps_copy ps_ps5_sharp_bilinear; do
+        printf '#version 460 core\n#extension GL_EXT_samplerless_texture_functions : require\n#define FRAGMENT_SHADER 1\n#define %s main\n' $entry |
+            cat - "$present" > "$work/$entry.frag"
+        names+=("$entry")
+    done
+else
+    rm -f "$work"/ps_*.spv
+    echo "bilinear (sharp): NOT RUN (needs vendor/pcsx2: ps5/tools/fetch-pcsx2.sh)"
+fi
+for name in "${names[@]}"; do
     glslangValidator -V --target-env vulkan1.1 -S frag "$work/$name.frag" -o "$work/$name.frag.spv" > "$work/$name.log" ||
         { cat "$work/$name.log"; echo "downsampling and SMAA passes: FAILED ($name does not compile)"; exit 1; }
     if command -v spirv-val > /dev/null; then

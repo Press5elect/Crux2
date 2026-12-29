@@ -571,7 +571,8 @@ namespace PS5UsbPads
 					const int h = m_ugen.Open(device);
 					if (h >= 0)
 						return h | UGEN;
-					ps5px_log("usb pads: %04x:%04x: trying it through libSceUsbd", device.vendor, device.product);
+					if (m_usbd_on || !m_usbd_tried)
+						ps5px_log("usb pads: %04x:%04x: trying it through libSceUsbd", device.vendor, device.product);
 				}
 				if (!m_usbd_on && !StartUsbd())
 					return -1;

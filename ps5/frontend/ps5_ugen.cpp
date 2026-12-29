@@ -10,6 +10,7 @@
 #include <cerrno>
 #include <fcntl.h>
 #include <sys/ioctl.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -46,6 +47,16 @@ namespace
 		clock_gettime(CLOCK_MONOTONIC, &t);
 		return static_cast<uint64_t>(t.tv_sec) * 1000u + static_cast<uint64_t>(t.tv_nsec) / 1000000u;
 	}
+	/// As the Bluetooth adapter's bus has it (bluetooth/ugen_bus.cpp): the node's number and when it was made.
+	uint64_t Identity(const char* path)
+	{
+		struct stat st{};
+		if (::stat(path, &st) != 0)
+			return 0;
+		return (static_cast<uint64_t>(st.st_ino) << 40 ^ static_cast<uint64_t>(st.st_ctim.tv_sec) << 20 ^
+				   static_cast<uint64_t>(st.st_ctim.tv_nsec)) |
+			   1;
+	}
 } // namespace
 
 PS5Ugen::SysOps PS5Ugen::ConsoleSysOps()
@@ -56,6 +67,7 @@ PS5Ugen::SysOps PS5Ugen::ConsoleSysOps()
 	ops.ioctl = Ioctl;
 	ops.sleep_us = SleepUs;
 	ops.now_ms = NowMs;
+	ops.identity = Identity;
 	return ops;
 }
 #else

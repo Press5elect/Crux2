@@ -61,6 +61,7 @@ struct FakePad
 	bool stubborn = false; // does not keep a new host
 	bool deaf = false; // sends no reports, whatever it is asked
 	int ignores = 0; // the first requests for reports it does not hear
+	bool woken = false; // over its cable: asked for what starts its reports
 	uint8_t cross = 0; // its pressure; not 0: pressed
 	// its link
 	uint16_t handle = 0;
@@ -69,6 +70,10 @@ struct FakePad
 	int64_t next = 0;
 	int count = 0;
 	std::vector<Bytes> outputs; // SET_REPORT output, from its id
+	int64_t busy_until = 0; // (SLOW_MS after an output: one that comes before is not taken, nor answered)
+	int slow_ms = 0;
+	unsigned lost = 0;
+	bool owes = false; // the answer to it
 };
 
 struct FakeAdapter
@@ -287,6 +292,18 @@ struct FakeAdapter
 			static const Bytes on{0x53, 0xF4, 0x42, 0x03, 0x00, 0x00};
 			if (b == on && !pad->deaf && pad->ignores-- <= 0)
 				pad->reports = true;
+			else if (b.size() >= 2 && b[0] == 0x52 && pad->slow_ms && Now() < pad->busy_until)
+			{
+				pad->lost++;
+				return;
+			}
+			else if (b.size() >= 2 && b[0] == 0x52 && pad->slow_ms)
+			{
+				pad->busy_until = Now() + pad->slow_ms;
+				pad->outputs.emplace_back(b.begin() + 1, b.end());
+				pad->owes = true;
+				return;
+			}
 			else if (b.size() >= 2 && b[0] == 0x52)
 				pad->outputs.emplace_back(b.begin() + 1, b.end());
 			else if (b != on)
@@ -300,6 +317,11 @@ struct FakeAdapter
 	{
 		for (FakePad* pad : pads)
 		{
+			if (pad->handle && pad->owes && Now() >= pad->busy_until)
+			{
+				pad->owes = false;
+				Send(*pad, pad->theirs[0], {0x00});
+			}
 			if (!pad->handle || !pad->configured[0] || !pad->configured[1] || !pad->reports || Now() < pad->next)
 				continue;
 			pad->next = Now() + 10;
@@ -492,6 +514,7 @@ struct Cables
 {
 	std::mutex mutex;
 	std::vector<FakePad*> pads;
+	std::vector<int> open; // by handle: a node is opened once
 	bool guitar = false;
 	void Set(std::vector<FakePad*> now)
 	{
@@ -528,13 +551,32 @@ public:
 		}
 		return true;
 	}
-	int Open(const PS5UsbPads::DeviceInfo& d) override { return static_cast<int>(d.id & 0xff); }
-	int Read(int handle, uint8_t*, uint32_t, uint32_t ms) override
+	int Open(const PS5UsbPads::DeviceInfo& d) override
+	{
+		// As the console's transport numbers what came through the ugen nodes: with bit 30 on top.
+		const int handle = static_cast<int>(d.id & 0xff) | 0x40000000;
+		std::scoped_lock lock(m_cables.mutex);
+		if (std::count(m_cables.open.begin(), m_cables.open.end(), handle))
+			return -1;
+		m_cables.open.push_back(handle);
+		return handle;
+	}
+	int Read(int handle, uint8_t* buffer, uint32_t size, uint32_t ms) override
 	{
 		if (ms)
 			std::this_thread::sleep_for(std::chrono::milliseconds(ms));
 		std::scoped_lock lock(m_cables.mutex);
-		return By(handle) || !handle ? 0 : -1;
+		FakePad* pad = By(handle);
+		if (!pad)
+			return handle & 0xff ? -1 : 0;
+		if (!pad->woken || size < 49)
+			return 0;
+		std::memset(buffer, 0, 49);
+		buffer[0] = 0x01;
+		buffer[3] = pad->cross ? 0x40 : 0;
+		buffer[6] = buffer[7] = buffer[8] = buffer[9] = 128;
+		buffer[24] = pad->cross;
+		return 49;
 	}
 	bool Write(int, const uint8_t*, uint32_t) override { return true; }
 	int Control(int handle, uint8_t type, uint8_t request, uint16_t value, uint16_t, uint8_t* data, uint16_t length) override
@@ -546,6 +588,7 @@ public:
 		if (type == 0xa1 && request == 1 && value == 0x03f2)
 		{
 			std::memset(data, 0, length);
+			pad->woken = true;
 			data[0] = 0xf2, data[1] = 0xff, data[3] = 0;
 			std::reverse_copy(pad->address.begin(), pad->address.end(), data + 4);
 			return 17;
@@ -560,13 +603,17 @@ public:
 			std::reverse_copy(data + 2, data + 8, pad->calls.begin());
 		return length;
 	}
-	void Close(int) override {}
+	void Close(int handle) override
+	{
+		std::scoped_lock lock(m_cables.mutex);
+		std::erase(m_cables.open, handle);
+	}
 
 private:
 	FakePad* By(int handle)
 	{
 		for (FakePad* pad : m_cables.pads)
-			if (pad->address[0] == handle)
+			if (pad->address[0] == (handle & ~0x40000000) && (handle & 0x40000000))
 				return pad;
 		return nullptr;
 	}
@@ -720,6 +767,23 @@ static void PairAndPlay()
 	s.manager->SetRumble(0, 180, 1);
 	Check(Wait([&] { return s.With([&] { return a.outputs.back()[5] == 180 && a.outputs.back()[3] == 1; }); }), "both motors");
 
+	// A pad takes one output at a time. A game that changes the motors faster than that: what it asked for last
+	// is what the pad ends with, and the stop is repeated.
+	s.With([&] { a.slow_ms = 40; a.lost = 0; });
+	for (int i = 0; i < 40; i++)
+	{
+		s.manager->SetRumble(0, static_cast<uint8_t>(100 + i), i & 1);
+		std::this_thread::sleep_for(std::chrono::milliseconds(5));
+	}
+	s.manager->SetRumble(0, 0, 0);
+	const auto still = [&] { return a.outputs.back()[2] == 0 && a.outputs.back()[3] == 0 && a.outputs.back()[4] == 0 && a.outputs.back()[5] == 0; };
+	Check(Wait([&] { return s.With(still); }), "the motors stop");
+	Check(s.With([&] { return a.lost; }) == 0, "no output is sent while the pad has not answered the one before");
+	const size_t told = s.With([&] { return a.outputs.size(); });
+	std::this_thread::sleep_for(std::chrono::milliseconds(1300));
+	Check(s.With([&] { return a.outputs.size() == told + 3 && still(); }), "and are told so three times more, and no more");
+	s.With([&] { a.slow_ms = 0; });
+
 	// The second one, a copy that wants a PIN and does not hear at first.
 	s.Pair(b);
 	s.Press(b);
@@ -772,6 +836,42 @@ static void PairAndPlay()
 	Check(s.With([&] { return s.adapter.scan; }) == 0, "at the end it can be called no more");
 	Check(PS5BtPads::GetStatus().radio == Radio::Off, "and is off");
 	Check(console->opened == 0, "the console's own Bluetooth was never opened");
+	Check(s.adapter.violations == 0, "nothing was said wrongly");
+}
+
+/// A player's first evening with it: the cable, played with, paired, unplugged, the PS button.
+static void CableFirst()
+{
+	Stage s;
+	FakePad a;
+	a.address = {9, 2, 3, 4, 5, 6};
+	a.cross = 200;
+	s.adapter.pads = {&a};
+	s.bus.Plug("/dev/ugen1.2", 0x0A12, 0x0001, &s.adapter);
+	s.cables.Set({&a});
+	s.Start(true);
+	const auto pressed = [&] {
+		const auto slot = s.manager->Get(0);
+		return slot.connected && slot.state.buttons == (1u << PS5UsbPadLogic::SDL_SOUTH) && slot.state.pressure[PS5UsbPadLogic::SDL_SOUTH] > 0.78f;
+	};
+	Check(Wait(pressed), "Cross and its pressure arrive over the cable");
+	bool steady = true;
+	for (int i = 0; i < 300; i++)
+	{
+		steady = steady && pressed();
+		std::this_thread::sleep_for(std::chrono::milliseconds(2));
+	}
+	Check(steady, "and go on");
+	Check(s.RadioIs(Radio::Ready), "the adapter gets ready beside it");
+	PS5BtPads::StartPairing();
+	Check(s.Told("paired. Unplug"), "it is paired");
+	s.cables.Set({});
+	Check(Wait([&] { return !s.manager->Get(0).connected; }), "unplugged, it is let go");
+	Check(Wait([&] { std::scoped_lock lock(s.cables.mutex); return s.cables.open.empty(); }), "and its node closed");
+	std::this_thread::sleep_for(std::chrono::milliseconds(100));
+	s.Press(a);
+	Check(s.Connected(1) && Wait(pressed), "its PS button connects it, and it plays on");
+	s.Stop();
 	Check(s.adapter.violations == 0, "nothing was said wrongly");
 }
 
@@ -880,6 +980,7 @@ int main()
 		"the bonds are read");
 	Check(PS5BtPads::BondsText(bonds) == "060504030201 112233445566\n", "and written");
 	PairAndPlay();
+	CableFirst();
 	KeptAndEnded();
 	Failures();
 	std::printf("btpads: %d checks, %d failed\n", s_checked, s_failed);

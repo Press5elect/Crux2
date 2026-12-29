@@ -43,6 +43,8 @@ namespace PS5UsbPads
 		};
 #endif
 
+		constexpr int STOPS_AGAIN = 3; // times a DualShock 3's stop is repeated,
+		constexpr double STOP_AGAIN_SECONDS = 0.25; // this far apart
 		constexpr double OPEN_RETRY_SECONDS = 5.0; // between tries to open a device that failed to open
 
 		double NowSeconds()
@@ -305,6 +307,9 @@ namespace PS5UsbPads
 			o.guitar = guitar;
 			o.interface_number = d.interface_number;
 			o.output_sent = false;
+			o.rumble_sent = o.rumble_tried = {};
+			o.rumble_retry_at = 0.0;
+			o.stops_left = 0;
 			const char* const kind = protocol == PS5UsbPadLogic::Protocol::Guitar     ? PS5GuitarLogic::KindName(guitar) :
 									 protocol == PS5UsbPadLogic::Protocol::XInput     ? "Xbox 360 protocol" :
 									 protocol == PS5UsbPadLogic::Protocol::DualShock3 ? "DualShock 3, pressure-sensitive buttons" :
@@ -408,10 +413,18 @@ namespace PS5UsbPads
 				}
 			}
 			// A DualShock 3: its player's light once (it blinks all four until told), and the rumble.
-			if (o.protocol == PS5UsbPadLogic::Protocol::DualShock3 && (!o.output_sent || (rumble != o.rumble_sent && retry_due)))
+			// (Its motors run until they are told to stop, so a stop is said STOPS_AGAIN times more.)
+			const bool stop_again = o.stops_left > 0 && now_s >= o.stop_again_at && rumble == o.rumble_sent;
+			if (o.protocol == PS5UsbPadLogic::Protocol::DualShock3 &&
+				(!o.output_sent || ((rumble != o.rumble_sent || stop_again) && retry_due)))
 			{
 				if (SendDualShock3Output(*m_transport, o.handle, o.interface_number, rumble[0], rumble[1], i + 1))
 				{
+					if (rumble[0] || rumble[1])
+						o.stops_left = 0;
+					else
+						o.stops_left = (rumble != o.rumble_sent) ? STOPS_AGAIN : std::max(o.stops_left - 1, 0);
+					o.stop_again_at = now_s + STOP_AGAIN_SECONDS;
 					o.rumble_sent = rumble;
 					o.output_sent = true;
 				}

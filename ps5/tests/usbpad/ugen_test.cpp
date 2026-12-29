@@ -87,6 +87,7 @@ struct FakeDevice
 	bool full_desc = true; // the kernel's copy of the configuration can be read
 	bool hang_on_stop = false; // a stopped read never completes (a drain that does not end)
 	bool gone = false; // unplugged while open
+	int gone_errno = ENXIO; // what its open node answers then
 	std::deque<std::vector<uint8_t>> reports; // what the pad sends
 	// What was done to it.
 	int open_fd = -1;
@@ -239,7 +240,7 @@ static int FakeIoctl(int fd, unsigned long request, void* arg)
 	if (request == FS_START)
 	{
 		if (d->gone)
-			return -ENXIO;
+			return -d->gone_errno;
 		if (!d->opened[t] || d->running[t])
 			return -EINVAL;
 		d->running[t] = true;
@@ -270,7 +271,7 @@ static int FakeIoctl(int fd, unsigned long request, void* arg)
 	if (request == FS_COMPLETE)
 	{
 		if (d->gone)
-			return -ENXIO;
+			return -d->gone_errno;
 		CompleteReads(*d);
 		if (d->done.empty())
 			return -EBUSY;
@@ -303,8 +304,7 @@ static void Reset()
 	s_nodes.clear();
 	s_fds.clear();
 	s_log.clear();
-	s_nodes["/dev/ugen0.1"].cls = 0x09; // the root hubs
-	s_nodes["/dev/ugen1.1"].cls = 0x09;
+	// (No root hubs, ugenB.1: the console does not show them.)
 }
 
 static FakeDevice& AddX360(const char* node)
@@ -341,7 +341,13 @@ static void StartAndFind()
 	s_nodes.clear();
 	{
 		Transport t(FakeOps(), Log);
-		CHECK(!t.Start()); // no node opens
+		CHECK(t.Start()); // nothing is plugged in: that is no reason to give up
+		std::vector<PS5UsbPads::DeviceInfo> found;
+		CHECK(t.Enumerate(&found) && found.empty());
+		FakeDevice& ds3 = AddHid("/dev/ugen1.3"); // a DualShock 3 on its cable, later
+		ds3.vid = 0x054c;
+		ds3.pid = 0x0268;
+		CHECK(t.Enumerate(&found) && found.size() == 1 && found[0].product == 0x0268);
 	}
 	Reset();
 	AddHid("/dev/ugen1.3");
@@ -380,6 +386,32 @@ static void StartAndFind()
 	const int before = s_nodes["/dev/ugen1.3"].opens;
 	CHECK(t.Enumerate(&found) && found.size() == 2);
 	CHECK(s_nodes["/dev/ugen1.3"].opens == before + 1);
+	{
+		// With the nodes' identities, one that is known is not opened again; another device in its place is.
+		static uint64_t s_identity;
+		s_identity = 7;
+		SysOps ops = FakeOps();
+		ops.identity = [](const char* path) { return s_nodes.count(path) ? s_identity : uint64_t(0); };
+		Transport quiet(ops, Log);
+		std::vector<PS5UsbPads::DeviceInfo> list;
+		CHECK(quiet.Start() && quiet.Enumerate(&list) && list.size() == 2);
+		const int opens = s_nodes["/dev/ugen1.3"].opens, keyboard = s_nodes["/dev/ugen1.2"].opens;
+		CHECK(quiet.Enumerate(&list) && list.size() == 2);
+		CHECK(s_nodes["/dev/ugen1.3"].opens == opens && s_nodes["/dev/ugen1.2"].opens == keyboard);
+		s_identity = 8;
+		CHECK(quiet.Enumerate(&list) && list.size() == 2 && s_nodes["/dev/ugen1.3"].opens == opens + 1);
+	}
+	{
+		// Descriptors that do not come at first are asked for again, not taken for "not a pad".
+		FakeDevice& late = s_nodes["/dev/ugen1.3"];
+		const std::vector<uint8_t> config = late.config;
+		late.config.clear();
+		Transport slow(FakeOps(), Log);
+		std::vector<PS5UsbPads::DeviceInfo> list;
+		CHECK(slow.Start() && slow.Enumerate(&list) && list.size() == 1);
+		late.config = config;
+		CHECK(slow.Enumerate(&list) && list.size() == 2);
+	}
 	// Unplugged: gone from the list.
 	s_nodes.erase("/dev/ugen0.4");
 	CHECK(t.Enumerate(&found) && found.size() == 1);
@@ -514,8 +546,9 @@ static void WithTheManager()
 	m.SetRumble(0, 200, 100);
 	m.PollOnce(0.2, 0);
 	CHECK(!x.writes.empty() && x.writes.back().size() == 8 && x.writes.back()[3] == 200 && x.writes.back()[4] == 100);
-	// Unplugged: the slot is let go.
+	// Unplugged: the slot is let go. (ENOTTY: what the console answered, 2026-12-29.)
 	x.gone = true;
+	x.gone_errno = ENOTTY;
 	m.PollOnce(0.3, 0);
 	m.PollOnce(1.5, 0);
 	CHECK(!m.Get(0).connected);

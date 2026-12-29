@@ -105,6 +105,14 @@ namespace ps5::bluetooth
 			int flying = 0;
 			int64_t flew = 0;
 			uint8_t signal = 1;
+			// The output report the pad should have: one at a time, the next (always the newest) when the pad has
+			// answered. Two in a row and it may take only the first: a "stop" lost so leaves the motors running.
+			std::vector<uint8_t> output;
+			int outputTries = 0; // of this one; 0: it has it
+			bool outputWaits = false; // for the pad's answer
+			bool outputNew = false; // not sent yet
+			bool answers = true; // (a copy that never does is given a moment instead)
+			int64_t outputAt = 0;
 		};
 		struct Command
 		{
@@ -130,6 +138,7 @@ namespace ps5::bluetooth
 		void AskFor(Link& link, uint8_t code, const std::vector<uint8_t>& data);
 		void Signals(Link& link, const uint8_t* data, size_t length, int64_t now);
 		void Frame(Link& link, uint16_t channel, const uint8_t* data, size_t length, int64_t now);
+		void Output(Link& link, int64_t now);
 		void Queue(Link& link, uint16_t channel, const uint8_t* data, size_t length);
 		uint16_t NewChannel();
 		Link* ByHandle(uint16_t handle);

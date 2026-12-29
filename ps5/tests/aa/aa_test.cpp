@@ -675,6 +675,52 @@ static void testSmaa()
 	}
 }
 
+// "Bilinear (Sharp)": present.glsl's ps_ps5_sharp_bilinear against what it stands for, the picture enlarged a whole
+// number of times with sharp pixels and read with the bilinear filter (ps_copy).
+static void testSharpBilinear(VkPipeline copy, VkPipeline sharp)
+{
+	uint32_t seed = 7;
+	const auto noise = [&seed] { return static_cast<uint8_t>((seed = seed * 1664525u + 1013904223u) >> 24); };
+	const uint32_t w = 48, h = 40;
+	std::vector<uint8_t> small(w * h * 4);
+	for (uint8_t& v : small)
+		v = noise();
+	Image tex = upload(small, w, h);
+	for (const uint32_t times : {1u, 2u, 3u, 5u})
+	{
+		std::vector<uint8_t> large(w * times * h * times * 4);
+		for (uint32_t y = 0; y < h * times; y++)
+			for (uint32_t x = 0; x < w * times; x++)
+				std::memcpy(&large[(y * w * times + x) * 4], &small[((y / times) * w + x / times) * 4], 4);
+		Image big = upload(large, w * times, h * times);
+		for (const auto& [tw, th] : {std::pair<uint32_t, uint32_t>{45, 34}, {61, 40}, {130, 97}, {240, 200}})
+		{
+			float push[24] = {};
+			Image a = makeImage(tw, th, VK_FORMAT_R8G8B8A8_UNORM), b = makeImage(tw, th, VK_FORMAT_R8G8B8A8_UNORM);
+			run(copy, a, {{&big, linear}}, push, 84);
+			push[20] = static_cast<float>(times);
+			run(sharp, b, {{&tex, linear}}, push, 84);
+			const std::vector<uint8_t> want = download(a), got = download(b);
+			int worst = 0;
+			size_t off = 0;
+			for (size_t i = 0; i < want.size(); i++)
+			{
+				const int d = std::abs(int(want[i]) - int(got[i]));
+				worst = std::max(worst, d);
+				off += d > 2;
+			}
+			// (Both filters weigh in 1/256ths; a pixel exactly between two texels may go either way.)
+			check(worst <= 3 || off * 1000 < want.size(), "bilinear (sharp) x" + std::to_string(times) + " at " + std::to_string(tw) + "x" + std::to_string(th) +
+				": as the enlarged copy (at most " + std::to_string(worst) + " of 255, " + std::to_string(off) + " values over 2)");
+			freeImage(a);
+			freeImage(b);
+		}
+		freeImage(big);
+	}
+	freeImage(tex);
+	std::printf("  bilinear (sharp) without its enlarged copy: 16 sizes compared with the copy's picture\n");
+}
+
 int main(int argc, char** argv)
 {
 	const std::string dir = argc > 1 ? argv[1] : ".";
@@ -786,6 +832,12 @@ int main(int argc, char** argv)
 
 	testDownsample();
 	testSmaa();
+	if (std::FILE* f = std::fopen((dir + "/ps_ps5_sharp_bilinear.frag.spv").c_str(), "rb"))
+	{
+		std::fclose(f);
+		testSharpBilinear(makePipeline(vs, shader(dir + "/ps_copy.frag.spv"), VK_FORMAT_R8G8B8A8_UNORM),
+			makePipeline(vs, shader(dir + "/ps_ps5_sharp_bilinear.frag.spv"), VK_FORMAT_R8G8B8A8_UNORM));
+	}
 	std::printf("downsampling and SMAA (ps5_aa.glsl): %s\n", failures ? "FAILED" : "PASS");
 	return failures ? 1 : 0;
 }

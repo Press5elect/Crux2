@@ -133,6 +133,8 @@ namespace PS5UsbPads
 			std::vector<uint8_t> last_report; // a guitar's, for the log
 			uint32_t reports_logged = 0;
 			std::array<uint8_t, 2> rumble_sent = {};
+			int stops_left = 0; // a DualShock 3 told to stop is told again: one lost and it would go on vibrating
+			double stop_again_at = 0.0;
 			uint8_t interface_number = 0;
 			bool output_sent = false; // a DualShock 3's light set once
 			std::array<uint8_t, 2> rumble_tried = {}; // the last output a write failed for,

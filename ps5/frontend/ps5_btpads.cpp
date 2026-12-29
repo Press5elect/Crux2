@@ -49,7 +49,10 @@ namespace PS5BtPads
 			return desk;
 		}
 
-		constexpr int HANDLES = 100000; // the USB transport's are small numbers
+		// A pad's handle here has this bit, and no USB transport's: those are small numbers, with bit 30 on top for one
+		// that came through the ugen nodes (ps5_usbpad_console.cpp).
+		constexpr int HANDLES = 0x20000000;
+		constexpr bool IsOurs(int handle) { return (handle & HANDLES) != 0; }
 		constexpr uint64_t ID_BIT = uint64_t(1) << 63;
 
 		uint64_t IdOf(const Address& a)
@@ -218,7 +221,7 @@ namespace PS5BtPads
 
 			int Read(int handle, uint8_t* buffer, uint32_t size, uint32_t timeout_ms) override
 			{
-				if (handle < HANDLES)
+				if (!IsOurs(handle))
 					return m_usb->Read(handle, buffer, size, timeout_ms);
 				std::unique_lock lock(m_mutex);
 				Pad* pad = PadOf(handle);
@@ -242,13 +245,13 @@ namespace PS5BtPads
 
 			bool Write(int handle, const uint8_t* data, uint32_t size) override
 			{
-				return handle < HANDLES && m_usb->Write(handle, data, size);
+				return !IsOurs(handle) && m_usb->Write(handle, data, size);
 			}
 
 			int Control(int handle, uint8_t request_type, uint8_t request, uint16_t value, uint16_t index, uint8_t* data,
 				uint16_t length) override
 			{
-				if (handle < HANDLES)
+				if (!IsOurs(handle))
 					return m_usb->Control(handle, request_type, request, value, index, data, length);
 				std::scoped_lock lock(m_mutex);
 				if (!PadOf(handle))
@@ -265,7 +268,7 @@ namespace PS5BtPads
 
 			void Close(int handle) override
 			{
-				if (handle >= HANDLES)
+				if (IsOurs(handle))
 				{
 					std::scoped_lock lock(m_mutex);
 					m_handles.erase(handle);
@@ -525,8 +528,8 @@ namespace PS5BtPads
 							s.error = errno ? errno : EIO;
 							device.reset();
 						}
-						if (s.error)
-							s.again = now + std::chrono::seconds(10);
+						if (s.error) // (busy: the USB pads' look at it, over in a moment)
+							s.again = now + std::chrono::seconds(s.error == EBUSY ? 1 : 10);
 						else if (IsBluetooth(s.is))
 							Log("bluetooth pads: %s is a Bluetooth adapter (%04x:%04x %s)", node.path.c_str(), s.is.vendor, s.is.product,
 								s.is.name.c_str());
@@ -564,7 +567,7 @@ namespace PS5BtPads
 					{
 						error = s.error;
 						radio = s.error == EBUSY ? Radio::Busy : Radio::Failed;
-						s.again = now + std::chrono::seconds(10);
+						s.again = now + std::chrono::seconds(s.error == EBUSY ? 1 : 10);
 						continue;
 					}
 					if (!FindEndpoints(device->Configuration(), adapter))

@@ -98,15 +98,14 @@ item is done or something new is learned; delete what no longer applies.
   toast never hides something one needs (the Disc tab's R1 glyph sits close to it with three tabs);
   the skin sheets (shots 71-*) against the television; Change disc from an image to the drive's disc
   and back, and from the drive to an image; L3 in the quick menu on a game's own value.
-- USB controllers (DualShock 3, Xbox 360 pads, guitars and drums): never tried on a console. They are
-  read through the ugen nodes first now, then libSceUsbd.
-- PS3 controllers by Bluetooth (`ps5_btpads.cpp`, `bluetooth/`; `[PS5] BluetoothPads`, off): tested on the PC
-  only, with a made-up adapter, pads and cable (`ps5/tests/btpads`). The adapter's side is Cemu-PS5's, which
-  has run an RTL8761B adapter on the console; the DualShock 3's side never met a real one. To check, with the
-  adapter in: the log's "bluetooth: ready"; Pair a PS3 Controller with the cable in ("calls ..." in the log);
-  unplugged, the PS button ("the DualShock 3 ... is ready"); buttons and their pressure, sticks, rumble, the
-  light; two pads; the cable put in to charge (it stays the same player); rest mode; that the DualSense is
-  undisturbed. Copies of the pad (PIN 0000) as well. Only `/dev/ugen0.2` is taken for the console's own chip.
+- USB controllers: a DualShock 3 works on a console over its cable (build 190, boot log of 2026-12-29), read
+  through the ugen nodes; Xbox 360 pads, generic ones, guitars and drums have not been seen there.
+- PS3 controllers by Bluetooth (`ps5_btpads.cpp`, `bluetooth/`; `[PS5] BluetoothPads`, off): pairing, connecting,
+  buttons, rumble and the PS button (quick menu) work on a console with an RTL8761B adapter (build 192, boot log of
+  2026-12-29: 9 drains in 5 s of play, 171 with build 190, and no 6144x6144 copies). To check:
+  - The first call after pairing ended in "let go (its channels did not open)" after 8 s; the next one was ready
+    in a second. Not explained.
+  - Two pads; the cable put in to charge (it stays the same player); rest mode; copies of the pad (PIN 0000).
 - Guitars (`ps5_guitar_logic.h`, `ps5_guitar_port.cpp`; under USB controllers, off): the PS3, Xbox 360,
   PS4 and PS5 layouts are from public descriptions and one published capture (a CRKD Les Paul's P3
   mode), tested on the PC only. To check with a guitar: each fret, the strum both ways, the whammy's

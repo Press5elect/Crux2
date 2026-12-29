@@ -658,8 +658,21 @@ namespace ps5::bluetooth
 			Signals(link, data, length, now);
 			return;
 		}
+		if (channel == link.control.local && link.control.remote)
+		{
+			// The answers to what was set there: a handshake, its result in the low half.
+			if (length && (data[0] & 0xF0) == 0 && link.outputWaits)
+			{
+				link.answers = true;
+				link.outputWaits = false;
+				if ((data[0] & 0x0F) != 1) // (1: not ready, it is asked again after a moment)
+					link.outputTries = 0;
+				Output(link, now);
+			}
+			return;
+		}
 		if (channel != link.interrupt.local || !link.interrupt.remote)
-			return; // the control channel's: the answers to what was set there
+			return;
 		// A HID input and the report: 01, then 48 bytes. One whose second byte is ff and the rest 0 comes now
 		// and then by Bluetooth, and is none (Linux's hid-sony.c leaves it out as well).
 		if (length < 1 + 49 || data[0] != kInput || data[1] != 0x01 || data[2] == 0xFF)
@@ -713,10 +726,38 @@ namespace ps5::bluetooth
 		Link* link = ByAddress(pad.data());
 		if (!link || link->step != Step::Up || !length || length > 64)
 			return false;
-		std::vector<uint8_t> bytes{kSetOutput};
-		bytes.insert(bytes.end(), report, report + length);
-		Queue(*link, link->control.remote, bytes.data(), bytes.size());
+		link->output.assign(1, kSetOutput);
+		link->output.insert(link->output.end(), report, report + length);
+		link->outputNew = true;
+		link->outputTries = 0;
+		Output(*link, m_now);
 		return true;
+	}
+
+	void Ds3Host::Output(Link& link, int64_t now)
+	{
+		constexpr int TRIES = 3;
+		constexpr int64_t ANSWER_MS = 300, MOMENT_MS = 30;
+		if (link.step != Step::Up)
+			return;
+		if (link.outputWaits)
+		{
+			if (now - link.outputAt < (link.answers ? ANSWER_MS : MOMENT_MS))
+				return;
+			link.outputWaits = false;
+			if (!link.answers || link.outputTries >= TRIES)
+			{
+				link.answers = false;
+				link.outputTries = 0;
+			}
+		}
+		if (!link.outputNew && (!link.outputTries || link.outputTries >= TRIES || now - link.outputAt < MOMENT_MS))
+			return;
+		link.outputTries = link.outputNew ? 1 : link.outputTries + 1;
+		link.outputNew = false;
+		link.outputWaits = true;
+		link.outputAt = now;
+		Queue(link, link.control.remote, link.output.data(), link.output.size());
 	}
 
 	// ------------------------------------------------------------------ the end of a link
@@ -806,6 +847,7 @@ namespace ps5::bluetooth
 						Hang(link, now, "it sent no reports");
 					break;
 				case Step::Up:
+					Output(link, now);
 					break;
 				case Step::Ending:
 					if (in > 2000)

@@ -38,6 +38,7 @@
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <set>
 #include <memory>
 #include <string>
 #include <vector>
@@ -127,6 +128,7 @@ namespace PS5Ugen
 		int (*ioctl)(int fd, unsigned long request, void* arg) = nullptr;
 		void (*sleep_us)(unsigned us) = nullptr;
 		uint64_t (*now_ms)() = nullptr;
+		uint64_t (*identity)(const char* path) = nullptr; // another number for another device at this node; 0: not known
 	};
 
 	/// The console's (ps5_ugen.cpp); off the console, none (every call says no).
@@ -225,30 +227,22 @@ namespace PS5Ugen
 		static constexpr uint64_t STOP_WAIT_MS = 500;
 		static constexpr uint64_t STOP_ALL_WAIT_MS = 1500;
 		static constexpr int HANDLE_BASE = 1;
+		static constexpr int READ_TRIES = 5; // of a new device's descriptors, one a look
 
 		explicit Transport(SysOps ops, void (*log)(const char* line) = nullptr) : m_ops(ops), m_log(log) {}
 		~Transport() override { Stop(); }
 
-		/// Whether nodes can be opened at all: a bus's root hub (ugenB.1) is always there.
+		/// The console has nodes of devices only: a bus's root hub (ugenB.1), always there on FreeBSD, is
+		/// not (a boot log of 2026-12-29: errno 2 with a Bluetooth adapter at ugen1.2). So an empty bus says
+		/// nothing, and the nodes are looked at again each time.
 		bool Start() override
 		{
 			if (!m_ops.open || !m_ops.ioctl || !m_ops.close || !m_ops.now_ms || !m_ops.sleep_us)
 				return false;
-			int last = -ENOENT;
-			for (int bus = 0; bus < BUSES; bus++)
-			{
-				const int fd = m_ops.open(NodePath(bus, 1).c_str(), true);
-				if (fd >= 0)
-				{
-					m_ops.close(fd);
-					Log("usb pads: ugen: /dev/ugen%d.1 opens: reading USB pads through ugen", bus);
-					m_started = true;
-					return true;
-				}
-				last = fd;
-			}
-			Log("usb pads: ugen: no ugen node could be opened (errno %d): no USB pads", -last);
-			return false;
+			if (!m_started)
+				Log("usb pads: ugen: looking for USB pads through the %s nodes", "ugen");
+			m_started = true;
+			return true;
 		}
 
 		void Stop() override
@@ -286,14 +280,31 @@ namespace PS5Ugen
 						if (const auto k = m_known.find(id); k != m_known.end())
 						{
 							seen.emplace(id, k->second);
-							if (k->second.pad && !d->dead)
+							// (Unplugged: its node is not there any more, whatever its open one still answers.)
+							if (k->second.pad && !d->dead && (!m_ops.identity || m_ops.identity(NodePath(bus, addr).c_str())))
 								devices->push_back(k->second.info);
 						}
+						continue;
+					}
+					// The same node as last time: not opened again (it may be the Bluetooth adapter in use).
+					const uint64_t identity = m_ops.identity ? m_ops.identity(NodePath(bus, addr).c_str()) : 0;
+					if (const auto k = m_known.find(id); identity && k != m_known.end() && k->second.identity == identity)
+					{
+						seen.emplace(id, k->second);
+						if (k->second.pad)
+							devices->push_back(k->second.info);
 						continue;
 					}
 					const int fd = m_ops.open(NodePath(bus, addr).c_str(), true);
 					if (fd < 0)
 					{
+						if (fd == -ENOENT)
+						{
+							m_refused.erase(id); // nothing there: what comes next starts anew
+							m_unread.erase(id);
+						}
+						else if (m_refused.insert(id).second)
+							Log("usb pads: ugen: /dev/ugen%d.%d cannot be opened: errno %d", bus, addr, -fd);
 						const auto k = m_known.find(id);
 						if (fd == -EBUSY && k != m_known.end())
 							seen.emplace(id, k->second); // someone else has it now: still plugged in
@@ -308,14 +319,21 @@ namespace PS5Ugen
 					if (const auto k = m_known.find(id);
 						k != m_known.end() && k->second.vendor == info.vendorNo && k->second.product == info.productNo)
 					{
-						seen.emplace(id, k->second); // learnt before, and the same device: no bus traffic
 						m_ops.close(fd);
+						k->second.identity = identity;
+						seen.emplace(id, k->second); // learnt before, and the same device: no bus traffic
 						if (k->second.pad)
 							devices->push_back(k->second.info);
 						continue;
 					}
 					Known k = Learn(fd, id, info);
 					m_ops.close(fd);
+					k.identity = identity;
+					// Its descriptors did not come (just plugged in, say): asked again at the next looks.
+					if (k.unread && ++m_unread[id] < READ_TRIES)
+						continue;
+					if (!k.pad)
+						Log("usb pads: ugen: /dev/ugen%d.%d is %04x:%04x, class %02x: not a pad", bus, addr, k.vendor, k.product, info.cls);
 					if (k.pad)
 						devices->push_back(k.info);
 					seen.emplace(id, std::move(k));
@@ -485,6 +503,8 @@ namespace PS5Ugen
 		{
 			uint16_t vendor = 0, product = 0;
 			bool pad = false;
+			bool unread = false; // its descriptors could not be read
+			uint64_t identity = 0; // the node's (SysOps::identity)
 			PS5UsbPads::DeviceInfo info;
 		};
 		struct Report
@@ -601,6 +621,9 @@ namespace PS5Ugen
 			if (k.vendor == 0x054c && !PS5UsbPadLogic::IsDualShock3(k.vendor, k.product))
 				return k; // the console's own controllers are its pad service's
 			const std::vector<uint8_t> config = ReadConfig(fd);
+			k.unread = config.empty();
+			if (k.unread)
+				Log("usb pads: ugen: %04x:%04x: its configuration could not be read", k.vendor, k.product);
 			const PadInterface itf = ParseConfig(config.data(), config.size());
 			if (!itf.found)
 				return k;
@@ -626,6 +649,7 @@ namespace PS5Ugen
 				if (got <= 0 && !guitar)
 				{
 					Log("usb pads: ugen: %04x:%04x: the HID report descriptor could not be read: %d", k.vendor, k.product, got);
+					k.unread = true;
 					return k;
 				}
 				desc.resize(static_cast<size_t>(std::max(got, 0)));
@@ -655,6 +679,9 @@ namespace PS5Ugen
 			return true;
 		}
 
+		/// ENOTTY too: what an open node of a device that was unplugged answers on the console (its node is dead).
+		static bool MeansGone(int r) { return r == -ENXIO || r == -ENODEV || r == -ENOTTY; }
+
 		void MarkDead(Device& d, const char* what, int err)
 		{
 			if (!d.dead)
@@ -673,7 +700,7 @@ namespace PS5Ugen
 			FsIndex s{static_cast<uint8_t>(t)};
 			if (const int r = m_ops.ioctl(d.fd, FS_START, &s); r != 0)
 			{
-				if (r == -ENXIO || r == -ENODEV)
+				if (MeansGone(r))
 					MarkDead(d, "USB_FS_START", -r);
 				else if (d.errors++ < 5)
 					Log("usb pads: ugen: %s: USB_FS_START %d errno %d", d.node.c_str(), t, -r);
@@ -708,7 +735,7 @@ namespace PS5Ugen
 				if (const int r = m_ops.ioctl(d.fd, FS_COMPLETE, &c); r != 0)
 				{
 					// EBUSY: nothing finished. Only a device that is gone ends it all.
-					if (r == -ENXIO || r == -ENODEV)
+					if (MeansGone(r))
 						MarkDead(d, "USB_FS_COMPLETE", -r);
 					else if (r != -EBUSY && d.errors++ < 5)
 						Log("usb pads: ugen: %s: USB_FS_COMPLETE errno %d", d.node.c_str(), -r);
@@ -793,6 +820,8 @@ namespace PS5Ugen
 		void (*m_log)(const char*) = nullptr;
 		bool m_started = false;
 		std::map<uint64_t, Known> m_known;
+		std::set<uint64_t> m_refused; // nodes whose refusal was logged
+		std::map<uint64_t, int> m_unread; // how often a device's descriptors did not come
 		std::map<int, std::unique_ptr<Device>> m_devices;
 		std::vector<std::unique_ptr<Device>> m_stuck;
 		int m_next_handle = HANDLE_BASE;
