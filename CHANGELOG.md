@@ -10,12 +10,16 @@ not shown). The full notes of each published release are in
 
 - Added: PS3 controllers (DualShock 3, SIXAXIS) without a cable, through a USB Bluetooth adapter: Settings, Controls,
   PS3 Controllers via Bluetooth (off by default), then Pair a PS3 Controller with the controller on its USB cable.
-  Pressure-sensitive buttons, rumble and the player's light included. Experimental: not tried on a console yet.
+  Pressure-sensitive buttons, rumble and the player's light included. Experimental: one controller and one adapter
+  work on a console. The PS button opens the quick menu, as Options does on a DualSense.
 - Fixed: USB controllers (PS3, Xbox 360 and generic ones, guitars and drums) were never looked for on a console:
   Crux2 gave up on them as it started.
 - Fixed: broken menus and graphics (scrambled textures, coloured blocks, missing parts), with the software renderer
   too, in games that send textures to the graphics chip while they draw (SLUS-21672, issue 33). Graphics DMA
   Batching ran the drawing ahead of the textures; it now stands aside in such games.
+- Changed: "Bilinear (Sharp)" shows the same picture without an enlarged copy of it: at 6x on a 4K screen that was
+  a picture of 6144x6144 pixels, made anew every frame.
+- Fixed: a game that is closed while it shakes the controller no longer leaves it shaking.
 - Changed: less work for the graphics chip in games that clear their depth buffer in two halves with one draw
   (SLUS-21672): four full-screen copies a frame are gone, and they grew with Upscaling.
 - Changed: less processor time for sound in every game, and for graphics in games that clear memory with draws wider

@@ -44,6 +44,7 @@
 
 #include "Config.h"
 #include "Host.h"
+#include "ImGui/FullscreenUI.h"
 #include "ImGui/ImGuiManager.h"
 #include "Input/InputManager.h"
 #include "USB/USB.h"
@@ -1250,6 +1251,13 @@ bool PS5InputSource::IsGuitar(std::string_view device)
 		   (s_guitars.load(std::memory_order_acquire) & (1u << (index.value() - USB_PAD_BASE)));
 }
 
+// The PS button's own number among the controllers for the interface's keys, so that it and the pad's Start
+// are two buttons.
+static u32 GuideId(u32 index)
+{
+	return 0x10000u | (static_cast<u32>(InputSourceType::SDL) << 8) | index;
+}
+
 void PS5InputSource::SetUsbConnected(u32 slot, bool connected)
 {
 	UsbPad& usb = m_usb_pads[slot];
@@ -1264,10 +1272,14 @@ void PS5InputSource::SetUsbConnected(u32 slot, bool connected)
 	{
 		usb.connected = true;
 		usb.state = {};
+		usb.guide.Reset();
 		InputManager::OnInputDeviceConnected(fmt::format("SDL-{}", index), usb.name);
 		return;
 	}
 	ApplyUsbState(slot, PS5UsbPadLogic::MappedPad());
+	if (usb.guide.Down()) // (gone with its PS button held: let go for the interface, and no menu opens)
+		ImGuiManager::ProcessGenericInputEvent(GenericInputBinding::Start, GetControllerLayout(index), 0.0f, GuideId(index));
+	usb.guide.Reset();
 	usb.connected = false;
 	if (usb.protocol == PS5UsbPadLogic::Protocol::Guitar)
 		PS5GuitarPort::Gone(index);
@@ -1333,6 +1345,23 @@ void PS5InputSource::ApplyUsbState(u32 slot, const PS5UsbPadLogic::MappedPad& st
 	}
 }
 
+// The PS button as a DualSense's Options: Settings on the main screens, the quick menu in a game, and that
+// closed again (openQuickMenu looks at the Options button having gone down in it).
+void PS5InputSource::UpdateGuide(u32 slot)
+{
+	using PS5InputLogic::GuideButton;
+	UsbPad& usb = m_usb_pads[slot];
+	const u32 index = USB_PAD_BASE + slot;
+	const bool reported = usb.protocol != PS5UsbPadLogic::Protocol::DualShock3 || usb.state.has_pressure;
+	const GuideButton::Edge edge = usb.guide.Update((usb.state.buttons & (1u << BUTTON_GUIDE)) != 0, reported);
+	if (edge == GuideButton::Edge::None)
+		return;
+	const bool down = (edge == GuideButton::Edge::Pressed);
+	ImGuiManager::ProcessGenericInputEvent(GenericInputBinding::Start, GetControllerLayout(index), down ? 1.0f : 0.0f, GuideId(index));
+	if (!down)
+		FullscreenUI::OpenPauseMenu();
+}
+
 void PS5InputSource::PollUsbPads()
 {
 	for (u32 slot = 0; slot < MAX_USB_PADS; slot++)
@@ -1352,6 +1381,7 @@ void PS5InputSource::PollUsbPads()
 		}
 		if (!(s.state == usb.state))
 			ApplyUsbState(slot, s.state);
+		UpdateGuide(slot);
 	}
 }
 

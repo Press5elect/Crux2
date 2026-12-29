@@ -98,21 +98,23 @@ item is done or something new is learned; delete what no longer applies.
   toast never hides something one needs (the Disc tab's R1 glyph sits close to it with three tabs);
   the skin sheets (shots 71-*) against the television; Change disc from an image to the drive's disc
   and back, and from the drive to an image; L3 in the quick menu on a game's own value.
-- USB controllers (DualShock 3, Xbox 360 pads, guitars and drums): never seen working on a console. They
-  are read through the ugen nodes, then libSceUsbd (which a title cannot load there: 0x80020063, 0x80020002).
-  Until v1.0.31's second build the ugen side gave up at start, because the console shows no root hub nodes
-  (`ugenB.1`; boot log of 2026-12-29). The second build found and opened a DualShock 3 at ugen2.2, and lost it at
-  once: the Bluetooth layer (`ps5_btpads.cpp`) took the ugen transport's handles (bit 30) for its own, so nothing
-  was read, and its cable counted as in for the session. An unplugged device's open node answers ENOTTY there.
-  To check: "DualShock 3: woken", its buttons, "let go" when it is unplugged.
-- PS3 controllers by Bluetooth (`ps5_btpads.cpp`, `bluetooth/`; `[PS5] BluetoothPads`, off): tested on the PC
-  only, with a made-up adapter, pads and cable (`ps5/tests/btpads`). The adapter's side works on the
-  console (2026-12-29: an RTL8761B at ugen1.2, firmware fetched and loaded, "ready"), and so does pairing (a real pad kept the address and called); it was refused then
-  for the fault above, so its connection has not been seen. To check, with the
-  adapter in: the log's "bluetooth: ready"; Pair a PS3 Controller with the cable in ("calls ..." in the log);
-  unplugged, the PS button ("the DualShock 3 ... is ready"); buttons and their pressure, sticks, rumble, the
-  light; two pads; the cable put in to charge (it stays the same player); rest mode; that the DualSense is
-  undisturbed. Copies of the pad (PIN 0000) as well. Only `/dev/ugen0.2` is taken for the console's own chip.
+- USB controllers: a DualShock 3 works on a console over its cable (build 190, boot log of 2026-12-29), read
+  through the ugen nodes; Xbox 360 pads, generic ones, guitars and drums have not been seen there.
+- PS3 controllers by Bluetooth (`ps5_btpads.cpp`, `bluetooth/`; `[PS5] BluetoothPads`, off): pairing, connecting,
+  buttons and rumble work on a console with an RTL8761B adapter (build 190). To check:
+  - Rumble that stays on (seen with build 190): an output report is now sent only when the pad has answered the
+    one before (the newest wins, tried three times), and a stop is repeated three times. The cause is inferred
+    from the code, not seen in a log.
+  - The PS button: the quick menu opens and closes in a game, Settings on the main screens; switching the pad on
+    with it during a game opens nothing.
+  - The first call after pairing ended in "let go (its channels did not open)" after 8 s; the next one was ready
+    in a second. Not explained.
+  - Two pads; the cable put in to charge (it stays the same player); rest mode; copies of the pad (PIN 0000).
+- The interface's keys no longer go through calls to the graphics thread (`ps5_ui_keys.h`): with a DualShock 3
+  held buttons made MTGS wait for the DRAW thread 100 to 240 times in 5 s in SCES-53247 (10 to 18 with a
+  DualSense). To check: "drains" in the boot log's "gs split" lines, back to about 20 or less.
+- "Bilinear (Sharp)" by the present shader (`ps_ps5_sharp_bilinear`, `GSDevice::PS5SetSharp`): to check there, the
+  same picture as before, and no more surfaces created per frame at 7x and below.
 - Guitars (`ps5_guitar_logic.h`, `ps5_guitar_port.cpp`; under USB controllers, off): the PS3, Xbox 360,
   PS4 and PS5 layouts are from public descriptions and one published capture (a CRKD Les Paul's P3
   mode), tested on the PC only. To check with a guitar: each fret, the strum both ways, the whammy's

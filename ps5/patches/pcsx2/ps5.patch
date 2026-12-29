@@ -754,6 +754,33 @@ index 3efba5c..bda7b4f 100644
  
  	float lumaNW = FxaaLuma(FxaaTexOff(tex, posM, int2(-1,-1), fxaaRcpFrame.xy));
  	float lumaSE = FxaaLuma(FxaaTexOff(tex, posM, int2( 1, 1), fxaaRcpFrame.xy));
+diff --git a/bin/resources/shaders/vulkan/present.glsl b/bin/resources/shaders/vulkan/present.glsl
+index 78e2f27..6272823 100644
+--- a/bin/resources/shaders/vulkan/present.glsl
++++ b/bin/resources/shaders/vulkan/present.glsl
+@@ -69,6 +69,22 @@ void ps_copy()
+ }
+ #endif
+ 
++#ifdef ps_ps5_sharp_bilinear
++// PS5: "Bilinear (Sharp)" is the picture enlarged a whole number of times with sharp pixels, then read with the
++// bilinear filter. Such a read lies between two of the enlarged picture's texels, which are the same texel of the
++// small one or two neighbours of it: one bilinear read of the small picture, moved, gives the same.
++// u_time is how many times.
++void ps_ps5_sharp_bilinear()
++{
++	vec2 size = vec2(textureSize(samp0, 0));
++	vec2 at = v_tex * size * u_time - 0.5f;
++	vec2 first = floor(at);
++	vec2 a = floor(first / u_time);
++	vec2 b = floor((first + 1.0f) / u_time);
++	o_col0 = sample_c((a + 0.5f + (b - a) * (at - first)) / size);
++}
++#endif
++
+ #ifdef ps_filter_scanlines
+ void ps_filter_scanlines() // scanlines
+ {
 diff --git a/bin/resources/shaders/vulkan/tfx.glsl b/bin/resources/shaders/vulkan/tfx.glsl
 index f19199a..2bb4f5a 100644
 --- a/bin/resources/shaders/vulkan/tfx.glsl
@@ -12746,7 +12773,7 @@ index 70f171d..85b0312 100644
  #endif
  };
 diff --git a/pcsx2/GS/Renderers/Common/GSDevice.cpp b/pcsx2/GS/Renderers/Common/GSDevice.cpp
-index 69f96e4..2724644 100644
+index 69f96e4..abc223e 100644
 --- a/pcsx2/GS/Renderers/Common/GSDevice.cpp
 +++ b/pcsx2/GS/Renderers/Common/GSDevice.cpp
 @@ -22,6 +22,18 @@
@@ -12768,7 +12795,17 @@ index 69f96e4..2724644 100644
  const char* ShaderEntryPoint(ShaderConvert value)
  {
  	switch (value)
-@@ -677,13 +689,18 @@ void GSDevice::TextureRecycleDeleter::operator()(GSTexture* const tex)
+@@ -78,6 +90,9 @@ const char* ShaderEntryPoint(PresentShader value)
+ 		case PresentShader::LOTTES_FILTER:      return "ps_filter_lottes";
+ 		case PresentShader::SUPERSAMPLE_4xRGSS: return "ps_4x_rgss";
+ 		case PresentShader::SUPERSAMPLE_AUTO:   return "ps_automagical_supersampling";
++#ifdef __PROSPERO__
++		case PresentShader::PS5_SHARP_BILINEAR: return "ps_ps5_sharp_bilinear";
++#endif
+ 		// clang-format on
+ 		default:
+ 			pxAssert(0);
+@@ -677,13 +692,18 @@ void GSDevice::TextureRecycleDeleter::operator()(GSTexture* const tex)
  	g_gs_device->Recycle(tex);
  }
  
@@ -12789,7 +12826,7 @@ index 69f96e4..2724644 100644
  	const GSVector2i size(std::clamp(width, 1, static_cast<int>(g_gs_device->GetMaxTextureSize())),
  		std::clamp(height, 1, static_cast<int>(g_gs_device->GetMaxTextureSize())));
  	FastList<GSTexture*>& pool = m_pool[!GSTexture::IsTexture(usage)];
-@@ -734,6 +751,10 @@ GSTexture* GSDevice::FetchSurface(GSTexture::Usage usage, int width, int height,
+@@ -734,6 +754,10 @@ GSTexture* GSDevice::FetchSurface(GSTexture::Usage usage, int width, int height,
  				if (!t)
  				{
  					ERROR_LOG("GS: Memory allocation failure for {}x{} texture after purging pool.", size.x, size.y);
@@ -12800,7 +12837,7 @@ index 69f96e4..2724644 100644
  					return nullptr;
  				}
  			}
-@@ -842,33 +863,39 @@ void GSDevice::PurgePool()
+@@ -842,33 +866,39 @@ void GSDevice::PurgePool()
  	m_pool_memory_usage = 0;
  }
  
@@ -12846,7 +12883,7 @@ index 69f96e4..2724644 100644
  	return FetchSurface(GSTexture::ShaderWriteTarget, size.x, size.y, 1, format, clear, prefer_reuse);
  }
  
-@@ -877,40 +904,47 @@ GSTexture::Usage GSDevice::GetDepthStencilUsage() const
+@@ -877,40 +907,47 @@ GSTexture::Usage GSDevice::GetDepthStencilUsage() const
  	return m_features.depth_feedback ? GSTexture::FeedbackDepth : GSTexture::DepthStencil;
  }
  
@@ -12901,7 +12938,7 @@ index 69f96e4..2724644 100644
  	return FetchSurface(tex->GetUsage(), w, h, 1, tex->GetFormat(), clear, prefer_reuse);
  }
  
-@@ -993,11 +1027,19 @@ void GSDevice::DrawMultiStretchRects(
+@@ -993,11 +1030,19 @@ void GSDevice::DrawMultiStretchRects(
  	}
  }
  
@@ -12925,8 +12962,13 @@ index 69f96e4..2724644 100644
  	});
  }
  
-@@ -1012,6 +1054,11 @@ void GSDevice::ClearCurrent()
+@@ -1010,8 +1055,16 @@ void GSDevice::ClearCurrent()
+ 	delete m_blend;
+ 	delete m_mad;
  	delete m_target_tmp;
++	delete m_ps5_enlarged;
++	m_ps5_enlarged = nullptr;
++	m_ps5_sharp = 0;
  	delete m_cas;
  	delete m_blur;
 +	delete m_fsr[0];
@@ -12937,7 +12979,7 @@ index 69f96e4..2724644 100644
  
  	m_merge = nullptr;
  	m_weavebob = nullptr;
-@@ -1022,6 +1069,15 @@ void GSDevice::ClearCurrent()
+@@ -1022,6 +1075,15 @@ void GSDevice::ClearCurrent()
  	m_blur = nullptr;
  }
  
@@ -12953,7 +12995,33 @@ index 69f96e4..2724644 100644
  void GSDevice::Merge(GSTexture* sTex[3], GSVector4* sRect, GSVector4* dRect, const GSVector2i& fs, const GSRegPMODE& PMODE, const GSRegEXTBUF& EXTBUF, u32 c)
  {
  	if (ResizeRenderTarget(&m_merge, fs.x, fs.y, false, false))
-@@ -1431,6 +1487,540 @@ bool GSDevice::GaussianBlur(GSTexture*& tex, GSVector4& src_uv, const GSVector4&
+@@ -1126,9 +1188,25 @@ void GSDevice::ShadeBoost()
+ 	}
+ }
+ 
++#ifdef __PROSPERO__
++int GSDevice::PS5EnlargeBy(int width, int height) const
++{
++	const GSVector2i size = m_current ? m_current->GetSize() : GSVector2i(0, 0);
++	if (size.x <= 0 || size.y <= 0)
++		return 1;
++	return std::max({1, (width + size.x - 1) / size.x, (height + size.y - 1) / size.y});
++}
++#endif
++
+ void GSDevice::Resize(int width, int height)
+ {
++#ifdef __PROSPERO__
++	GSTexture*& dTex = m_ps5_enlarged;
++	if (m_current == m_ps5_enlarged) // (not onto itself: a snapshot of a picture that was enlarged already)
++		return;
++#else
+ 	GSTexture*& dTex = (m_current == m_target_tmp) ? m_merge : m_target_tmp;
++#endif
+ 	GSVector2i s = m_current->GetSize();
+ 	int multiplier = 1;
+ 
+@@ -1431,6 +1509,540 @@ bool GSDevice::GaussianBlur(GSTexture*& tex, GSVector4& src_uv, const GSVector4&
  	return true;
  }
  
@@ -13495,10 +13563,20 @@ index 69f96e4..2724644 100644
  {
  	return enable && (((colormask.key & 7u) && (src_factor != GSDevice::CONST_ONE || dst_factor != GSDevice::CONST_ZERO)) ||
 diff --git a/pcsx2/GS/Renderers/Common/GSDevice.h b/pcsx2/GS/Renderers/Common/GSDevice.h
-index 508547f..e60fc82 100644
+index 508547f..49107ed 100644
 --- a/pcsx2/GS/Renderers/Common/GSDevice.h
 +++ b/pcsx2/GS/Renderers/Common/GSDevice.h
-@@ -816,6 +816,7 @@ struct alignas(16) GSHWDrawConfig
+@@ -81,6 +81,9 @@ enum class PresentShader
+ 	LOTTES_FILTER,
+ 	SUPERSAMPLE_4xRGSS,
+ 	SUPERSAMPLE_AUTO,
++#ifdef __PROSPERO__
++	PS5_SHARP_BILINEAR, // "Bilinear (Sharp)" without its enlarged copy (GSDevice::PS5SharpMultiplier)
++#endif
+ 	Count
+ };
+ 
+@@ -816,6 +819,7 @@ struct alignas(16) GSHWDrawConfig
  				// ROVs
  				u32 rov_color : 1;
  				PS_ROV_DEPTH rov_depth : 2;
@@ -13506,7 +13584,7 @@ index 508547f..e60fc82 100644
  			};
  
  			struct
-@@ -1478,6 +1479,14 @@ protected:
+@@ -1478,6 +1482,14 @@ protected:
  
  	u32 m_frame = 0; // for ageing the pool
  
@@ -13521,7 +13599,7 @@ index 508547f..e60fc82 100644
  private:
  	std::array<FastList<GSTexture*>, 2> m_pool; // [texture, target]
  	u64 m_pool_memory_usage = 0;
-@@ -1492,6 +1501,8 @@ protected:
+@@ -1492,6 +1504,8 @@ protected:
  	static constexpr u32 MAX_POOLED_TEXTURES = 300;
  	static constexpr u32 MAX_TEXTURE_AGE = 10;
  	static constexpr u32 NUM_CAS_CONSTANTS = 12; // 8 plus src offset x/y, 16 byte alignment
@@ -13530,7 +13608,15 @@ index 508547f..e60fc82 100644
  	static constexpr u32 EXPAND_BUFFER_SIZE = sizeof(u16) * 16383 * 6;
  
  	WindowInfo m_window_info;
-@@ -1507,6 +1518,46 @@ protected:
+@@ -1504,9 +1518,54 @@ protected:
+ 	GSTexture* m_blend = nullptr;
+ 	GSTexture* m_mad = nullptr;
+ 	GSTexture* m_target_tmp = nullptr;
++	// PS5: "Bilinear (Sharp)"'s enlarged copy where something else reads it (a texture of its own: in
++	// m_merge's or m_target_tmp's place it made both anew every frame), and otherwise how many times the
++	// picture would have been enlarged, for the present shader (0: it is shown as it is).
++	GSTexture* m_ps5_enlarged = nullptr;
++	int m_ps5_sharp = 0;
  	GSTexture* m_current = nullptr;
  	GSTexture* m_cas = nullptr;
  	GSTexture* m_blur = nullptr;
@@ -13577,7 +13663,7 @@ index 508547f..e60fc82 100644
  	GSTexture* m_colclip_rt = nullptr; ///< Temp hw colclip texture
  	GSTexture* m_ds_as_rt = nullptr; ///< Depth as color
  	GSTexture* m_ds_as_rt_orig = nullptr; ///< Where the depth as color came from
-@@ -1532,6 +1583,36 @@ protected:
+@@ -1532,6 +1591,36 @@ protected:
  	/// Applies Gaussian blur and writes to the destination texture.
  	void DoGaussianBlur(GSTexture* sTex, const GSVector4& sRect, GSTexture* dTex, GSTexture* tempTex);
  
@@ -13614,7 +13700,30 @@ index 508547f..e60fc82 100644
  	/// Perform texture operations for ImGui
  	void UpdateImGuiTextures();
  
-@@ -1715,7 +1796,7 @@ public:
+@@ -1597,6 +1686,22 @@ public:
+ 	__fi bool IsPresentThrottleAllowed() const { return m_allow_present_throttle; }
+ 
+ 	__fi GSTexture* GetCurrent() const { return m_current; }
++#ifdef __PROSPERO__
++	/// How many times Resize would enlarge the current picture for a window of this size (1: not at all).
++	int PS5EnlargeBy(int width, int height) const;
++	/// "Bilinear (Sharp)" by the present shader: the same picture as Resize's copy gives, without making one.
++	void PS5SetSharp(int times)
++	{
++		m_ps5_sharp = times;
++		if (times > 0 && m_ps5_enlarged && m_current != m_ps5_enlarged)
++		{
++			delete m_ps5_enlarged; // (150 MB for 6144x6144)
++			m_ps5_enlarged = nullptr;
++		}
++	}
++	/// For showing `tex`: how many times, or 0 for the screen's filter.
++	int PS5SharpFor(const GSTexture* tex) const { return (tex && tex == m_current) ? m_ps5_sharp : 0; }
++#endif
+ 	__fi GSTexture* GetMAD() const { return m_mad; }
+ 	
+ 	void Recycle(GSTexture* t);
+@@ -1715,7 +1820,7 @@ public:
  	virtual void DrawMultiStretchRects(const MultiStretchRect* rects, u32 num_rects, GSTexture* dTex, ShaderConvertSelector shader = ShaderConvert::COPY);
  
  	/// Sorts a MultiStretchRect list for optimal batching.
@@ -13623,7 +13732,7 @@ index 508547f..e60fc82 100644
  
  	/// Updates a GPU CLUT texture from a source texture.
  	virtual void UpdateCLUTTexture(GSTexture* sTex, float sScale, u32 offsetX, u32 offsetY, GSTexture* dTex, u32 dOffset, u32 dSize) = 0;
-@@ -1740,6 +1821,89 @@ public:
+@@ -1740,6 +1845,89 @@ public:
  	void CAS(GSTexture*& tex, GSVector4i& src_rect, GSVector4& src_uv, const GSVector4& draw_rect, bool sharpen_only);
  	bool GaussianBlur(GSTexture*& tex, GSVector4& src_uv, const GSVector4& draw_rect, float scale, bool refresh);
  
@@ -13713,7 +13822,7 @@ index 508547f..e60fc82 100644
  	bool ResizeRenderTarget(GSTexture** t, int w, int h, bool preserve_contents, bool recycle);
  
  	void AgePool();
-@@ -1764,3 +1928,8 @@ template <>
+@@ -1764,3 +1952,8 @@ template <>
  struct std::hash<GSHWDrawConfig::PSSelector> : public GSHWDrawConfig::PSSelectorHash {};
  
  extern std::unique_ptr<GSDevice> g_gs_device;
@@ -13723,7 +13832,7 @@ index 508547f..e60fc82 100644
 +void PS5NoteTextureMemoryShort();
 +#endif
 diff --git a/pcsx2/GS/Renderers/Common/GSRenderer.cpp b/pcsx2/GS/Renderers/Common/GSRenderer.cpp
-index ff1351a..f8e9b80 100644
+index ff1351a..7806693 100644
 --- a/pcsx2/GS/Renderers/Common/GSRenderer.cpp
 +++ b/pcsx2/GS/Renderers/Common/GSRenderer.cpp
 @@ -14,7 +14,15 @@
@@ -13751,7 +13860,7 @@ index ff1351a..f8e9b80 100644
  #include <array>
  #include <deque>
  #include <thread>
-@@ -38,6 +47,22 @@ static constexpr std::array<PresentShader, 8> s_tv_shader_indices = {
+@@ -38,6 +47,29 @@ static constexpr std::array<PresentShader, 8> s_tv_shader_indices = {
  	PresentShader::COMPLEX_FILTER, PresentShader::LOTTES_FILTER,
  	PresentShader::SUPERSAMPLE_4xRGSS, PresentShader::SUPERSAMPLE_AUTO};
  
@@ -13763,18 +13872,25 @@ index ff1351a..f8e9b80 100644
 +static u32 s_ps5_aa_tick = 0;
 +static void PS5ReadAntialias()
 +{
-+	if (s_ps5_aa_tick++ % 30 != 0)
++	if (s_ps5_aa_tick++ % 30 != 0) // (asked once or twice a frame)
 +		return;
 +	// (Through the game's settings: a game can have its own anti-aliasing.)
 +	s_ps5_downsample = Host::GetIntSettingValue("PS5", "Downsample", 0);
 +	s_ps5_smaa = Host::GetBoolSettingValue("PS5", "SMAA", false);
++}
++
++// How many times "Bilinear (Sharp)" enlarges the picture in the present shader, 0 when it is not that which shows it
++// (a setting changed since the picture was made, while the game stands still).
++static int PS5SharpNow(const GSTexture* current)
++{
++	return (GSConfig.LinearPresent == GSPostBilinearMode::BilinearSharp && GSConfig.TVShader == 0) ? g_gs_device->PS5SharpFor(current) : 0;
 +}
 +#endif
 +
  static std::deque<std::thread> s_screenshot_threads;
  static std::mutex s_screenshot_threads_mutex;
  
-@@ -59,10 +84,210 @@ GSRenderer::GSRenderer()
+@@ -59,10 +91,210 @@ GSRenderer::GSRenderer()
  	s_last_draw_rect = GSVector4::zero();
  }
  
@@ -13985,7 +14101,7 @@ index ff1351a..f8e9b80 100644
  	// Clear the current display texture.
  	if (hardware_reset)
  		g_gs_device->ClearCurrent();
-@@ -81,11 +306,36 @@ void GSRenderer::UpdateRenderFixes()
+@@ -81,11 +313,36 @@ void GSRenderer::UpdateRenderFixes()
  
  bool GSRenderer::Merge(int field)
  {
@@ -14022,8 +14138,13 @@ index ff1351a..f8e9b80 100644
  
  	// Need to do this here, if the user has Anti-Blur enabled, these offsets can get wiped out/changed.
  	const bool game_deinterlacing = (PCRTCDisplays.PCRTCDisplays[0].prevFramebufferOffsets.y != PCRTCDisplays.PCRTCDisplays[0].framebufferOffsets.y) !=
-@@ -236,7 +486,7 @@ bool GSRenderer::Merge(int field)
+@@ -234,9 +491,12 @@ bool GSRenderer::Merge(int field)
+ 	}
+ 
  	const u32 c = (m_regs->BGCOLOR.U32[0] & 0x00FFFFFFu) | (m_regs->PMODE.ALP << 24);
++#ifdef __PROSPERO__
++	g_gs_device->PS5SetSharp(0);
++#endif
  	g_gs_device->Merge(tex, src_gs_read, dst, fs, m_regs->PMODE, m_regs->EXTBUF, c);
  
 -	if ((tex[0] || tex[1]) && isReallyInterlaced() && GSConfig.InterlaceMode != GSInterlaceMode::Off)
@@ -14031,7 +14152,24 @@ index ff1351a..f8e9b80 100644
  	{
  		const float offset = is_bob ? (tex[1] ? tex_scale[1] : tex_scale[0]) : 0.0f;
  
-@@ -444,7 +694,13 @@ static GSVector4i CalculateDrawSrcRect(const GSTexture* src, const GSVector2i re
+@@ -252,6 +512,16 @@ bool GSRenderer::Merge(int field)
+ 	// Sharpens biinear at lower resolutions, almost nearest but with more uniform pixels.
+ 	if (GSConfig.LinearPresent == GSPostBilinearMode::BilinearSharp && (g_gs_device->GetWindowWidth() > fs.x || g_gs_device->GetWindowHeight() > fs.y))
+ 	{
++#ifdef __PROSPERO__
++		// PS5: the enlarged copy (6144x6144 for a picture of 3072x3072) is made only for what reads the picture
++		// before it is shown; otherwise the present shader takes the same picture from the small one.
++		PS5ReadAntialias();
++		const bool shown_as_it_is = GSConfig.CASMode == GSCASMode::Disabled && GSConfig.TVShader == 0 &&
++									GSConfig.FrameGen == GSFrameGenMode::Disabled && GSConfig.PS5Look.empty() && s_ps5_downsample == 0 && !s_ps5_smaa;
++		if (shown_as_it_is)
++			g_gs_device->PS5SetSharp(g_gs_device->PS5EnlargeBy(g_gs_device->GetWindowWidth(), g_gs_device->GetWindowHeight()));
++		else
++#endif
+ 		g_gs_device->Resize(g_gs_device->GetWindowWidth(), g_gs_device->GetWindowHeight());
+ 	}
+ 
+@@ -444,7 +714,13 @@ static GSVector4i CalculateDrawSrcRect(const GSTexture* src, const GSVector2i re
  {
  	const GSVector2i size(src->GetSize());
  	const GSVector2 scale = GSVector2(size.x, size.y) / GSVector2(real_size.x, real_size.y).max(GSVector2(0.1f, 0.1f));
@@ -14045,7 +14183,7 @@ index ff1351a..f8e9b80 100644
  	const int left = static_cast<int>(static_cast<float>(GSConfig.Crop[0] * scale.x) * upscale);
  	const int top = static_cast<int>(static_cast<float>(GSConfig.Crop[1] * scale.y) * upscale);
  	const int right =  size.x - static_cast<int>(static_cast<float>(GSConfig.Crop[2] * scale.x) * upscale);
-@@ -604,7 +860,13 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
+@@ -604,7 +880,13 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
  	const bool fb_sprite_frame = (fb_sprite_blits > 0);
  
  	bool skip_frame = false;
@@ -14060,7 +14198,7 @@ index ff1351a..f8e9b80 100644
  	{
  		bool is_unique_frame;
  		switch (PerformanceMetrics::GetInternalFPSMethod())
-@@ -633,6 +895,10 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
+@@ -633,6 +915,10 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
  
  	const bool blank_frame = !Merge(field);
  
@@ -14071,7 +14209,7 @@ index ff1351a..f8e9b80 100644
  	m_last_draw_n = s_n;
  	m_last_transfer_n = s_transfer_n;
  	m_background_blurred = false;
-@@ -659,6 +925,9 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
+@@ -659,6 +945,9 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
  		GSVector4i src_rect;
  		GSVector4 src_uv, draw_rect;
  		GSTexture* current = g_gs_device->GetCurrent();
@@ -14081,7 +14219,7 @@ index ff1351a..f8e9b80 100644
  		if (current && !blank_frame)
  		{
  			src_rect = CalculateDrawSrcRect(current, m_real_size);
-@@ -668,18 +937,55 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
+@@ -668,18 +957,55 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
  				GetVideoMode() == GSVideoMode::SDTV_480P);
  			s_last_draw_rect = draw_rect;
  
@@ -14140,7 +14278,7 @@ index ff1351a..f8e9b80 100644
  				}
  				else if (!cas_log_once)
  				{
-@@ -689,8 +995,124 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
+@@ -689,8 +1015,126 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
  					cas_log_once = true;
  				}
  			}
@@ -14184,7 +14322,7 @@ index ff1351a..f8e9b80 100644
 +		for (u32 shown = 0; shown < presents; shown++)
 +		{
 +			const bool black = (black_second && shown == 1);
-+
+ 
 +			// (A picture is made before the screen's render pass begins: it has passes of its own.)
 +			GSTexture* fg_picture = nullptr;
 +			bool made = false;
@@ -14242,12 +14380,14 @@ index ff1351a..f8e9b80 100644
 +					{
 +						// (A picture downsampled to its place is shown texel for texel: a bilinear tap at a place
 +						// half a pixel over would soften it again.)
++						const int sharp = PS5SharpNow(current);
 +						g_gs_device->PresentRect(current, src_uv, nullptr, draw_rect,
-+							s_tv_shader_indices[GSConfig.TVShader], shader_time,
++							sharp ? PresentShader::PS5_SHARP_BILINEAR : s_tv_shader_indices[GSConfig.TVShader],
++							sharp ? static_cast<float>(sharp) : shader_time,
 +							ps5_aa_exact ? Nearest : BilnIf(m_background_blurred || GSConfig.LinearPresent != GSPostBilinearMode::Off));
 +					}
 +				}
- 
++
 +				EndPresentFrame();
 +				PS5Pacing::NoteShown(made || (shown == 0 && fresh_frame && !blank_frame));
 +				// Frame generation's figures: each picture the screen is given while it runs, and
@@ -14265,7 +14405,7 @@ index ff1351a..f8e9b80 100644
  		if (BeginPresentFrame(false))
  		{
  			if (current && !blank_frame)
-@@ -709,8 +1131,13 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
+@@ -709,8 +1153,13 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
  			GPUPipelineStatistics gpu_stats = g_gs_device->GetAndResetAccumulatedGPUPipelineStatistics();
  			PerformanceMetrics::OnGPUPresent(gpu_time, gpu_stats.vs_invocations, gpu_stats.ps_invocations);
  		}
@@ -14279,7 +14419,7 @@ index ff1351a..f8e9b80 100644
  	}
  
  	// snapshot
-@@ -774,6 +1201,15 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
+@@ -774,6 +1223,15 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
  					(m_dump_frames == 1) ? TRANSLATE_SV("GS", "single frame") : TRANSLATE_SV("GS", "multi-frame"), compression_str,
  					Path::GetFileName(m_dump->GetPath())),
  				Host::OSD_INFO_DURATION);
@@ -14295,7 +14435,7 @@ index ff1351a..f8e9b80 100644
  		}
  
  		const bool internal_resolution = (GSConfig.ScreenshotSize >= GSScreenshotSize::InternalResolution);
-@@ -804,7 +1240,18 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
+@@ -804,7 +1262,18 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
  			Host::AddKeyedOSDMessage("GSDump",
  				fmt::format(TRANSLATE_FS("GS", "Saved GS dump to '{}'."), Path::GetFileName(m_dump->GetPath())),
  				Host::OSD_INFO_DURATION);
@@ -14303,18 +14443,18 @@ index ff1351a..f8e9b80 100644
 +			// Crux2: the file is whole once the dump is closed; its size goes with the message, so the size of
 +			// what would be copied off the console is known before it is.
 +			const std::string ps5_dump_path = m_dump->GetPath();
-+			m_dump.reset();
+ 			m_dump.reset();
 +			const s64 ps5_dump_bytes = FileSystem::GetPathFileSize(ps5_dump_path.c_str());
 +			const double ps5_dump_mb = static_cast<double>(std::max<s64>(0, ps5_dump_bytes)) / (1024.0 * 1024.0);
 +			ps5px_log("GS dump: saved %s (%.1f MB)", ps5_dump_path.c_str(), ps5_dump_mb);
 +			PS5UI::Toast(fmt::format("GS dump saved ({:.0f} MB): {}", ps5_dump_mb, Path::GetFileName(ps5_dump_path)));
 +#else
- 			m_dump.reset();
++			m_dump.reset();
 +#endif
  		}
  		else if (!last)
  		{
-@@ -960,6 +1407,15 @@ std::string GSGetBaseVideoFilename()
+@@ -960,6 +1429,15 @@ std::string GSGetBaseVideoFilename()
  
  void GSRenderer::StopGSDump()
  {
@@ -14330,7 +14470,7 @@ index ff1351a..f8e9b80 100644
  	m_snapshot = {};
  	m_dump_frames = 0;
  }
-@@ -1000,7 +1456,11 @@ void GSRenderer::PresentCurrentFrame()
+@@ -1000,7 +1478,11 @@ void GSRenderer::PresentCurrentFrame()
  			GetVideoMode() == GSVideoMode::SDTV_480P);
  		s_last_draw_rect = draw_rect;
  		const bool refresh_blur = !m_background_blurred;
@@ -14342,7 +14482,7 @@ index ff1351a..f8e9b80 100644
  		m_background_blurred = blur_scale > 0.0f && g_gs_device->GaussianBlur(current, src_uv, draw_rect, blur_scale, refresh_blur);
  	}
  
-@@ -1011,9 +1471,35 @@ void GSRenderer::PresentCurrentFrame()
+@@ -1011,9 +1493,42 @@ void GSRenderer::PresentCurrentFrame()
  			const u64 current_time = Common::Timer::GetCurrentValue();
  			const float shader_time = static_cast<float>(Common::Timer::ConvertValueToSeconds(current_time - m_shader_time_start));
  
@@ -14372,6 +14512,13 @@ index ff1351a..f8e9b80 100644
 +				g_gs_device->PresentRect(enlarged, GSVector4(0.0f, 0.0f, 1.0f, 1.0f), nullptr, draw_rect,
 +					s_tv_shader_indices[GSConfig.TVShader], shader_time, BilnIf(GSConfig.LinearPresent != GSPostBilinearMode::Off));
 +			}
++#ifdef __PROSPERO__
++			else if (const int sharp = PS5SharpNow(current))
++			{
++				g_gs_device->PresentRect(current, src_uv, nullptr, draw_rect, PresentShader::PS5_SHARP_BILINEAR,
++					static_cast<float>(sharp), Biln);
++			}
++#endif
 +			else
 +			{
 +				g_gs_device->PresentRect(current, src_uv, nullptr, draw_rect,
@@ -14381,7 +14528,7 @@ index ff1351a..f8e9b80 100644
  		}
  
  		EndPresentFrame();
-@@ -1037,6 +1523,20 @@ void GSTranslateWindowToDisplayCoordinates(float window_x, float window_y, float
+@@ -1037,6 +1552,20 @@ void GSTranslateWindowToDisplayCoordinates(float window_x, float window_y, float
  	*display_y = rel_y / draw_height;
  }
  
@@ -23073,10 +23220,20 @@ index a927521..f85372f 100644
  
  		while (!s_svg_texture_load_queue.empty())
 diff --git a/pcsx2/ImGui/ImGuiManager.cpp b/pcsx2/ImGui/ImGuiManager.cpp
-index 53abe0f..5bd369a 100644
+index 53abe0f..1491e4f 100644
 --- a/pcsx2/ImGui/ImGuiManager.cpp
 +++ b/pcsx2/ImGui/ImGuiManager.cpp
-@@ -113,6 +113,12 @@ struct ControllerNavState
+@@ -16,6 +16,9 @@
+ #include "PerformanceMetrics.h"
+ #include "Recording/InputRecording.h"
+ #include "VMManager.h"
++#ifdef __PROSPERO__
++#include "ps5_ui_keys.h"
++#endif
+ 
+ #include "common/FileSystem.h"
+ #include "common/Console.h"
+@@ -113,8 +116,17 @@ struct ControllerNavState
  	};
  	AxisState left_stick;
  	AxisState right_stick;
@@ -23088,8 +23245,29 @@ index 53abe0f..5bd369a 100644
 +#endif
  };
  static std::unordered_map<u32, ControllerNavState> s_controller_nav_states;
++#ifdef __PROSPERO__
++static PS5UIKeys s_ps5_ui_keys; // the controllers' buttons, for the next NewFrame
++#endif
  
-@@ -333,7 +339,14 @@ void ImGuiManager::NewFrame()
+ // mapping of host key -> imgui key
+ static std::unordered_map<u32, ImGuiKey> s_imgui_key_map;
+@@ -328,12 +340,30 @@ void ImGuiManager::NewFrame()
+ 		UpdateScale();
+ 	}
+ 
++#ifdef __PROSPERO__
++	for (const PS5UIKeys::Change& change : s_ps5_ui_keys.Take())
++	{
++		ImGuiKey key = static_cast<ImGuiKey>(change.key);
++		if (s_gamepad_swap_noth_west && (key == ImGuiKey_GamepadFaceUp || key == ImGuiKey_GamepadFaceLeft))
++			key = (key == ImGuiKey_GamepadFaceUp) ? ImGuiKey_GamepadFaceLeft : ImGuiKey_GamepadFaceUp;
++		ImGuiFullscreen::ReportGamepadLayout(static_cast<InputLayout>(change.layout));
++		io.AddKeyAnalogEvent(key, change.down, change.down ? 1.0f : 0.0f);
++	}
++#endif
++
+ 	ImGui::NewFrame();
+ 
  	// Disable nav input on the implicit (Debug##Default) window. Otherwise we end up requesting keyboard
  	// focus when there's nothing there. We use GetCurrentWindowRead() because otherwise it'll make it visible.
  	ImGui::GetCurrentWindowRead()->Flags |= ImGuiWindowFlags_NoNavInputs;
@@ -23104,7 +23282,7 @@ index 53abe0f..5bd369a 100644
  	s_imgui_wants_mouse.store(io.WantCaptureMouse, std::memory_order_release);
  
  	const bool want_text_input = io.WantTextInput;
-@@ -754,6 +767,99 @@ bool ImGuiManager::AddEmojiFont()
+@@ -754,6 +784,99 @@ bool ImGuiManager::AddEmojiFont()
  	return true;
  }
  
@@ -23204,7 +23382,7 @@ index 53abe0f..5bd369a 100644
  bool ImGuiManager::AddImGuiFonts()
  {
  	ImGuiIO& io = ImGui::GetIO();
-@@ -771,6 +877,11 @@ bool ImGuiManager::AddImGuiFonts()
+@@ -771,6 +894,11 @@ bool ImGuiManager::AddImGuiFonts()
  	if (!s_osd_font || !AddIconFonts() || !AddEmojiFont())
  		return false;
  
@@ -23216,7 +23394,7 @@ index 53abe0f..5bd369a 100644
  	ImGuiFullscreen::SetFont(s_standard_font);
  	return true;
  }
-@@ -901,14 +1012,47 @@ void ImGuiManager::AcquirePendingOSDMessages(Common::Timer::Value current_time)
+@@ -901,14 +1029,47 @@ void ImGuiManager::AcquirePendingOSDMessages(Common::Timer::Value current_time)
  	}
  }
  
@@ -23264,7 +23442,7 @@ index 53abe0f..5bd369a 100644
  	const float margin = std::ceil(GSConfig.OsdMargin * scale);
  	const float padding = std::ceil(8.0f * scale);
  	const float rounding = std::ceil(5.0f * scale);
-@@ -1004,9 +1148,17 @@ void ImGuiManager::DrawOSDMessages(Common::Timer::Value current_time)
+@@ -1004,9 +1165,17 @@ void ImGuiManager::DrawOSDMessages(Common::Timer::Value current_time)
  		if (actual_y >= s_window_height)
  			break;
  
@@ -23282,7 +23460,7 @@ index 53abe0f..5bd369a 100644
  
  		// For bottom positions, adjust actual_y to try to account for message height
  		float final_y = actual_y;
-@@ -1022,10 +1174,21 @@ void ImGuiManager::DrawOSDMessages(Common::Timer::Value current_time)
+@@ -1022,10 +1191,21 @@ void ImGuiManager::DrawOSDMessages(Common::Timer::Value current_time)
  		const ImVec4 text_rect(pos.x + padding, pos.y + padding, pos.x + size.x - padding, pos.y + size.y - padding);
  
  		ImDrawList* dl = ImGui::GetBackgroundDrawList();
@@ -23304,7 +23482,7 @@ index 53abe0f..5bd369a 100644
  
  		// Stack direction depends on the position upward for bottom positions, downward for others
  		if (GSConfig.OsdMessagesPos == OsdOverlayPos::BottomLeft ||
-@@ -1228,16 +1391,25 @@ bool ImGuiManager::ProcessGenericInputEvent(GenericInputBinding key, InputLayout
+@@ -1228,16 +1408,25 @@ bool ImGuiManager::ProcessGenericInputEvent(GenericInputBinding key, InputLayout
  		ImGuiKey_GamepadL1, // L1
  		ImGuiKey_GamepadL2, // L2
  		ImGuiKey_GamepadR1, // R1
@@ -23330,19 +23508,28 @@ index 53abe0f..5bd369a 100644
  	const bool is_dpad_h = (key == GenericInputBinding::DPadLeft || key == GenericInputBinding::DPadRight);
  	const bool is_dpad_v = (key == GenericInputBinding::DPadUp || key == GenericInputBinding::DPadDown);
  	if (is_dpad_h || is_dpad_v)
-@@ -1252,6 +1424,11 @@ bool ImGuiManager::ProcessGenericInputEvent(GenericInputBinding key, InputLayout
+@@ -1252,6 +1441,12 @@ bool ImGuiManager::ProcessGenericInputEvent(GenericInputBinding key, InputLayout
  			return false;
  	}
  
 +#ifdef __PROSPERO__
-+	if (!ImGui::GetCurrentContext())
++	const bool has_context = (ImGui::GetCurrentContext() != nullptr);
++	s_ps5_ui_keys.Note(controller_id, key_map[static_cast<u32>(key)], static_cast<int>(layout), value > 0.0f, has_context);
++	if (!has_context)
 +		return false;
-+#endif
-+
++#else
  	MTGS::RunOnGSThread(
  		[key = key_map[static_cast<u32>(key)], value, layout]() mutable {
  			if (s_gamepad_swap_noth_west)
-@@ -1317,6 +1494,12 @@ void ImGuiManager::ProcessGenericAxisEvent(GenericInputBinding negative_key, Gen
+@@ -1265,6 +1460,7 @@ bool ImGuiManager::ProcessGenericInputEvent(GenericInputBinding key, InputLayout
+ 			ImGuiFullscreen::ReportGamepadLayout(layout);
+ 			ImGui::GetIO().AddKeyAnalogEvent(key, (value > 0.0f), value);
+ 		});
++#endif
+ 
+ 	return s_imgui_wants_keyboard.load(std::memory_order_acquire);
+ }
+@@ -1317,6 +1513,12 @@ void ImGuiManager::ProcessGenericAxisEvent(GenericInputBinding negative_key, Gen
  	// Treat as binary like the D-pad: either fully pressed or released, with a deadzone.
  	bool* neg_active_ptr = state ? (is_x_axis ? &state->x_neg_active : &state->y_neg_active) : nullptr;
  	bool* pos_active_ptr = state ? (is_x_axis ? &state->x_pos_active : &state->y_pos_active) : nullptr;
@@ -28082,7 +28269,7 @@ index 3356134..1324012 100644
  
  	static void pad_handle_data(USBDevice* dev, USBPacket* p)
 diff --git a/pcsx2/VMManager.cpp b/pcsx2/VMManager.cpp
-index b42c87b..169cad9 100644
+index b42c87b..ed67c04 100644
 --- a/pcsx2/VMManager.cpp
 +++ b/pcsx2/VMManager.cpp
 @@ -40,9 +40,24 @@
@@ -28934,7 +29121,18 @@ index b42c87b..169cad9 100644
  	if (!USBopen())
  	{
  		Error::SetString(error, TRANSLATE_STR("VMManager", "Failed to initialize USB."));
-@@ -1773,11 +2392,26 @@ void VMManager::Shutdown(bool save_resume_state)
+@@ -1696,6 +2315,10 @@ void VMManager::Shutdown(bool save_resume_state)
+ 	s_state.store(VMState::Stopping, std::memory_order_release);
+ 
+ 	SetTimerResolutionIncreased(false);
++#ifdef __PROSPERO__
++	// PS5: a game that is closed while it shakes the controller would leave it shaking.
++	InputManager::PauseVibration();
++#endif
+ 
+ 	// sync everything
+ 	if (THREAD_VU1)
+@@ -1773,11 +2396,26 @@ void VMManager::Shutdown(bool save_resume_state)
  	if (GSDumpReplayer::IsReplayingDump())
  		GSDumpReplayer::Shutdown();
  	else
@@ -28961,7 +29159,7 @@ index b42c87b..169cad9 100644
  	FullscreenUI::OnVMDestroyed();
  	SaveStateSelectorUI::Clear();
  	UpdateInhibitScreensaver(false);
-@@ -1936,6 +2570,21 @@ std::string VMManager::GetCurrentSaveStateFileName(s32 slot, bool backup)
+@@ -1936,6 +2574,21 @@ std::string VMManager::GetCurrentSaveStateFileName(s32 slot, bool backup)
  	return GetSaveStateFileName(s_disc_serial.c_str(), s_disc_crc, slot, backup);
  }
  
@@ -28983,7 +29181,7 @@ index b42c87b..169cad9 100644
  bool VMManager::DoLoadState(const char* filename, Error* error)
  {
  	if (GSDumpReplayer::IsReplayingDump())
-@@ -1943,6 +2592,25 @@ bool VMManager::DoLoadState(const char* filename, Error* error)
+@@ -1943,6 +2596,25 @@ bool VMManager::DoLoadState(const char* filename, Error* error)
  		Error::SetString(error, TRANSLATE_STR("VMManager", "Cannot load state while replaying a GS dump."));
  		return false;
  	}
@@ -29009,7 +29207,7 @@ index b42c87b..169cad9 100644
  	GSCapture::FlushAudioOnly();
  	Host::OnSaveStateLoading(filename);
  
-@@ -2252,6 +2920,9 @@ void VMManager::UpdateTargetSpeed()
+@@ -2252,6 +2924,9 @@ void VMManager::UpdateTargetSpeed()
  	s_target_speed_can_sync_to_host = false;
  	s_target_speed_synced_to_host = false;
  	s_use_vsync_for_timing = false;
@@ -29019,7 +29217,7 @@ index b42c87b..169cad9 100644
  
  	if (EmuConfig.EmulationSpeed.SyncToHostRefreshRate)
  	{
-@@ -2259,13 +2930,55 @@ void VMManager::UpdateTargetSpeed()
+@@ -2259,13 +2934,55 @@ void VMManager::UpdateTargetSpeed()
  		// We can at least avoid the query in the first place if we're not using sync to host.
  		if (const std::optional<float> host_refresh_rate = GSGetHostRefreshRate(); host_refresh_rate.has_value())
  		{
@@ -29076,7 +29274,7 @@ index b42c87b..169cad9 100644
  
  			Console.WriteLn("Refresh rate: Host=%fhz Guest=%fhz Ratio=%f - %s %s",
  				host_refresh_rate.value(), frame_rate, host_to_guest_ratio,
-@@ -2309,10 +3022,64 @@ float VMManager::GetFrameRate()
+@@ -2309,10 +3026,64 @@ float VMManager::GetFrameRate()
  void VMManager::ResetFrameLimiter()
  {
  	s_limiter_frame_start = GetCPUTicks();
@@ -29141,7 +29339,7 @@ index b42c87b..169cad9 100644
  	if (s_target_speed == 0.0f || s_use_vsync_for_timing)
  		return;
  
-@@ -2330,6 +3097,13 @@ void VMManager::Internal::Throttle(bool vsync_start)
+@@ -2330,6 +3101,13 @@ void VMManager::Internal::Throttle(bool vsync_start)
  		return;
  	}
  
@@ -29155,7 +29353,7 @@ index b42c87b..169cad9 100644
  	// Conversion of delta from CPU ticks (microseconds) to milliseconds
  	const s32 msec = static_cast<s32>((sDeltaTime * -1000) / static_cast<s64>(GetTickFrequency()));
  
-@@ -2346,6 +3120,7 @@ void VMManager::Internal::Throttle(bool vsync_start)
+@@ -2346,6 +3124,7 @@ void VMManager::Internal::Throttle(bool vsync_start)
  	while (GetCPUTicks() < uExpectedEnd)
  	{
  	}
@@ -29163,7 +29361,7 @@ index b42c87b..169cad9 100644
  
  	if (!vsync_start)
  	{
-@@ -2465,6 +3240,11 @@ bool VMManager::ChangeGSDump(const std::string& path)
+@@ -2465,6 +3244,11 @@ bool VMManager::ChangeGSDump(const std::string& path)
  	return true;
  }
  
@@ -29175,7 +29373,7 @@ index b42c87b..169cad9 100644
  bool VMManager::IsElfFileName(const std::string_view path)
  {
  	return StringUtil::EndsWithNoCase(path, ".elf");
-@@ -2501,7 +3281,8 @@ bool VMManager::IsDiscFileName(const std::string_view path)
+@@ -2501,7 +3285,8 @@ bool VMManager::IsDiscFileName(const std::string_view path)
  
  bool VMManager::IsLoadableFileName(const std::string_view path)
  {
@@ -29185,7 +29383,7 @@ index b42c87b..169cad9 100644
  }
  
  #ifdef _WIN32
-@@ -2761,7 +3542,7 @@ void VMManager::UpdateCPUImplementations()
+@@ -2761,7 +3546,7 @@ void VMManager::UpdateCPUImplementations()
  	psxCpu = CHECK_IOPREC ? &psxRec : &psxInt;
  
  	CpuVU0 = EmuConfig.Cpu.Recompiler.EnableVU0 ? static_cast<BaseVUmicroCPU*>(&CpuMicroVU0) : static_cast<BaseVUmicroCPU*>(&CpuIntVU0);
@@ -29194,7 +29392,7 @@ index b42c87b..169cad9 100644
  #else
  	Cpu = &intCpu;
  	psxCpu = &psxInt;
-@@ -3006,6 +3787,10 @@ void VMManager::CheckForCPUConfigChanges(const Pcsx2Config& old_config)
+@@ -3006,6 +3791,10 @@ void VMManager::CheckForCPUConfigChanges(const Pcsx2Config& old_config)
  
  	Console.WriteLn("Updating CPU configuration...");
  	FPControlRegister::SetCurrent(EmuConfig.Cpu.FPUFPCR);
@@ -29205,7 +29403,7 @@ index b42c87b..169cad9 100644
  	Internal::ClearCPUExecutionCaches();
  	memBindConditionalHandlers();
  
-@@ -3044,6 +3829,13 @@ void VMManager::CheckForGSConfigChanges(const Pcsx2Config& old_config)
+@@ -3044,6 +3833,13 @@ void VMManager::CheckForGSConfigChanges(const Pcsx2Config& old_config)
  		UpdateTargetSpeed();
  		MTGS::UpdateVSyncMode();
  	}
@@ -29219,7 +29417,7 @@ index b42c87b..169cad9 100644
  
  	MTGS::ApplySettings();
  }
-@@ -3189,7 +3981,7 @@ void VMManager::ReloadPatches(bool reload_files, bool reload_enabled_list, bool
+@@ -3189,7 +3985,7 @@ void VMManager::ReloadPatches(bool reload_files, bool reload_enabled_list, bool
  	if (!HasValidVM())
  		return;
  
@@ -29228,7 +29426,7 @@ index b42c87b..169cad9 100644
  
  	// Might change widescreen mode.
  	if (Patch::ReloadPatchAffectingOptions())
-@@ -3708,7 +4500,21 @@ void VMManager::SetHardwareDependentDefaultSettings(SettingsInterface& si)
+@@ -3708,7 +4504,21 @@ void VMManager::SetHardwareDependentDefaultSettings(SettingsInterface& si)
  
  static void InitializeProcessorList()
  {
@@ -29250,7 +29448,7 @@ index b42c87b..169cad9 100644
  }
  
  void VMManager::SetHardwareDependentDefaultSettings(SettingsInterface& si)
-@@ -3723,8 +4529,66 @@ void VMManager::EnsureCPUInfoInitialized()
+@@ -3723,8 +4533,66 @@ void VMManager::EnsureCPUInfoInitialized()
  	std::call_once(s_processor_list_initialized, InitializeProcessorList);
  }
  

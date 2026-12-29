@@ -116,6 +116,41 @@ namespace PS5InputLogic
 
 	// ---------------------------------------------------------------- the confirming double buzz
 
+	/// The PS (or Guide) button of a USB or Bluetooth pad, which reaches Crux2 (a DualSense's is the console's):
+	/// it does what Options does on a DualSense. The press that switched the pad on is not one: the button must
+	/// have been seen up first, in a report of the pad's own.
+	class GuideButton
+	{
+	public:
+		enum class Edge
+		{
+			None,
+			Pressed,
+			Released,
+		};
+		void Reset() { *this = {}; }
+		/// reported: the pad has said something (its state is not the empty one it begins with).
+		Edge Update(bool down, bool reported)
+		{
+			if (!reported)
+				return Edge::None;
+			if (!m_ready)
+			{
+				m_ready = !down;
+				return Edge::None;
+			}
+			if (down == m_down)
+				return Edge::None;
+			m_down = down;
+			return down ? Edge::Pressed : Edge::Released;
+		}
+		bool Down() const { return m_down; }
+
+	private:
+		bool m_ready = false;
+		bool m_down = false;
+	};
+
 	/// Two short pulses of both motors: on, off, on. While it plays it takes the place of whatever
 	/// the game asks of the motors; afterwards the game's own values are sent again.
 	class DoubleBuzz

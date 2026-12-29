@@ -70,6 +70,10 @@ struct FakePad
 	int64_t next = 0;
 	int count = 0;
 	std::vector<Bytes> outputs; // SET_REPORT output, from its id
+	int64_t busy_until = 0; // (SLOW_MS after an output: one that comes before is not taken, nor answered)
+	int slow_ms = 0;
+	unsigned lost = 0;
+	bool owes = false; // the answer to it
 };
 
 struct FakeAdapter
@@ -288,6 +292,18 @@ struct FakeAdapter
 			static const Bytes on{0x53, 0xF4, 0x42, 0x03, 0x00, 0x00};
 			if (b == on && !pad->deaf && pad->ignores-- <= 0)
 				pad->reports = true;
+			else if (b.size() >= 2 && b[0] == 0x52 && pad->slow_ms && Now() < pad->busy_until)
+			{
+				pad->lost++;
+				return;
+			}
+			else if (b.size() >= 2 && b[0] == 0x52 && pad->slow_ms)
+			{
+				pad->busy_until = Now() + pad->slow_ms;
+				pad->outputs.emplace_back(b.begin() + 1, b.end());
+				pad->owes = true;
+				return;
+			}
 			else if (b.size() >= 2 && b[0] == 0x52)
 				pad->outputs.emplace_back(b.begin() + 1, b.end());
 			else if (b != on)
@@ -301,6 +317,11 @@ struct FakeAdapter
 	{
 		for (FakePad* pad : pads)
 		{
+			if (pad->handle && pad->owes && Now() >= pad->busy_until)
+			{
+				pad->owes = false;
+				Send(*pad, pad->theirs[0], {0x00});
+			}
 			if (!pad->handle || !pad->configured[0] || !pad->configured[1] || !pad->reports || Now() < pad->next)
 				continue;
 			pad->next = Now() + 10;
@@ -745,6 +766,23 @@ static void PairAndPlay()
 		"the light of player 1");
 	s.manager->SetRumble(0, 180, 1);
 	Check(Wait([&] { return s.With([&] { return a.outputs.back()[5] == 180 && a.outputs.back()[3] == 1; }); }), "both motors");
+
+	// A pad takes one output at a time. A game that changes the motors faster than that: what it asked for last
+	// is what the pad ends with, and the stop is repeated.
+	s.With([&] { a.slow_ms = 40; a.lost = 0; });
+	for (int i = 0; i < 40; i++)
+	{
+		s.manager->SetRumble(0, static_cast<uint8_t>(100 + i), i & 1);
+		std::this_thread::sleep_for(std::chrono::milliseconds(5));
+	}
+	s.manager->SetRumble(0, 0, 0);
+	const auto still = [&] { return a.outputs.back()[2] == 0 && a.outputs.back()[3] == 0 && a.outputs.back()[4] == 0 && a.outputs.back()[5] == 0; };
+	Check(Wait([&] { return s.With(still); }), "the motors stop");
+	Check(s.With([&] { return a.lost; }) == 0, "no output is sent while the pad has not answered the one before");
+	const size_t told = s.With([&] { return a.outputs.size(); });
+	std::this_thread::sleep_for(std::chrono::milliseconds(1300));
+	Check(s.With([&] { return a.outputs.size() == told + 3 && still(); }), "and are told so three times more, and no more");
+	s.With([&] { a.slow_ms = 0; });
 
 	// The second one, a copy that wants a PIN and does not hear at first.
 	s.Pair(b);

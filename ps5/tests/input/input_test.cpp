@@ -8,6 +8,7 @@
 // and USB pads: the HID report descriptor parser, the reports' decoding and the hot-plug
 // bookkeeping over a made-up transport (ps5_usbpad_logic.h, ps5_usbpad.cpp).
 
+#include "ps5_ui_keys.h"
 #include "ps5_input_source_logic.h"
 #include "ps5_keyboard_logic.h"
 #include "ps5_usbpad.h"
@@ -793,6 +794,36 @@ public:
 	void Close(int handle) override { closed.push_back(handle); }
 };
 
+// The PS button of a USB or Bluetooth pad as Options (the quick menu), and the interface's keys.
+static void GuideAndKeys()
+{
+	using Edge = PS5InputLogic::GuideButton::Edge;
+	PS5InputLogic::GuideButton g;
+	CHECK(g.Update(false, false) == Edge::None); // nothing heard of the pad yet
+	CHECK(g.Update(true, true) == Edge::None); // held from switching it on
+	CHECK(g.Update(false, true) == Edge::None); // and let go: no menu
+	CHECK(g.Update(true, true) == Edge::Pressed && g.Down());
+	CHECK(g.Update(true, true) == Edge::None);
+	CHECK(g.Update(false, true) == Edge::Released && !g.Down());
+	g.Reset();
+	CHECK(g.Update(true, true) == Edge::None);
+
+	PS5UIKeys keys;
+	keys.Note(4, 10, 1, true, true);
+	for (int i = 0; i < 100; i++) // a held button's pressure changing
+		keys.Note(4, 10, 1, true, true);
+	keys.Note(5, 10, 1, true, true); // another pad's
+	keys.Note(4, 10, 1, false, true);
+	keys.Note(4, 10, 1, false, true);
+	auto got = keys.Take();
+	CHECK(got.size() == 3 && got[0].down && got[1].down && !got[2].down && got[2].key == 10);
+	CHECK(keys.Take().empty());
+	keys.Note(5, 10, 1, false, false); // let go while there is no interface: the next press counts
+	keys.Note(5, 10, 1, true, true);
+	got = keys.Take();
+	CHECK(got.size() == 1 && got[0].down);
+}
+
 static void DualShock3()
 {
 	using namespace PS5UsbPadLogic;
@@ -1182,6 +1213,7 @@ int main()
 	KeyboardReports();
 	XInput();
 	DualShock3();
+	GuideAndKeys();
 	Hid();
 	Manager();
 	ManagerDualShock3();
