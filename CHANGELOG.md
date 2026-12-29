@@ -6,6 +6,12 @@ where Settings > Network > Updates > What's New reads it: keep the `## vX.Y.Z (d
 not shown). The full notes of each published release are in
 [`docs/releases/`](docs/releases/README.md).
 
+## Unreleased
+
+- Fixed: broken menus and graphics (scrambled textures, coloured blocks, missing parts), with the software renderer
+  too, in games that send textures to the graphics chip while they draw (SLUS-21672, issue 33). Graphics DMA
+  Batching ran the drawing ahead of the textures; it now stands aside in such games.
+
 ## v1.0.30 (2026-12-28)
 
 - Fixed: very rarely, the graphics driver could stop waiting for the graphics chip for the rest of a session, and
