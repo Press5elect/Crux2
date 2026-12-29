@@ -646,6 +646,19 @@ session's `crux2-gpu-bottleneck-investigation-2026-11-22.md`.
   adaptive texture cache, EE above 300%, the disc worker delay HLE, the CHD reader rewrite, its save state
   record.
 
+## SCES-53247 at 60 fps (2026-12-29): runs on a console
+
+`ps5/package/resources/game-fixes/patches/SCES-53247_CBBC2E7F.pnach`, the first file of the game fixes. The owner
+played it at 60 fps on a console; measured on a PC: 60 new frames of 60, the car's speeds and the race clock as at
+50 Hz.
+
+- The program unpacks itself at start and sets its video mode once, right after. A patch that only waited for the
+  unpacked code lost that race on the console (50 Hz with the 480p picture registers). The patch now holds the
+  unpacker's last jump until every line is in, and its lines apply only in a game started that way (a marker at
+  0x337FA0), so turning it on halfway or loading a state made without it changes nothing.
+- One hard crash into trees drops about 14 frames once at EE cycle rate 100% (7 at two steps more).
+- Not tested: split screen, replays, sound, the title fetching the file from GitHub (the first there is to fetch).
+
 ## Less CPU and GPU work, measured on a PC (2026-12-29)
 
 Measured with this code in a PC build (software Vulkan, a free BIOS), in SLUS-21672 and SLUS-21376 with progressive

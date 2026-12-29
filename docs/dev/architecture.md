@@ -22,7 +22,7 @@ sandbox) and leaves the sandbox only for USB drives, through the elevation helpe
 | `ps5/broker/` | The write broker payload (`write-broker.elf`, from OGBox): large writes to /data in a process the console doesn't slow down; the client is `frontend/ps5_broker.cpp` |
 | `ps5/src/` | The template's PS5 layer: klog, the splash, the exit |
 | `ps5/patches/` | `pcsx2/ps5.patch`, `mesa-27/` (and the older `mesa/`), `deps/` |
-| `ps5/package/` | What the title folder carries besides the program: `LEGAL.txt`, the folders' README texts, `resources/` (shaders, fonts, sounds, the free BIOS; game fixes go in `resources/game-fixes/`, empty so far) |
+| `ps5/package/` | What the title folder carries besides the program: `LEGAL.txt`, the folders' README texts, `resources/` (shaders, fonts, sounds, the free BIOS; game fixes go in `resources/game-fixes/`) |
 | `ps5/sce_sys/` | `param.json` (content version; `attribute` 0x20000000 lets VideoOut take HDR10, and the 120 Hz flag) and the title's pictures |
 | `ps5/notices/components.json`, `ps5/licenses/` | Every third-party part, its licence and revision; staged into `licenses/` by `stage-notices.py` |
 | `ps5/art/intro/` | The startup video and its sources ([README](../../ps5/art/intro/README.md)) |
