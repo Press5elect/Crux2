@@ -675,8 +675,8 @@ scan on. None of it has run on a console yet; there, compare `gpu` and the `GS`/
   free BIOS: right at Off and 256, scrambled at 4096 (the default). The game masks PATH3 (`MSKPATH3`) to send textures
   in step with VIF1's drawing, and a batch ran past the point where the GIF would have sent the next one.
   `PS5Vif1Schedule` now does not batch while PATH3 is masked, nor for two frames after the last mask; on the PC the
-  pictures then match batching Off. Not yet tried on a console. To check there: the game's menus, and that SLUS-21423
-  at 180% keeps the gain (if it masks PATH3 too, it no longer batches: the `events:` line's VIF1 handlers a second).
+  pictures then match batching Off. On a console the game looks normal at 4096 (the owner,
+  2026-12-29). To check there: that SLUS-21423 at 180% keeps the gain (if it masks PATH3 too, it no longer batches: the `events:` line's VIF1 handlers a second).
 
 - **The payloads' startup code** knows 14.20 to 14.42 now ([`patches.md`](patches.md)); 14.00 and 14.10 it knew.
   The addresses are upstream's, not checked here; the host tests run the startup code with 30 versions. The entries for older firmware are unchanged; the search for
