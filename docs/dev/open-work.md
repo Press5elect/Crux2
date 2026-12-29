@@ -655,6 +655,10 @@ scan on. None of it has run on a console yet; there, compare `gpu` and the `GS`/
 - **`spu2Mix`**: about 30% less time in the mixer (every game): interrupt addresses worked out once a tick, the volume
   slide check and the memory pointer without calls. Sound output, SPU2 memory and voice state hashed against the old
   mixer every 500 ticks in six runs (about 4 million ticks): identical.
+- **Long comparison with plain PCSX2 at the pin** (software renderer, 480p, same buttons): SLUS-21376 identical in 44
+  shots over 26,400 frames from power-on and 24 shots over 3,600 frames of play. SLUS-21672 over 12,000 frames:
+  identical in all 40 shots with Graphics DMA Batching off; with it on (the default) both draw correctly but the
+  game's timing shifts slightly from about frame 3,900, so the stage camera ends up elsewhere.
 - SLUS-21376's load is its drawing (3.9 million pixels a frame at native, more than half blended in the shader). Its one
   full-screen copy a frame is needed: a screen effect reads the picture it draws on.
 
