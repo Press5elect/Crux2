@@ -36,9 +36,9 @@ message: serials and IDs only. No model identifiers.
    `make-release-zip.py` writes the ZIP (every entry mode 777, timestamps set to the date, so the
    same folder gives the same file; tested and checked unpacked), the source archives,
    `SOURCES.txt`, the recomp kit (`Crux2-recomp-kit-vX.Y.Z.zip`, made by `make-recomp-kit.sh`) and
-   `SHA256SUMS` of them all. The GitHub releases since v1.0.17 carry **the ZIP and
-   `SHA256SUMS`**, and from the next release on **the recomp kit** beside them (the owner's
-   decision of 2026-11-15); the source is the repository at the tag plus the revisions in
+   `SHA256SUMS` of them all. The GitHub releases carry **the ZIP and
+   `SHA256SUMS`** only, titled `Crux2 vX.Y.Z` (since v1.0.27; v1.0.19 to v1.0.26
+   had the recomp kit too; the other files stay in `dist/`); the source is the repository at the tag plus the revisions in
    `licenses/components.json`. Note the build identity and build number it prints.
 5. **The notes**: `docs/releases/vX.Y.Z.md`, in the form of the last one
    ([`v1.0.18.md`](../releases/v1.0.18.md), the short form used since v1.0.18): the piracy note,
@@ -50,7 +50,7 @@ message: serials and IDs only. No model identifiers.
    squash-merged, titled `Crux2 vX.Y.Z`. Main holds the squashed releases only, so first record it as
    merged in the branch (`git fetch origin main && git merge -s ours origin/main`, after checking that
    main's tree is the last release's commit of the branch: `git diff <that commit> origin/main` empty).
-7. **Hand over** to the owner: the ZIP, the recomp kit, `SHA256SUMS`, the notes, and the commit to tag. The tag and
+7. **Hand over** to the owner: the ZIP, `SHA256SUMS`, the notes, and the commit to tag. The tag and
    the GitHub release are made when the owner says so.
 8. **Read back** once published: fetch the release (`gh api repos/Press5elect/Crux2/releases/tags/vX.Y.Z`),
    compare the asset's SHA-256 with the notes, check the body names no game, and that
