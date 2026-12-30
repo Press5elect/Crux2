@@ -89,6 +89,8 @@ struct FakeDevice
 	bool gone = false; // unplugged while open
 	int gone_errno = ENXIO; // what its open node answers then
 	std::deque<std::vector<uint8_t>> reports; // what the pad sends
+	bool silent = false; // sends nothing but its status until asked for its capabilities
+	int starts = 0; // times it was asked
 	// What was done to it.
 	int open_fd = -1;
 	int opens = 0, closes = 0, uninits = 0, detaches = 0, stops = 0;
@@ -147,6 +149,8 @@ static void CompleteReads(FakeDevice& d)
 		if (!d.running[t])
 			continue;
 		const std::vector<uint8_t>& r = d.reports.front();
+		if (d.silent && r[0] == 0x00)
+			return;
 		void* buf = d.eps[t].ppBuffer[0];
 		const uint32_t n = std::min<uint32_t>(*d.eps[t].pLength, static_cast<uint32_t>(r.size()));
 		std::memcpy(buf, r.data(), n);
@@ -189,6 +193,13 @@ static int FakeIoctl(int fd, unsigned long request, void* arg)
 		const uint16_t value = static_cast<uint16_t>(r->ucr_request.wValue[0] | (r->ucr_request.wValue[1] << 8));
 		const uint16_t length = static_cast<uint16_t>(r->ucr_request.wLength[0] | (r->ucr_request.wLength[1] << 8));
 		const std::vector<uint8_t>* from = nullptr;
+		static const std::vector<uint8_t> capabilities = {0x00, 0x07, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+		if (r->ucr_request.bmRequestType == 0xc1 && r->ucr_request.bRequest == 1 && value == 0x0100 && length == 20)
+		{
+			from = &capabilities;
+			d->silent = false;
+			d->starts++;
+		}
 		if (r->ucr_request.bmRequestType == 0x81 && r->ucr_request.bRequest == 6 && value == 0x2200)
 			from = &d->report_desc;
 		else if (r->ucr_request.bmRequestType == 0x80 && r->ucr_request.bRequest == 6 && value == 0x0200)
@@ -555,6 +566,48 @@ static void WithTheManager()
 	m.Stop();
 }
 
+// A guitar that says its status three times and then nothing until it is asked for its capabilities
+// (what issue 42's boot log shows of 0351:1000; that this request is what it waits for is Linux's word).
+static void SilentGuitar()
+{
+	Reset();
+	FakeDevice& x = AddX360("/dev/ugen0.4");
+	x.vid = 0x0351;
+	x.pid = 0x1000;
+	x.silent = true;
+	x.reports = {{0x01, 0x03, 0x00}, {0x02, 0x03, 0x00}, {0x08, 0x03, 0x00}};
+	std::vector<uint8_t> green(20, 0);
+	green[1] = 0x14;
+	green[2] = 0x02; // strum down
+	green[3] = 0x10;
+	x.reports.push_back(green);
+	PS5UsbPads::Manager m;
+	CHECK(m.Start(std::make_unique<Transport>(FakeOps(), Log), false));
+	m.PollOnce(0.0, 0);
+	m.PollOnce(0.1, 0);
+	CHECK(x.starts == 1);
+	CHECK(!x.writes.empty() && x.writes[0] == (std::vector<uint8_t>{0x01, 0x03, 0x06}));
+	const PS5UsbPads::Slot s = m.Get(0);
+	CHECK(s.connected && s.protocol == PS5UsbPadLogic::Protocol::Guitar);
+	CHECK(s.state.buttons == ((1u << PS5UsbPadLogic::SDL_SOUTH) | (1u << PS5UsbPadLogic::SDL_DPAD_DOWN)));
+	m.PollOnce(20.0, 0);
+	CHECK(x.starts == 1); // it answered: not asked again
+	m.Stop();
+
+	// One that stays silent is asked once more, not for ever.
+	Reset();
+	FakeDevice& y = AddX360("/dev/ugen0.4");
+	PS5UsbPads::Manager n;
+	CHECK(n.Start(std::make_unique<Transport>(FakeOps(), Log), false));
+	n.PollOnce(0.0, 0);
+	n.PollOnce(9.0, 0);
+	CHECK(y.starts == 1);
+	n.PollOnce(10.5, 0);
+	n.PollOnce(30.0, 0);
+	CHECK(y.starts == 2);
+	n.Stop();
+}
+
 int main()
 {
 	Config();
@@ -562,6 +615,7 @@ int main()
 	ReadWriteClose();
 	BoundedTeardown();
 	WithTheManager();
+	SilentGuitar();
 	std::printf("ugen: %d checks, %d failed\n", s_checks, s_failures);
 	return s_failures == 0 ? 0 : 1;
 }

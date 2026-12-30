@@ -75,6 +75,8 @@ namespace PS5UsbPads
 			return -1;
 		}
 		virtual void Close(int handle) = 0;
+		/// How the reading of a handle goes, for the log; empty when there is nothing to say.
+		virtual std::string ReadState(int /*handle*/) { return {}; }
 	};
 
 	/// The console's transport (see above). On the PC, one whose Start() says no.
@@ -118,6 +120,7 @@ namespace PS5UsbPads
 
 		static constexpr double RESCAN_SECONDS = 1.0;
 		static constexpr double WRITE_RETRY_SECONDS = 0.25;
+		static constexpr double SILENT_SECONDS = 10.0; // a pad with no input this long after it was opened is started once more
 
 	private:
 		struct Open
@@ -132,6 +135,9 @@ namespace PS5UsbPads
 			PS5GuitarLogic::Memory guitar_memory;
 			std::vector<uint8_t> last_report; // a guitar's, for the log
 			uint32_t reports_logged = 0;
+			bool input_seen = false; // a report with input in it came
+			bool started_again = false; // it stayed silent: asked to start a second time
+			double opened_at = -1.0; // PollOnce's clock at the first round with it
 			std::array<uint8_t, 2> rumble_sent = {};
 			int stops_left = 0; // a DualShock 3 told to stop is told again: one lost and it would go on vibrating
 			double stop_again_at = 0.0;
@@ -143,6 +149,7 @@ namespace PS5UsbPads
 
 		void Rescan();
 		void LogReport(Open& o, const uint8_t* data, size_t size);
+		void StartReports(uint32_t slot);
 		void Release(uint32_t slot);
 		void ThreadMain();
 

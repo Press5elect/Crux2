@@ -112,6 +112,12 @@ item is done or something new is learned; delete what no longer applies.
   whole travel, the tilt, Start and Select; that the first strum in a game puts it on port 1, and that
   unplugging it or closing the game gives the port back. The boot log has the guitar's first reports
   ("usb pads: guitar report").
+- Issue 42 (CRKD Les Paul, Xbox edition): on PC (0351:1000) it sent three status reports and no buttons, on its phone
+  setting (0351:5500) a binding heard nothing. Crux2 now sends what Linux and SDL send (the capabilities request
+  0xC1/0x01/0x0100 and the light; SET_IDLE to HID pads) and reads the phone setting's 9 bytes from another owner's
+  capture. That the request is what the guitar waits for is not proven; nothing explains the phone setting's silence
+  yet. The boot log says: "start request", "SET_IDLE", "the first input came after", or "no input in 10 s" with the
+  reads done and waiting. Every Xbox 360 pad gets the request, so one of those is to be tried as well.
 - The console's trophy notifications were written anew (`ps5_notify.cpp`, `notify_relay.c`): to check,
   one achievement earned (its notification, picture and sound) and the "notify:" lines of the boot log.
 - VRR has not been tried on a TV that has it.

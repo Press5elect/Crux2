@@ -952,8 +952,8 @@ static void Manager()
 	m.SetRumble(0, 200, 100);
 	m.PollOnce(0.4, 0);
 	m.PollOnce(0.5, 0);
-	CHECK(t.written[10].size() == 1);
-	CHECK(t.written[10][0][3] == 200 && t.written[10][0][4] == 100);
+	CHECK(t.written[10].size() == 2 && t.written[10][0] == (std::vector<uint8_t>{0x01, 0x03, 0x06})); // (its light first)
+	CHECK(t.written[10][1][3] == 200 && t.written[10][1][4] == 100);
 
 	// A HID pad plugged in later is found at the next scan, not before.
 	t.devices.push_back(hid);
@@ -966,6 +966,7 @@ static void Manager()
 	t.reports[11].emplace_back(hid_report, hid_report + sizeof(hid_report));
 	m.PollOnce(1.1, 0);
 	CHECK(m.Get(1).state.generic_buttons == 0x02);
+	CHECK(t.controls.back().type == 0x21 && t.controls.back().request == 0x0a); // SET_IDLE
 	CHECK(m.Get(1).state.axes[SDL_AXIS_LEFT_X] == -1.0f);
 
 	// Unplugged: found at the next scan, the slot freed, the device closed (rumble stopped first).
@@ -974,7 +975,7 @@ static void Manager()
 	CHECK(!m.Get(0).connected);
 	CHECK(m.Get(0).state == MappedPad());
 	CHECK(std::find(t.closed.begin(), t.closed.end(), 10) != t.closed.end());
-	CHECK(t.written[10].size() == 2 && t.written[10][1][3] == 0 && t.written[10][1][4] == 0);
+	CHECK(t.written[10].size() == 3 && t.written[10][2][3] == 0 && t.written[10][2][4] == 0);
 	CHECK(m.Get(1).connected);
 
 	// A read that fails lets the pad go at once.
@@ -1076,6 +1077,8 @@ static void Guitars()
 	CHECK(KindOf(0x3651, 0x5500, false, 0, true) == Kind::Ps4);
 	CHECK(KindOf(0x3651, 0x5500, false, 0, false) == Kind::None); // its phone mode: a plain pad
 	CHECK(KindOf(0x0e6f, 0x0249, false, 0, true) == Kind::Ps5);
+	CHECK(KindOf(0x0351, 0x1000, true, 0, false) == Kind::Xbox360);
+	CHECK(KindOf(0x0351, 0x5500, false, 0, false) == Kind::Phone && KindOf(0x0351, 0x5500, false, 0, true) == Kind::None);
 
 	// The capture of a CRKD Les Paul in P3 mode: 27 bytes, centred, flat.
 	const auto ps3 = []() {
@@ -1175,6 +1178,32 @@ static void Guitars()
 		r[e + 3] = 0x10; // a lower fret
 		CHECK(Decode(kind, r.data(), r.size(), &memory, &g) && g.strum_down && g.yellow && g.orange && !g.blue && g.start && g.tilt && g.whammy == 1.0f);
 		CHECK(!Decode(kind, r.data(), 32, &memory, &g));
+	}
+
+	// The phone mode, from an owner's capture: 9 bytes, no id.
+	{
+		Guitar p;
+		const uint8_t idle[9] = {0x00, 0x00, 0x0f, 0x80, 0x80, 0x80, 0x80, 0x00, 0x00};
+		CHECK(Decode(Kind::Phone, idle, sizeof(idle), &memory, &p));
+		CHECK(!p.green && !p.red && !p.yellow && !p.blue && !p.orange && !p.strum_up && !p.strum_down && !p.tilt && p.whammy == 0.0f);
+		const struct
+		{
+			uint8_t bit;
+			bool Guitar::*fret;
+		} frets[] = {{0x01, &Guitar::green}, {0x02, &Guitar::red}, {0x10, &Guitar::yellow}, {0x08, &Guitar::blue}, {0x40, &Guitar::orange}};
+		for (const auto& f : frets)
+		{
+			const uint8_t one[9] = {f.bit, 0x00, 0x0f, 0x80, 0x80, 0x80, 0x80, 0x00, 0x00};
+			CHECK(Decode(Kind::Phone, one, sizeof(one), &memory, &p) && p.*f.fret);
+			CHECK(p.green + p.red + p.yellow + p.blue + p.orange == 1);
+		}
+		const uint8_t up[9] = {0x00, 0x0c, 0x00, 0x80, 0x80, 0x80, 0x80, 0xff, 0x00};
+		CHECK(Decode(Kind::Phone, up, sizeof(up), &memory, &p) && p.strum_up && p.select && p.start && p.whammy == 1.0f);
+		const uint8_t down[9] = {0x00, 0x00, 0x04, 0x80, 0x80, 0x80, 0x80, 0x00, 0x00};
+		CHECK(Decode(Kind::Phone, down, sizeof(down), &memory, &p) && p.strum_down && !p.strum_up);
+		const uint8_t held[9] = {0x00, 0x00, 0x06, 0x80, 0x80, 0x80, 0x80, 0x00, 0x00};
+		CHECK(Decode(Kind::Phone, held, sizeof(held), &memory, &p) && p.tilt && !p.left);
+		CHECK(!Decode(Kind::Phone, held, 7, &memory, &p));
 	}
 
 	// In the input source's terms: the bar all the way down is a half, as PCSX2's Guitar takes it.

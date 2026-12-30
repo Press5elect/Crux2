@@ -130,6 +130,30 @@ namespace PS5UsbPads
 		USBPAD_LOG("usb pads: guitar report %u (%u bytes): %s", o.reports_logged, static_cast<unsigned>(size), text);
 	}
 
+	/// What a PC says to a pad before it reads it. Some makers' Xbox 360 pads and guitars send only their
+	/// status until they are asked for their capabilities (Linux's xpad.c, xpad_start_input; SDL asks
+	/// too), and HID ones are told to report changes only (SET_IDLE 0: Linux's usbhid). One that
+	/// refuses is read all the same.
+	void Manager::StartReports(uint32_t slot)
+	{
+		Open& o = m_open[slot];
+		const bool xbox = o.protocol == PS5UsbPadLogic::Protocol::XInput || o.guitar == PS5GuitarLogic::Kind::Xbox360;
+		if (xbox)
+		{
+			uint8_t capabilities[20] = {};
+			const int got = m_transport->Control(o.handle, 0xc1, 0x01, 0x0100, 0, capabilities, sizeof(capabilities));
+			const auto light = PS5UsbPadLogic::XInputLightReport(slot);
+			const bool lit = m_transport->Write(o.handle, light.data(), static_cast<uint32_t>(light.size()));
+			USBPAD_LOG("usb pads: player %u: start request %d (subtype %02x), light %s", slot + 5, got, got > 3 ? capabilities[1] : 0,
+				lit ? "set" : "not taken");
+		}
+		else if (o.protocol != PS5UsbPadLogic::Protocol::DualShock3)
+		{
+			const int got = m_transport->Control(o.handle, TO_INTERFACE_OUT, 0x0a, 0, o.interface_number, nullptr, 0);
+			USBPAD_LOG("usb pads: player %u: SET_IDLE %d", slot + 5, got);
+		}
+	}
+
 	Manager::~Manager()
 	{
 		Stop();
@@ -317,6 +341,7 @@ namespace PS5UsbPads
 			USBPAD_LOG("usb pads: %04x:%04x (%s) is player %u, %s, %u buttons", d.vendor, d.product,
 				d.name.empty() ? "no name" : d.name.c_str(), slot + 5, kind,
 				protocol == PS5UsbPadLogic::Protocol::Hid ? o.layout.button_count : 15u);
+			StartReports(slot);
 
 			std::lock_guard lock(m_mutex);
 			Slot& s = m_slots[slot];
@@ -388,6 +413,21 @@ namespace PS5UsbPads
 			}
 			if (!o.used)
 				continue;
+
+			if (o.opened_at < 0.0)
+				o.opened_at = now_s;
+			if (changed && !o.input_seen)
+			{
+				o.input_seen = true;
+				USBPAD_LOG("usb pads: player %u: the first input came after %.1f s", i + 5, now_s - o.opened_at);
+			}
+			if (!o.input_seen && !o.started_again && now_s - o.opened_at >= SILENT_SECONDS)
+			{
+				o.started_again = true;
+				USBPAD_LOG("usb pads: player %u: no input in %.0f s (nothing pressed, or a silent pad); %s", i + 5, SILENT_SECONDS,
+					m_transport->ReadState(o.handle).c_str());
+				StartReports(i);
+			}
 
 			std::array<uint8_t, 2> rumble;
 			{

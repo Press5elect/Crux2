@@ -156,6 +156,12 @@ namespace PS5UsbPadLogic
 		return {0x00, 0x08, 0x00, large, small, 0x00, 0x00, 0x00};
 	}
 
+	/// The report that lights a player's quarter of the ring (player from 0), as a PC sends it.
+	inline std::array<uint8_t, 3> XInputLightReport(uint32_t player)
+	{
+		return {0x01, 0x03, static_cast<uint8_t>(0x06 + (player & 3))};
+	}
+
 	// ---------------------------------------------------------------- DualShock 3 / SIXAXIS
 
 	inline bool IsDualShock3(uint16_t vendor, uint16_t product)

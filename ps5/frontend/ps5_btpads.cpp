@@ -279,6 +279,8 @@ namespace PS5BtPads
 					TellCabled();
 			}
 
+			std::string ReadState(int handle) override { return IsOurs(handle) ? std::string() : m_usb->ReadState(handle); }
+
 		private:
 			struct Pad
 			{

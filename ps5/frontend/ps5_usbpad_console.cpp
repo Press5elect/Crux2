@@ -607,6 +607,11 @@ namespace PS5UsbPads
 					m_usbd.Close(handle);
 			}
 
+			std::string ReadState(int handle) override
+			{
+				return (handle & UGEN) ? m_ugen.ReadState(handle & ~UGEN) : m_usbd.ReadState(handle);
+			}
+
 		private:
 			bool StartUsbd()
 			{
