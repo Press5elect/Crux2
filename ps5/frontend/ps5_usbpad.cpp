@@ -130,6 +130,30 @@ namespace PS5UsbPads
 		USBPAD_LOG("usb pads: guitar report %u (%u bytes): %s", o.reports_logged, static_cast<unsigned>(size), text);
 	}
 
+	/// What a PC says to a pad before it reads it. Some makers' Xbox 360 pads and guitars send only their
+	/// status until they are asked for their capabilities (Linux's xpad.c, xpad_start_input; SDL asks
+	/// too), and HID ones are told to report changes only (SET_IDLE 0: Linux's usbhid). One that
+	/// refuses is read all the same.
+	void Manager::StartReports(uint32_t slot)
+	{
+		Open& o = m_open[slot];
+		const bool xbox = o.protocol == PS5UsbPadLogic::Protocol::XInput || o.guitar == PS5GuitarLogic::Kind::Xbox360;
+		if (xbox)
+		{
+			uint8_t capabilities[20] = {};
+			const int got = m_transport->Control(o.handle, 0xc1, 0x01, 0x0100, 0, capabilities, sizeof(capabilities));
+			const auto light = PS5UsbPadLogic::XInputLightReport(slot);
+			const bool lit = m_transport->Write(o.handle, light.data(), static_cast<uint32_t>(light.size()));
+			USBPAD_LOG("usb pads: player %u: start request %d, light %s", slot + 5, got,
+				lit ? "set" : "not taken");
+		}
+		else if (o.protocol != PS5UsbPadLogic::Protocol::DualShock3)
+		{
+			const int got = m_transport->Control(o.handle, TO_INTERFACE_OUT, 0x0a, 0, o.interface_number, nullptr, 0);
+			USBPAD_LOG("usb pads: player %u: SET_IDLE %d", slot + 5, got);
+		}
+	}
+
 	Manager::~Manager()
 	{
 		Stop();
@@ -305,6 +329,8 @@ namespace PS5UsbPads
 			o.layout = std::move(layout);
 			o.hid = {};
 			o.guitar = guitar;
+			o.les_paul = guitar == PS5GuitarLogic::Kind::Xbox360 && PS5GuitarLogic::IsXboxEditionLesPaul(d.vendor, d.product);
+			o.waits_for_guide = guitar != PS5GuitarLogic::Kind::None && PS5GuitarLogic::WaitsForGuide(d.vendor, d.product);
 			o.interface_number = d.interface_number;
 			o.output_sent = false;
 			o.rumble_sent = o.rumble_tried = {};
@@ -317,12 +343,15 @@ namespace PS5UsbPads
 			USBPAD_LOG("usb pads: %04x:%04x (%s) is player %u, %s, %u buttons", d.vendor, d.product,
 				d.name.empty() ? "no name" : d.name.c_str(), slot + 5, kind,
 				protocol == PS5UsbPadLogic::Protocol::Hid ? o.layout.button_count : 15u);
+			StartReports(slot);
 
 			std::lock_guard lock(m_mutex);
 			Slot& s = m_slots[slot];
 			s.connected = true;
 			s.generation++;
 			s.protocol = protocol;
+			s.waits_for_guide = o.waits_for_guide;
+			s.heard = false;
 			s.name = d.name.empty() ? (protocol == PS5UsbPadLogic::Protocol::Guitar     ? "Guitar" :
 										  protocol == PS5UsbPadLogic::Protocol::XInput     ? "Xbox 360 Controller" :
 										  protocol == PS5UsbPadLogic::Protocol::DualShock3 ? "DualShock 3" :
@@ -368,6 +397,8 @@ namespace PS5UsbPads
 					PS5GuitarLogic::Guitar g;
 					if (PS5GuitarLogic::Decode(o.guitar, buffer, static_cast<size_t>(got), &o.guitar_memory, &g))
 					{
+						if (o.les_paul)
+							std::swap(g.yellow, g.blue);
 						mapped = PS5UsbPadLogic::MapGuitar(g);
 						changed = true;
 					}
@@ -389,11 +420,31 @@ namespace PS5UsbPads
 			if (!o.used)
 				continue;
 
+			if (o.opened_at < 0.0)
+				o.opened_at = now_s;
+			// (The guitar that waits for its Xbox button may say that nothing is pressed before it: not input yet.)
+			if (changed && !o.input_seen && (!o.waits_for_guide || mapped.buttons != 0))
+			{
+				o.input_seen = true;
+				USBPAD_LOG("usb pads: player %u: the first input came after %.1f s", i + 5, now_s - o.opened_at);
+			}
+			if (!o.input_seen && !o.started_again && now_s - o.opened_at >= SILENT_SECONDS)
+			{
+				o.started_again = true;
+				USBPAD_LOG("usb pads: player %u: no input in %.0f s (%s); %s", i + 5, SILENT_SECONDS,
+					o.waits_for_guide ? "this guitar's Xbox button has to be pressed once" : "nothing pressed, or a silent pad",
+					m_transport->ReadState(o.handle).c_str());
+				StartReports(i);
+			}
+
 			std::array<uint8_t, 2> rumble;
 			{
 				std::lock_guard lock(m_mutex);
 				if (changed)
+				{
 					m_slots[i].state = mapped;
+					m_slots[i].heard = o.input_seen;
+				}
 				rumble = m_rumble[i];
 			}
 			// (A write that failed is tried again when the wanted value changes or after a moment, not each

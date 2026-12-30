@@ -495,6 +495,17 @@ namespace PS5Ugen
 			m_devices.erase(it);
 		}
 
+		std::string ReadState(int handle) override
+		{
+			const Device* d = Find(handle);
+			if (!d)
+				return {};
+			char text[96];
+			std::snprintf(text, sizeof(text), "%u reports read, %d reads waiting, %u errors", d->reads_done,
+				static_cast<int>(d->pending[1]) + static_cast<int>(d->pending[2]), d->errors);
+			return text;
+		}
+
 		/// Nodes left open because their transfers would not stop (for the tests and the log).
 		size_t Stuck() const { return m_stuck.size(); }
 
@@ -528,6 +539,7 @@ namespace PS5Ugen
 			bool pending[TRANSFERS] = {};
 			bool clear_stall = false;
 			unsigned errors = 0;
+			unsigned reads_done = 0; // reports that came
 			Report queue[QUEUE];
 			int head = 0, count = 0;
 		};
@@ -759,6 +771,7 @@ namespace PS5Ugen
 					r.len = std::min(d.buf_len[t], BUF);
 					std::memcpy(r.data, d.buf[t], r.len);
 					d.count++;
+					d.reads_done++;
 				}
 				else if (status != 0 && status != ERR_CANCELLED)
 				{

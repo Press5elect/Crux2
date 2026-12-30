@@ -41,6 +41,7 @@
 #include "ps5_move_source.h"
 #include "ps5_usbpad.h"
 #include "ps5_guitar_port.h"
+#include "ps5_ui.h"
 
 #include "Config.h"
 #include "Host.h"
@@ -1352,7 +1353,9 @@ void PS5InputSource::UpdateGuide(u32 slot)
 	using PS5InputLogic::GuideButton;
 	UsbPad& usb = m_usb_pads[slot];
 	const u32 index = USB_PAD_BASE + slot;
-	const bool reported = usb.protocol != PS5UsbPadLogic::Protocol::DualShock3 || usb.state.has_pressure;
+	// (A guitar that is woken by this button: the press that wakes it is its first report, and opens no menu.)
+	const bool reported = usb.waits_for_guide ? usb.heard :
+						  (usb.protocol != PS5UsbPadLogic::Protocol::DualShock3 || usb.state.has_pressure);
 	const GuideButton::Edge edge = usb.guide.Update((usb.state.buttons & (1u << BUTTON_GUIDE)) != 0, reported);
 	if (edge == GuideButton::Edge::None)
 		return;
@@ -1377,8 +1380,12 @@ void PS5InputSource::PollUsbPads()
 			usb.generation = s.generation;
 			usb.name = s.name;
 			usb.protocol = s.protocol;
+			usb.waits_for_guide = s.waits_for_guide;
 			SetUsbConnected(slot, true);
+			if (s.waits_for_guide && !s.heard)
+				PS5UI::Toast("Press the guitar's Xbox button once. It sends nothing before that.");
 		}
+		usb.heard = s.heard;
 		if (!(s.state == usb.state))
 			ApplyUsbState(slot, s.state);
 		UpdateGuide(slot);

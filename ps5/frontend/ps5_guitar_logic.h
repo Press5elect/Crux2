@@ -16,6 +16,11 @@
 //  * Xbox 360 (subtypes 6, 7 and 11, or by ID): the pad's usual report. A B X Y LB are green, red,
 //    yellow, blue, orange; the whammy is the right stick's X from its lowest value, the tilt its Y.
 //  * PS4 and PS5: 64 bytes with id 1; frets, whammy and tilt have bytes of their own.
+//  * Phone: a CRKD Les Paul Xbox edition on its phone position (0351:5500), 9 bytes without an id, as
+//    captured by an owner (github.com/nathanlong85/ps2-controller-adapter): buttons 1, 2, 5, 4 and 7 are
+//    green, red, yellow, blue and orange, the strum is the hat, held up is the hat's left, the whammy
+//    is byte 7. Another owner's log (issue 42) has the Xbox button as button 13, and the whammy in
+//    byte 5: 0x80 until that button was pressed once, then from 0. Both bytes are read.
 
 #pragma once
 
@@ -34,6 +39,7 @@ namespace PS5GuitarLogic
 		Xbox360,
 		Ps4,
 		Ps5,
+		Phone,
 	};
 
 	struct Guitar
@@ -49,6 +55,7 @@ namespace PS5GuitarLogic
 	struct Memory
 	{
 		bool tilt = false;
+		bool bar_awake = false; // Phone: byte 5 has left the middle it is in before the guitar is woken
 	};
 
 	/// A guitar's kind by its USB IDs; `xbox_subtype` is the Xbox 360 interface's (0: not known).
@@ -69,6 +76,7 @@ namespace PS5GuitarLogic
 			{0x1430, 0x4748, Kind::Xbox360}, {0x1bad, 0x0002, Kind::Xbox360}, {0x0738, 0x9806, Kind::Xbox360}, //
 			{0x0738, 0x8261, Kind::Ps4}, {0x0e6f, 0x0173, Kind::Ps4}, {0x0e6f, 0x024a, Kind::Ps4}, //
 			{0x3651, 0x1500, Kind::Ps4}, {0x3651, 0x5500, Kind::Ps4}, // CRKD
+			{0x0351, 0x5500, Kind::Phone}, // CRKD Les Paul, the Xbox edition on its phone position
 			{0x0e6f, 0x0249, Kind::Ps5}, {0x3651, 0x1600, Kind::Ps5}, {0x3651, 0x5600, Kind::Ps5}, //
 		};
 		if (xbox360_interface && (xbox_subtype == 0x06 || xbox_subtype == 0x07 || xbox_subtype == 0x0b))
@@ -79,8 +87,20 @@ namespace PS5GuitarLogic
 			return Kind::None;
 		if ((it->kind == Kind::Ps4 || it->kind == Kind::Ps5) && !has_report_ids)
 			return Kind::None;
+		if (it->kind == Kind::Phone && has_report_ids)
+			return Kind::None;
 		return it->kind;
 	}
+
+	/// The CRKD Les Paul Xbox edition on its PC setting, by its owner's report (issue 42): it sends no
+	/// input until its Xbox button was pressed once, and yellow is Y and blue X (0x80 and 0x40), where
+	/// the older makers' guitars have yellow on X.
+	/// On its phone setting it waits for that button too.
+	inline bool WaitsForGuide(uint16_t vendor, uint16_t product)
+	{
+		return vendor == 0x0351 && (product == 0x1000 || product == 0x5500);
+	}
+	inline bool IsXboxEditionLesPaul(uint16_t vendor, uint16_t product) { return vendor == 0x0351 && product == 0x1000; }
 
 	inline const char* KindName(Kind kind)
 	{
@@ -91,6 +111,7 @@ namespace PS5GuitarLogic
 			case Kind::Xbox360: return "Xbox 360 guitar";
 			case Kind::Ps4: return "PS4 guitar";
 			case Kind::Ps5: return "PS5 guitar";
+			case Kind::Phone: return "guitar in its phone mode";
 			default: return "not a guitar";
 		}
 	}
@@ -204,6 +225,26 @@ namespace PS5GuitarLogic
 				g.tilt = detail::Tilt(d[extra + 1], 0xa0, 0x80, memory);
 				detail::Frets(d[extra + 2], &g); // the upper frets
 				detail::Frets(d[extra + 3], &g); // and the lower ones
+				break;
+			}
+			case Kind::Phone:
+			{
+				if (size < 8)
+					return false;
+				const uint8_t hat = d[2] & 0x0f;
+				g.green = d[0] & 0x01;
+				g.red = d[0] & 0x02;
+				g.blue = d[0] & 0x08;
+				g.yellow = d[0] & 0x10;
+				g.orange = d[0] & 0x40;
+				g.select = d[1] & 0x04;
+				g.start = d[1] & 0x08;
+				g.home = d[1] & 0x10;
+				g.strum_up = hat == 0;
+				g.strum_down = hat == 4;
+				g.tilt = hat == 6;
+				memory->bar_awake |= d[5] < 0x40;
+				g.whammy = std::max(detail::Travel(d[7], 0, 0xff), memory->bar_awake ? detail::Travel(d[5], 0, 0xff) : 0.0f);
 				break;
 			}
 			default: return false;
