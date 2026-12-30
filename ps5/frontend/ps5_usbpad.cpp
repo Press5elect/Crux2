@@ -330,6 +330,7 @@ namespace PS5UsbPads
 			o.hid = {};
 			o.guitar = guitar;
 			o.les_paul = guitar == PS5GuitarLogic::Kind::Xbox360 && PS5GuitarLogic::IsXboxEditionLesPaul(d.vendor, d.product);
+			o.waits_for_guide = guitar != PS5GuitarLogic::Kind::None && PS5GuitarLogic::WaitsForGuide(d.vendor, d.product);
 			o.interface_number = d.interface_number;
 			o.output_sent = false;
 			o.rumble_sent = o.rumble_tried = {};
@@ -349,7 +350,7 @@ namespace PS5UsbPads
 			s.connected = true;
 			s.generation++;
 			s.protocol = protocol;
-			s.waits_for_guide = o.les_paul;
+			s.waits_for_guide = o.waits_for_guide;
 			s.heard = false;
 			s.name = d.name.empty() ? (protocol == PS5UsbPadLogic::Protocol::Guitar     ? "Guitar" :
 										  protocol == PS5UsbPadLogic::Protocol::XInput     ? "Xbox 360 Controller" :
@@ -421,7 +422,8 @@ namespace PS5UsbPads
 
 			if (o.opened_at < 0.0)
 				o.opened_at = now_s;
-			if (changed && !o.input_seen)
+			// (The guitar that waits for its Xbox button may say that nothing is pressed before it: not input yet.)
+			if (changed && !o.input_seen && (!o.waits_for_guide || mapped.buttons != 0))
 			{
 				o.input_seen = true;
 				USBPAD_LOG("usb pads: player %u: the first input came after %.1f s", i + 5, now_s - o.opened_at);
@@ -430,7 +432,7 @@ namespace PS5UsbPads
 			{
 				o.started_again = true;
 				USBPAD_LOG("usb pads: player %u: no input in %.0f s (%s); %s", i + 5, SILENT_SECONDS,
-					o.les_paul ? "this guitar's Xbox button has to be pressed once" : "nothing pressed, or a silent pad",
+					o.waits_for_guide ? "this guitar's Xbox button has to be pressed once" : "nothing pressed, or a silent pad",
 					m_transport->ReadState(o.handle).c_str());
 				StartReports(i);
 			}
@@ -441,7 +443,7 @@ namespace PS5UsbPads
 				if (changed)
 				{
 					m_slots[i].state = mapped;
-					m_slots[i].heard = true;
+					m_slots[i].heard = o.input_seen;
 				}
 				rumble = m_rumble[i];
 			}

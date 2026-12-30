@@ -610,6 +610,38 @@ static void SilentGuitar()
 	CHECK(o.Get(0).heard && o.Get(0).state.buttons == ((1u << PS5UsbPadLogic::SDL_WEST) | (1u << PS5UsbPadLogic::SDL_DPAD_DOWN)));
 	o.Stop();
 
+	// The phone setting, as issue 42's log has it: an idle report at once, the Xbox button, the bar, a strum.
+	Reset();
+	FakeDevice& p = AddHid("/dev/ugen0.4");
+	p.vid = 0x0351;
+	p.pid = 0x5500;
+	const uint8_t plain[] = {0x05, 0x01, 0x09, 0x05, 0xa1, 0x01, 0x05, 0x09, 0x19, 0x01, 0x29, 0x08, 0x15, 0x00, 0x25, 0x01, 0x75, 0x01,
+		0x95, 0x08, 0x81, 0x02, 0xc0}; // no report ids
+	p.report_desc.assign(plain, plain + sizeof(plain));
+	PS5UsbPads::Manager q;
+	CHECK(q.Start(std::make_unique<Transport>(FakeOps(), Log), false));
+	double at = 0.0;
+	const auto send = [&](std::vector<uint8_t> report) {
+		p.reports.push_back(std::move(report));
+		q.PollOnce(at += 0.1, 0);
+		return q.Get(0);
+	};
+	q.PollOnce(0.0, 0);
+	PS5UsbPads::Slot now = send({0x00, 0x00, 0x0f, 0x80, 0x80, 0x80, 0x80, 0x00, 0x00});
+	CHECK(now.connected && now.protocol == PS5UsbPadLogic::Protocol::Guitar && now.waits_for_guide && !now.heard);
+	CHECK(now.state.axes[PS5UsbPadLogic::SDL_AXIS_RIGHT_TRIGGER] == 0.0f); // the bar's middle before it wakes is no travel
+	now = send({0x00, 0x10, 0x0f, 0x80, 0x80, 0x00, 0x80, 0x00, 0x00});
+	CHECK(now.heard && now.state.buttons == (1u << PS5UsbPadLogic::SDL_GUIDE));
+	now = send({0x00, 0x00, 0x0f, 0x80, 0x80, 0x18, 0x80, 0x00, 0x00});
+	CHECK(now.heard && now.state.buttons == 0 && now.state.axes[PS5UsbPadLogic::SDL_AXIS_RIGHT_TRIGGER] > 0.04f);
+	now = send({0x00, 0x00, 0x0f, 0x80, 0x80, 0xff, 0x80, 0x00, 0x00});
+	CHECK(now.state.axes[PS5UsbPadLogic::SDL_AXIS_RIGHT_TRIGGER] == 0.5f);
+	now = send({0x58, 0x00, 0x04, 0x80, 0x80, 0x00, 0x80, 0x00, 0x00});
+	CHECK(now.state.axes[PS5UsbPadLogic::SDL_AXIS_RIGHT_TRIGGER] == 0.0f);
+	CHECK(now.state.buttons == ((1u << PS5UsbPadLogic::SDL_LEFT_SHOULDER) | (1u << PS5UsbPadLogic::SDL_WEST) |
+								   (1u << PS5UsbPadLogic::SDL_NORTH) | (1u << PS5UsbPadLogic::SDL_DPAD_DOWN)));
+	q.Stop();
+
 	// One that stays silent is asked once more, not for ever.
 	Reset();
 	FakeDevice& y = AddX360("/dev/ugen0.4");

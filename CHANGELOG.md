@@ -14,7 +14,8 @@ not shown). The full notes of each published release are in
 - Fixed: the CRKD Les Paul, Xbox edition, on its PC setting (issue 42): Crux2 says to press the guitar's Xbox button
   once, since it sends nothing before that, and yellow and blue are no longer swapped. USB guitars and Xbox 360 type
   controllers are also asked to start, as a PC asks them.
-- Added: the same guitar's phone setting (0351:5500) is read as a guitar. Not seen working yet.
+- Added: the same guitar's phone setting (0351:5500) is read as a guitar: frets, strum and Start play in a game.
+  Its Xbox button (quick menu) and whammy bar are read too, not tried on a console yet.
 
 ## v1.0.31 (2026-12-29)
 

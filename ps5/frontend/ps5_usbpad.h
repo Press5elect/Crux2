@@ -135,6 +135,7 @@ namespace PS5UsbPads
 			PS5UsbPadLogic::HidState hid;
 			PS5GuitarLogic::Kind guitar = PS5GuitarLogic::Kind::None;
 			PS5GuitarLogic::Memory guitar_memory;
+			bool waits_for_guide = false; // PS5GuitarLogic::WaitsForGuide
 			bool les_paul = false; // PS5GuitarLogic::IsXboxEditionLesPaul
 			std::vector<uint8_t> last_report; // a guitar's, for the log
 			uint32_t reports_logged = 0;

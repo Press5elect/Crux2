@@ -99,7 +99,7 @@ item is done or something new is learned; delete what no longer applies.
   the skin sheets (shots 71-*) against the television; Change disc from an image to the drive's disc
   and back, and from the drive to an image; L3 in the quick menu on a game's own value.
 - USB controllers: a DualShock 3 works on a console over its cable (build 190, boot log of 2026-12-29), read
-  through the ugen nodes; Xbox 360 pads, generic ones, guitars and drums have not been seen there.
+  through the ugen nodes; guitars: issue 42 below. Xbox 360 pads, generic ones and drums have not been seen there.
 - PS3 controllers by Bluetooth (`ps5_btpads.cpp`, `bluetooth/`; `[PS5] BluetoothPads`, off): pairing, connecting,
   buttons, rumble and the PS button (quick menu) work on a console with an RTL8761B adapter (build 192, boot log of
   2026-12-29: 9 drains in 5 s of play, 171 with build 190, and no 6144x6144 copies). To check:
@@ -112,14 +112,14 @@ item is done or something new is learned; delete what no longer applies.
   whole travel, the tilt, Start and Select; that the first strum in a game puts it on port 1, and that
   unplugging it or closing the game gives the port back. The boot log has the guitar's first reports
   ("usb pads: guitar report").
-- Issue 42 (CRKD Les Paul, Xbox edition, firmware 3.2.0), by its owner on a console with build 2f9a060: on PC
-  (0351:1000) by cable, and through its receiver, it plays once its Xbox button was pressed; before that it sends
-  four status reports only, on Windows too. Its yellow and blue are the other way round than the older makers'
-  (measured on Windows): swapped for 0351:1000 alone; 0351:2000 and 3651:1000 may need the same. To check: the
-  colours, the message to press Xbox, that this first press opens no quick menu, and the port taken by the first
-  strum. Not known: whether the start request (0xC1/0x01/0x0100, the light) matters at all, as v1.0.31 was not
-  tried with the Xbox button. Every Xbox 360 pad gets the request, so one of those is to be tried.
-  On its phone setting (0351:5500) one idle report came and then nothing in 9.6 s (SET_IDLE refused); not explained.
+- Issue 42 (CRKD Les Paul, Xbox edition, firmware 3.2.0), by its owner on a console with build 418776f: the PC
+  setting (0351:1000) works by cable and through its receiver: the message to press Xbox, no quick menu from that
+  press, port 1 taken by the first strum and given back on unplugging, all five colours. The phone setting
+  (0351:5500) waits for the Xbox button too, then plays (all five colours not checked). Since that build its Xbox
+  button and its whammy (byte 5, seen only from 0 to 0x18 in the log) are read, and the same message is shown: to check.
+  Its Xbox setting (0351:1300, class ff but not the Xbox 360 protocol) and 0351:4161 are not read. Not known: whether
+  0351:2000 and 3651:1000 have yellow and blue the other way round as well, and whether the start request
+  (0xC1/0x01/0x0100, the light) matters. Every Xbox 360 pad gets the request, so one of those is to be tried.
 - The console's trophy notifications were written anew (`ps5_notify.cpp`, `notify_relay.c`): to check,
   one achievement earned (its notification, picture and sound) and the "notify:" lines of the boot log.
 - VRR has not been tried on a TV that has it.
