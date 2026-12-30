@@ -90,6 +90,11 @@ namespace PS5GuitarLogic
 		return it->kind;
 	}
 
+	/// The CRKD Les Paul Xbox edition on its PC setting, by its owner's report (issue 42): it sends no
+	/// input until its Xbox button was pressed once, and yellow is Y and blue X (0x80 and 0x40), where
+	/// the older makers' guitars have yellow on X.
+	inline bool IsXboxEditionLesPaul(uint16_t vendor, uint16_t product) { return vendor == 0x0351 && product == 0x1000; }
+
 	inline const char* KindName(Kind kind)
 	{
 		switch (kind)

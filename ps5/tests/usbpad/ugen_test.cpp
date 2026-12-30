@@ -579,7 +579,7 @@ static void SilentGuitar()
 	std::vector<uint8_t> green(20, 0);
 	green[1] = 0x14;
 	green[2] = 0x02; // strum down
-	green[3] = 0x10;
+	green[3] = 0x10 | 0x80; // green, and what is yellow on this one
 	x.reports.push_back(green);
 	PS5UsbPads::Manager m;
 	CHECK(m.Start(std::make_unique<Transport>(FakeOps(), Log), false));
@@ -589,10 +589,26 @@ static void SilentGuitar()
 	CHECK(!x.writes.empty() && x.writes[0] == (std::vector<uint8_t>{0x01, 0x03, 0x06}));
 	const PS5UsbPads::Slot s = m.Get(0);
 	CHECK(s.connected && s.protocol == PS5UsbPadLogic::Protocol::Guitar);
-	CHECK(s.state.buttons == ((1u << PS5UsbPadLogic::SDL_SOUTH) | (1u << PS5UsbPadLogic::SDL_DPAD_DOWN)));
+	CHECK(s.waits_for_guide && s.heard);
+	CHECK(s.state.buttons == ((1u << PS5UsbPadLogic::SDL_SOUTH) | (1u << PS5UsbPadLogic::SDL_NORTH) | (1u << PS5UsbPadLogic::SDL_DPAD_DOWN)));
 	m.PollOnce(20.0, 0);
 	CHECK(x.starts == 1); // it answered: not asked again
 	m.Stop();
+
+	// Another guitar with the same report: yellow is the other bit, and no button wakes it.
+	Reset();
+	FakeDevice& z = AddX360("/dev/ugen0.4");
+	z.vid = 0x1430;
+	z.pid = 0x4748;
+	PS5UsbPads::Manager o;
+	CHECK(o.Start(std::make_unique<Transport>(FakeOps(), Log), false));
+	o.PollOnce(0.0, 0);
+	CHECK(o.Get(0).connected && !o.Get(0).waits_for_guide && !o.Get(0).heard);
+	green[3] = 0x80;
+	z.reports.push_back(green);
+	o.PollOnce(0.1, 0);
+	CHECK(o.Get(0).heard && o.Get(0).state.buttons == ((1u << PS5UsbPadLogic::SDL_WEST) | (1u << PS5UsbPadLogic::SDL_DPAD_DOWN)));
+	o.Stop();
 
 	// One that stays silent is asked once more, not for ever.
 	Reset();

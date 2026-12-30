@@ -89,6 +89,8 @@ namespace PS5UsbPads
 		uint32_t generation = 0; // changes each time another pad takes the slot
 		std::string name;
 		PS5UsbPadLogic::Protocol protocol = PS5UsbPadLogic::Protocol::None;
+		bool waits_for_guide = false; // it sends nothing until its Xbox button was pressed once
+		bool heard = false; // input has come from it
 		PS5UsbPadLogic::MappedPad state;
 	};
 
@@ -133,6 +135,7 @@ namespace PS5UsbPads
 			PS5UsbPadLogic::HidState hid;
 			PS5GuitarLogic::Kind guitar = PS5GuitarLogic::Kind::None;
 			PS5GuitarLogic::Memory guitar_memory;
+			bool les_paul = false; // PS5GuitarLogic::IsXboxEditionLesPaul
 			std::vector<uint8_t> last_report; // a guitar's, for the log
 			uint32_t reports_logged = 0;
 			bool input_seen = false; // a report with input in it came

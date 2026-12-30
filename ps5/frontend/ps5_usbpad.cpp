@@ -144,7 +144,7 @@ namespace PS5UsbPads
 			const int got = m_transport->Control(o.handle, 0xc1, 0x01, 0x0100, 0, capabilities, sizeof(capabilities));
 			const auto light = PS5UsbPadLogic::XInputLightReport(slot);
 			const bool lit = m_transport->Write(o.handle, light.data(), static_cast<uint32_t>(light.size()));
-			USBPAD_LOG("usb pads: player %u: start request %d (subtype %02x), light %s", slot + 5, got, got > 3 ? capabilities[1] : 0,
+			USBPAD_LOG("usb pads: player %u: start request %d, light %s", slot + 5, got,
 				lit ? "set" : "not taken");
 		}
 		else if (o.protocol != PS5UsbPadLogic::Protocol::DualShock3)
@@ -329,6 +329,7 @@ namespace PS5UsbPads
 			o.layout = std::move(layout);
 			o.hid = {};
 			o.guitar = guitar;
+			o.les_paul = guitar == PS5GuitarLogic::Kind::Xbox360 && PS5GuitarLogic::IsXboxEditionLesPaul(d.vendor, d.product);
 			o.interface_number = d.interface_number;
 			o.output_sent = false;
 			o.rumble_sent = o.rumble_tried = {};
@@ -348,6 +349,8 @@ namespace PS5UsbPads
 			s.connected = true;
 			s.generation++;
 			s.protocol = protocol;
+			s.waits_for_guide = o.les_paul;
+			s.heard = false;
 			s.name = d.name.empty() ? (protocol == PS5UsbPadLogic::Protocol::Guitar     ? "Guitar" :
 										  protocol == PS5UsbPadLogic::Protocol::XInput     ? "Xbox 360 Controller" :
 										  protocol == PS5UsbPadLogic::Protocol::DualShock3 ? "DualShock 3" :
@@ -393,6 +396,8 @@ namespace PS5UsbPads
 					PS5GuitarLogic::Guitar g;
 					if (PS5GuitarLogic::Decode(o.guitar, buffer, static_cast<size_t>(got), &o.guitar_memory, &g))
 					{
+						if (o.les_paul)
+							std::swap(g.yellow, g.blue);
 						mapped = PS5UsbPadLogic::MapGuitar(g);
 						changed = true;
 					}
@@ -424,7 +429,8 @@ namespace PS5UsbPads
 			if (!o.input_seen && !o.started_again && now_s - o.opened_at >= SILENT_SECONDS)
 			{
 				o.started_again = true;
-				USBPAD_LOG("usb pads: player %u: no input in %.0f s (nothing pressed, or a silent pad); %s", i + 5, SILENT_SECONDS,
+				USBPAD_LOG("usb pads: player %u: no input in %.0f s (%s); %s", i + 5, SILENT_SECONDS,
+					o.les_paul ? "this guitar's Xbox button has to be pressed once" : "nothing pressed, or a silent pad",
 					m_transport->ReadState(o.handle).c_str());
 				StartReports(i);
 			}
@@ -433,7 +439,10 @@ namespace PS5UsbPads
 			{
 				std::lock_guard lock(m_mutex);
 				if (changed)
+				{
 					m_slots[i].state = mapped;
+					m_slots[i].heard = true;
+				}
 				rumble = m_rumble[i];
 			}
 			// (A write that failed is tried again when the wanted value changes or after a moment, not each

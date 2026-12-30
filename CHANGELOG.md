@@ -11,9 +11,10 @@ not shown). The full notes of each published release are in
 - Added: the first game fix of Crux2's own, a patch for SCES-53247 (CRC CBBC2E7F): 60 fps at the right game speed,
   480p progressive, no interlacing, no blur. Off by default: turn it on under Patches and cheats on the game's page
   and start the game afresh. It comes from GitHub by itself; no new version of Crux2 is needed.
-- Fixed: USB guitars and Xbox 360 type controllers that were found but sent no buttons (a CRKD Les Paul, Xbox
-  edition, on its PC setting: issue 42) are now asked to start, as a PC asks them. Not tried with the guitar yet.
-- Added: the same guitar's phone setting (0351:5500) is read as a guitar. Not tried with the guitar yet.
+- Fixed: the CRKD Les Paul, Xbox edition, on its PC setting (issue 42): Crux2 says to press the guitar's Xbox button
+  once, since it sends nothing before that, and yellow and blue are no longer swapped. USB guitars and Xbox 360 type
+  controllers are also asked to start, as a PC asks them.
+- Added: the same guitar's phone setting (0351:5500) is read as a guitar. Not seen working yet.
 
 ## v1.0.31 (2026-12-29)
 

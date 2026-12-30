@@ -123,6 +123,8 @@ private:
 		std::string name;
 		PS5UsbPadLogic::Protocol protocol = PS5UsbPadLogic::Protocol::None;
 		PS5UsbPadLogic::MappedPad state;
+		bool waits_for_guide = false; // PS5UsbPads::Slot's
+		bool heard = false;
 		PS5InputLogic::GuideButton guide; // the PS button, which does as Options
 	};
 
