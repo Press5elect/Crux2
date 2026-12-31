@@ -13,7 +13,7 @@ to do next. Rewrite it in place at the next handover.
 - PCSX2 at the pin `a06903e` plus `ps5/patches/pcsx2/ps5.patch`, which applies to a fresh checkout at the pin. The
   owner keeps the pin so that the profile need not be trained again.
   RADV from Mesa `22445b4` (`radv-crux2`, patches to 0028), RTE `f562643`, profile `406b1522964e`.
-- Last build: release v1.0.32 (identity `dc69018e464dfb75`, build 221, commit `886ec7d`), prepared 2026-12-31:
+- Last build: release v1.0.32 (second build: identity `dc69018e464dfb75`, build 225, commit `f0cbd7b`; the first, `886ec7d`, had a changelog with gaps and is not to be published), prepared 2026-12-31:
   `dist/release-v1.0.32/`, notes in [`../releases/v1.0.32.md`](../releases/v1.0.32.md). Its code ran on a console for 26 minutes
   in the developer build `33950ddf6e9597c2`; the release build itself has not. The recomp kit needs the PS5_Crux2Recomp patches rebased on PS2Recomp `d21b8ac`, which are not on that
   repository's main: take them from an earlier kit's `recomp/runner/` (`CRUX2_RECOMP_DIR`). A failed attempt leaves

@@ -8,19 +8,29 @@ not shown). The full notes of each published release are in
 
 ## v1.0.32 (2026-12-31)
 
-- Added: ubershaders, against the stutter when an effect appears for the first time: such a draw is shown at once
-  with one general shader and its own is compiled in the background, so the game no longer waits for it. On by
-  default (Settings, System, PlayStation 5, Ubershaders; restart Crux2 after a change). The very first start
-  compiles that shader's parts while you are in the menus; later starts have them at once.
-- Fixed: Fast Shader Compilation could keep the quickly built, slower shaders in use after the optimised ones were ready, which cost GPU time.
+- Added: **Ubershaders** (Settings > System > PlayStation 5, on; restart Crux2 after a change), against the stutter
+  when an effect appears for the first time: it is drawn at once with one general shader while its own is compiled in
+  the background, so the game no longer waits. On a console with every saved shader deleted, 762 new effects in four
+  games were drawn without a wait. The general shader takes more of the graphics chip until an effect's own is ready.
+- Changed: the first start after this update prepares the general shader, about 14 seconds in the background: stay in
+  the menus that long. Later starts have it at once. The graphics driver also compiles its saved shaders once more.
+- Changed: the shaders a game is known to need are prepared in the background when it starts. Until now that took up
+  to 3 ms of each frame until they were done.
+- Changed: a game's saved list of shaders no longer holds the same one several times.
+- Fixed: Fast Shader Compilation could keep the quickly built, slower shaders in use after the optimised ones were
+  ready, which cost time on the graphics chip. This helps with Ubershaders off too.
 - Added: the first game fix of Crux2's own, a patch for SCES-53247 (CRC CBBC2E7F): 60 fps at the right game speed,
   480p progressive, no interlacing, no blur. Off by default: turn it on under Patches and cheats on the game's page
-  and start the game afresh. It comes from GitHub by itself; no new version of Crux2 is needed.
-- Fixed: the CRKD Les Paul, Xbox edition, on its PC setting (issue 42): Crux2 says to press the guitar's Xbox button
-  once, since it sends nothing before that, and yellow and blue are no longer swapped. USB guitars and Xbox 360 type
-  controllers are also asked to start, as a PC asks them.
-- Added: the same guitar's phone setting (0351:5500) is read as a guitar: frets, strum and Start play in a game.
-  Its Xbox button (quick menu) and whammy bar are read too, not tried on a console yet.
+  and start the game afresh.
+- Fixed: the CRKD Les Paul, Xbox edition, on its PC setting (0351:1000, issue 42): Crux2 says to press the guitar's
+  Xbox button once, since it sends nothing before that; that press opens no quick menu; and yellow and blue are no
+  longer swapped. By cable and through its receiver.
+- Added: the same guitar's phone setting (0351:5500) is read as a guitar: frets, strum and Start play in a game. Its
+  Xbox button (quick menu) and whammy bar are read too, not tried on a console yet.
+- Changed: USB guitars and controllers are asked to start, as a PC asks them, and once more after ten seconds without
+  input. Xbox 360 type ones also get their player light. Not tried with a wired Xbox 360 controller yet.
+- Added: the boot log says how many effects were drawn at once and compiled behind, how many optimised shaders are in
+  use, and how the reading of a USB controller goes.
 
 ## v1.0.31 (2026-12-29)
 
