@@ -765,9 +765,9 @@ drop: the draw thread, not the GPU, is where to look.
   the title does not try that one again in that game.
 - The wait's `s_sleep 0xffff` is right: from GFX10 on, leaving the lock wakes the waiting waves (Mesa's POPS notes).
 
-## Ubershaders (2026-12-31): tested on the PC, not on a console
+## Ubershaders (2026-12-31): on by default, two console runs
 
-- `[PS5] UberShaders` (System, PlayStation 5), off by default, read when the graphics device is made. `GSDeviceVK_Uber.cpp`: a
+- `[PS5] UberShaders` (System, PlayStation 5), on by default (the owner's rule: what works on the console), read when the graphics device is made. `GSDeviceVK_Uber.cpp`: a
   draw whose pipeline is not there is drawn at once with `tfx_uber.glsl`, which is `tfx.glsl`'s pixel shader with the selector read
   from push constants; its own pipeline is compiled on a thread and takes over. The general pipeline is put together from
   parts made in advance (`VK_EXT_graphics_pipeline_library`): vertices, pixel shader (a kind, by target format and
@@ -789,9 +789,15 @@ drop: the draw thread, not the GPU, is where to look.
   with its four bytes of padding, which a copy does not keep, so a pipeline compiled behind was often not found to be the draw's that asked. The draw stayed with
   the general shader (52 of 94 effects in a run on the PC; none since it is compared by its fields). Fast Shader Compilation's thread hands
   its pipelines over the same way: there the optimised one was thrown away and the quick one stayed. The saved lists held doubles
-  for the same reason (695 of which 236 different). How much GPU time it gives back is not measured on a console yet: the log says at the end how many are "still with the general shader" and
+  for the same reason (695 of which 236 different). The log says at the end how many are "still with the general shader" and
   how many optimised ones are "in use".
-- **To check on a console**: that it stutters less (delete the cache folder's `vulkan_*` files and `pipelines` to compare from nothing); the picture; how much more GPU time
+- **On a console with that repaired** (2026-12-31, build 262970c37f1856f0): SCES-53247 at 7x, 3.5 minutes with ubershaders: 100% speed, under 95% for 3 s,
+  no stretch with the GPU full; none left with the general shader. 3.2 minutes without: 99%, 4 s, 10 of 10 optimised pipelines in use. SLUS-21376 at 6x, 4.4 minutes with: 99%, 3 s.
+  Only 3 effects were new in these runs (the rest came from the games' lists), so a game never played before is still to be seen with this build.
+  The GPU's share is in the log only for slow seconds: how much lower it is at full speed is not known.
+- **The parts on three threads** (after those runs, not on a console yet): two helpers take from the parts thread's list while no game runs; they stop when one starts. On the PC
+  4.6 s become 2.2 to 2.7 s; the console took 16.1 s with one. The start-up line says how many the helpers made.
+- **To check on a console**: a game never played before; that it stutters less (delete the cache folder's `vulkan_*` files and `pipelines` to compare from nothing); how much more GPU time
   the general shader takes at a high resolution while it is in use; how long the first start's compiling takes; the log's
   `ubershaders:` lines (drawn at once, compiled behind, waited). Turning it on changes the pipeline layout, so the driver
   compiles its cached shaders once more.

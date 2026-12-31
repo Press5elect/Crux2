@@ -418,7 +418,7 @@ void PS5Host::SetReleaseDefaults(SettingsInterface& si, bool only_missing)
 	// The console.
 	b("PS5", "ThreadPriorities", false);
 	b("PS5", "FastPipelines", true);
-	b("PS5", "UberShaders", false); // new draws with a general shader until their own is compiled (not tried on a console yet)
+	b("PS5", "UberShaders", true); // new draws with a general shader until their own is compiled (on since the owner's console runs of 2026-12-31)
 	b("PS5", "ThreadedRecording", true);
 	b("PS5", "StreamZero", true); // the driver clears new graphics memory with streaming writes (on since the owner's console runs of 2026-11-16)
 	b("PS5", "DriverCoreFree", true); // the rest of the threads kept off the driver's core (on: the owner's decision, 2026-11-22)

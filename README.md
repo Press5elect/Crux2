@@ -217,7 +217,7 @@ Turn on **Show FPS**, **Show Speed Percentages**, **Show CPU Usage** and **Show 
 - **Speed is below 100% and GS usage is high:** the graphics thread may be the limit. GS Thread Split and Threaded Graphics Driver can help in some games.
 - **Speed is below 100% and GPU usage is high:** reduce the internal resolution or use an upscaling option.
 
-Shader compilation can cause stutter the first time an effect appears. Compiled shaders are cached for later runs.
+Shader compilation can cause stutter the first time an effect appears. Compiled shaders are cached for later runs. Until a new effect's own shader is ready, a general one draws it (Ubershaders, on by default).
 
 ## Arcade support
 
