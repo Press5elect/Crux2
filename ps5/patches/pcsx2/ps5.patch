@@ -19413,7 +19413,7 @@ index ed2bc6e..3968a39 100644
  
  	Draw(config);
 diff --git a/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.h b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.h
-index f437e5b..0ca2d87 100644
+index f437e5b..fd30b1e 100644
 --- a/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.h
 +++ b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.h
 @@ -51,6 +51,10 @@ public:
@@ -19449,7 +19449,23 @@ index f437e5b..0ca2d87 100644
  
  	// Wait for a fence to be completed.
  	// Also invokes callbacks for completion.
-@@ -400,9 +412,13 @@ public:
+@@ -374,8 +386,13 @@ public:
+ 		GSHWDrawConfig::ColorMaskSelector cms;
+ 		u8 pad;
+ 
+-		__fi bool operator==(const PipelineSelector& p) const { return BitEqual(*this, p); }
+-		__fi bool operator!=(const PipelineSelector& p) const { return !BitEqual(*this, p); }
++		// Crux2: by what is in it, as the hash is. Its last four bytes are padding, which a copy need not carry over:
++		// compared bit by bit, a pipeline made on another thread was not found to be the draw's that asked for it.
++		__fi bool operator==(const PipelineSelector& p) const
++		{
++			return ps == p.ps && key == p.key && bs.key == p.bs.key && vs.key == p.vs.key && dss.key == p.dss.key && cms.key == p.cms.key;
++		}
++		__fi bool operator!=(const PipelineSelector& p) const { return !(*this == p); }
+ 
+ 		__fi PipelineSelector() { std::memset(this, 0, sizeof(*this)); }
+ 
+@@ -400,9 +417,13 @@ public:
  	{
  		NUM_TFX_DYNAMIC_OFFSETS = 2,
  		NUM_UTILITY_SAMPLERS = 1,
@@ -19463,7 +19479,7 @@ index f437e5b..0ca2d87 100644
  	};
  	enum TFX_DESCRIPTOR_SET : u32
  	{
-@@ -476,6 +492,27 @@ private:
+@@ -476,6 +497,27 @@ private:
  	std::unordered_map<GSHWDrawConfig::PSSelector, VkShaderModule, GSHWDrawConfig::PSSelectorHash>
  		m_tfx_fragment_shaders;
  	std::unordered_map<PipelineSelector, VkPipeline, PipelineSelectorHash> m_tfx_pipelines;
@@ -19491,7 +19507,7 @@ index f437e5b..0ca2d87 100644
  
  	VkRenderPass m_utility_color_render_pass_load = VK_NULL_HANDLE;
  	VkRenderPass m_utility_color_render_pass_clear = VK_NULL_HANDLE;
-@@ -489,6 +526,54 @@ private:
+@@ -489,6 +531,54 @@ private:
  	VkRenderPass m_tfx_render_pass[2][2][2][3][2][2][3][3] = {}; // [rt][ds][colclip][date][fbl][dsp][rt_op][ds_op]
  
  	std::array<VkPipeline, NUM_CAS_PIPELINES> m_cas_pipelines = {};
@@ -19546,7 +19562,7 @@ index f437e5b..0ca2d87 100644
  	VkPipeline m_imgui_pipeline = VK_NULL_HANDLE;
  
  	GSHWDrawConfig::VSConstantBuffer m_vs_cb_cache;
-@@ -509,6 +594,23 @@ private:
+@@ -509,6 +599,23 @@ private:
  
  	bool DoCAS(
  		GSTexture* sTex, GSTexture* dTex, bool sharpen_only, const std::array<u32, NUM_CAS_CONSTANTS>& constants) final;
@@ -19570,7 +19586,7 @@ index f437e5b..0ca2d87 100644
  
  	VkSampler GetSampler(GSHWDrawConfig::SamplerSelector ss);
  	void ClearSamplerCache() final;
-@@ -516,6 +618,14 @@ private:
+@@ -516,6 +623,14 @@ private:
  	VkShaderModule GetTFXVertexShader(GSHWDrawConfig::VSSelector sel);
  	VkShaderModule GetTFXFragmentShader(const GSHWDrawConfig::PSSelector& sel);
  	VkPipeline CreateTFXPipeline(const PipelineSelector& p);
@@ -19585,7 +19601,7 @@ index f437e5b..0ca2d87 100644
  	VkPipeline GetTFXPipeline(const PipelineSelector& p);
  
  	VkShaderModule GetUtilityVertexShader(const std::string& source, const char* replace_main);
-@@ -535,6 +645,8 @@ private:
+@@ -535,6 +650,8 @@ private:
  	bool CompileMergePipelines();
  	bool CompilePostProcessingPipelines();
  	bool CompileCASPipelines();
@@ -19594,7 +19610,7 @@ index f437e5b..0ca2d87 100644
  
  	bool CompileImGuiPipeline();
  	void RenderImGui();
-@@ -549,6 +661,9 @@ protected:
+@@ -549,6 +666,9 @@ protected:
  	virtual void DoStretchRect(GSTexture* sTex, const GSVector4& sRect, const GSVector4& dRect,
  		PresentShader shader, Filter filter) override;
  public:
@@ -19604,7 +19620,7 @@ index f437e5b..0ca2d87 100644
  	GSDeviceVK();
  	~GSDeviceVK() override;
  
-@@ -589,6 +704,31 @@ public:
+@@ -589,6 +709,31 @@ public:
  	bool IsPresenting() const;
  
  	bool SetGPUTimingEnabled(bool enabled) override;
@@ -19636,7 +19652,7 @@ index f437e5b..0ca2d87 100644
  	void StartGPUTiming(u32 index);
  	void EndGPUTiming(u32 index);
  	void ReadGPUTiming(u32 index);
-@@ -666,12 +806,72 @@ public:
+@@ -666,12 +811,72 @@ public:
  	void FeedbackBarrier(GSTextureVK* rt, GSTextureVK* ds, bool in_render_pass);
  	void SendHWDraw(const GSHWDrawConfig& config, GSTextureVK* draw_rt, GSTextureVK* draw_ds,
  		bool one_barrier, bool full_barrier);
@@ -19709,7 +19725,7 @@ index f437e5b..0ca2d87 100644
  	VkFormat LookupNativeFormat(GSTexture::Format format) const;
  
  	__fi VkFramebuffer GetCurrentFramebuffer() const { return m_current_framebuffer.framebuffer; }
-@@ -780,6 +980,10 @@ private:
+@@ -780,6 +985,10 @@ private:
  
  	const GSTextureVK* m_utility_texture = nullptr;
  	VkSampler m_utility_sampler = VK_NULL_HANDLE;
@@ -19722,10 +19738,10 @@ index f437e5b..0ca2d87 100644
  	PipelineLayout m_current_pipeline_layout = PipelineLayout::Undefined;
 diff --git a/pcsx2/GS/Renderers/Vulkan/GSDeviceVK_PS5.cpp b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK_PS5.cpp
 new file mode 100644
-index 0000000..fe2d296
+index 0000000..27fe0c1
 --- /dev/null
 +++ b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK_PS5.cpp
-@@ -0,0 +1,2199 @@
+@@ -0,0 +1,2201 @@
 +// Crux2 - the console's picture tools on PCSX2's Vulkan device: AMD FSR 3's optical flow for frame
 +// generation and NVIDIA Image Scaling (ps5/frontend/ps5_compute_fx.h, compute shaders), and the
 +// look: a libretro preset run as a chain of passes (ps5/frontend/ps5_slang.h and
@@ -20505,6 +20521,7 @@ index 0000000..fe2d296
 +	// Counted for the log (under mutex).
 +	u32 fast = 0, optimised = 0, failed = 0;
 +	double fast_ms = 0, optimised_ms = 0;
++	u32 swapped = 0; // (the GS thread's)
 +};
 +
 +VkPipeline GSDeviceVK::PS5CreateTFXPipelineFast(const PipelineSelector& p)
@@ -20596,6 +20613,7 @@ index 0000000..fe2d296
 +		// frame's other leftovers, once the GPU is past it.
 +		const VkPipeline quick = it->second;
 +		it->second = pipeline;
++		o->swapped++;
 +		m_frame_resources[m_current_frame].cleanup_resources.push_back([this, quick]() { vkDestroyPipeline(m_device, quick, nullptr); });
 +	}
 +	// (A line now and then: after the first 16, then every 256.)
@@ -20623,8 +20641,8 @@ index 0000000..fe2d296
 +	// (The GPU is idle here: Destroy waited for it.)
 +	for (const auto& entry : o->done)
 +		vkDestroyPipeline(m_device, entry.second, nullptr);
-+	ps5px_log("pipelines: %u built quickly (%.1f ms each on average), %u optimised behind them (%.1f ms each)", o->fast,
-+		o->fast ? o->fast_ms / o->fast : 0.0, o->optimised, o->optimised ? o->optimised_ms / o->optimised : 0.0);
++	ps5px_log("pipelines: %u built quickly (%.1f ms each on average), %u optimised behind them (%.1f ms each), %u of those in use", o->fast,
++		o->fast ? o->fast_ms / o->fast : 0.0, o->optimised, o->optimised ? o->optimised_ms / o->optimised : 0.0, o->swapped);
 +	delete o;
 +	m_ps5_optimiser = nullptr;
 +}
@@ -21927,7 +21945,7 @@ index 0000000..fe2d296
 +}
 diff --git a/pcsx2/GS/Renderers/Vulkan/GSDeviceVK_Uber.cpp b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK_Uber.cpp
 new file mode 100644
-index 0000000..36c336a
+index 0000000..c3feb1d
 --- /dev/null
 +++ b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK_Uber.cpp
 @@ -0,0 +1,783 @@
@@ -22674,8 +22692,8 @@ index 0000000..36c336a
 +{
 +	Uber* const u = m_uber;
 +	const std::lock_guard lock(u->mutex);
-+	UBER_LOG("ubershaders: {} pipelines drawn at once ({:.2f} ms each on average, {:.1f} the longest); {} compiled behind ({:.1f} ms each){}{}",
-+		u->joined, u->joined ? u->joined_ms / u->joined : 0.0, u->joined_longest, u->compiled,
++	UBER_LOG("ubershaders: {} pipelines drawn at once ({:.2f} ms each on average, {:.1f} the longest), {} of them still with the general shader; {} compiled behind ({:.1f} ms each){}{}",
++		u->joined, u->joined ? u->joined_ms / u->joined : 0.0, u->joined_longest, u->draws.size(), u->compiled,
 +		u->compiled ? u->compiled_ms / u->compiled : 0.0,
 +		(u->waited + u->waited_kind) ? fmt::format("; {} waited for their own ({} as a part was not ready)", u->waited + u->waited_kind, u->waited_kind) : std::string(),
 +		u->failed ? fmt::format("; {} failed", u->failed) : std::string());

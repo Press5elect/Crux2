@@ -10,7 +10,8 @@ not shown). The full notes of each published release are in
 
 - Added: ubershaders, against the stutter when an effect appears for the first time: such a draw is shown at once
   with one general shader and its own is compiled in the background, so the game no longer waits for it. Off by
-  default (Settings, System, PlayStation 5, Ubershaders; restart Crux2). Tested on a PC, not on a console yet.
+  default (Settings, System, PlayStation 5, Ubershaders; restart Crux2).
+- Fixed: Fast Shader Compilation could keep the quickly built, slower shaders in use after the optimised ones were ready, which cost GPU time.
 - Added: the first game fix of Crux2's own, a patch for SCES-53247 (CRC CBBC2E7F): 60 fps at the right game speed,
   480p progressive, no interlacing, no blur. Off by default: turn it on under Patches and cheats on the game's page
   and start the game afresh. It comes from GitHub by itself; no new version of Crux2 is needed.

@@ -784,6 +784,13 @@ drop: the draw thread, not the GPU, is where to look.
 - **Time lost to new effects** (the same RADV, null GPU, the PC's processor; three games, 2.5 minutes of play each at 60 a second, nothing cached, the
   save's loading left out): with Fast Shader Compilation alone 195 new effects, 17 frames that lost over 16.7 ms, the worst 312 ms; with
   ubershaders none over 16.7 ms, the worst 4.4 ms. At the very first start the parts take 5 to 8 s, and what appears until then still waits (up to 306 ms as a save loads).
+- **On a console** (2026-12-31, build 1f1db13b5d33f6a4, SCES-53247 at 7x, 4.5 minutes on and 7.2 minutes off, not the same races): 195 new effects drawn at once
+  (0.4 ms at most), none waited, no crash; but the GPU was full for 48 s with it on and 4 s off. Found: `PipelineSelector` was compared bit by bit
+  with its four bytes of padding, which a copy does not keep, so a pipeline compiled behind was often not found to be the draw's that asked. The draw stayed with
+  the general shader (52 of 94 effects in a run on the PC; none since it is compared by its fields). Fast Shader Compilation's thread hands
+  its pipelines over the same way: there the optimised one was thrown away and the quick one stayed. The saved lists held doubles
+  for the same reason (695 of which 236 different). How much GPU time it gives back is not measured on a console yet: the log says at the end how many are "still with the general shader" and
+  how many optimised ones are "in use".
 - **To check on a console**: that it stutters less (delete the cache folder's `vulkan_*` files and `pipelines` to compare from nothing); the picture; how much more GPU time
   the general shader takes at a high resolution while it is in use; how long the first start's compiling takes; the log's
   `ubershaders:` lines (drawn at once, compiled behind, waited). Turning it on changes the pipeline layout, so the driver
