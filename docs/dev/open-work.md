@@ -765,6 +765,27 @@ drop: the draw thread, not the GPU, is where to look.
   the title does not try that one again in that game.
 - The wait's `s_sleep 0xffff` is right: from GFX10 on, leaving the lock wakes the waiting waves (Mesa's POPS notes).
 
+## Ubershaders (2026-12-31): tested on the PC, not on a console
+
+- `[PS5] UberShaders` (System, PlayStation 5), off by default, read when the graphics device is made. `GSDeviceVK_Uber.cpp`: a
+  draw whose pipeline is not there is drawn at once with `tfx_uber.glsl`, which is `tfx.glsl`'s pixel shader with the selector read
+  from push constants; its own pipeline is compiled on a thread and takes over. The general pipeline is put together from
+  parts made in advance (`VK_EXT_graphics_pipeline_library`): vertices, pixel shader (a kind, by target format and
+  whether depth and stencil are tested), blending. A game's list of pipelines is compiled on that thread too, no longer 3 ms a frame.
+- What it doesn't take goes the old way (Fast Shader Compilation): the destination alpha test by primitive number (`PS_DATE` 1 to 3), and a draw whose
+  part is not ready, which is then asked for.
+- **After a change to `tfx.glsl`'s pixel shader** (a new PCSX2 too) `tests/uber` fails until `tfx_uber.glsl` has the change and `make_shaders.py` its new sum.
+- **Measured on the PC**: made-up draws equal to their own shader's, but for a float's last bit in the hardware blends' factors; six scenes
+  of three games, with and without the ordered view and mixed blending, at 1x and 2x, drawn with the general shader only and with the switch to the own one: 178
+  pictures, none different. (It found one mistake: a division the optimiser makes a multiplication in the own shader; mixed blending showed the last bit.)
+  With the console's RADV on no GPU: joining the parts takes
+  0.01 to 0.1 ms, where the driver alone takes about 15 ms for a pipeline and the shader's translation about 7; all parts are
+  made in 5.4 s at the first start and come from the cache in under 0.1 s later.
+- **To check on a console**: that it stutters less (delete the cache folder's `vulkan_*` files and `pipelines` to compare from nothing); the picture; how much more GPU time
+  the general shader takes at a high resolution while it is in use; how long the first start's compiling takes; the log's
+  `ubershaders:` lines (drawn at once, compiled behind, waited). Turning it on changes the pipeline layout, so the driver
+  compiles its cached shaders once more.
+
 ## Less work in the hand-overs between the EE, VU and GS threads (2026-12-24): measured on the PC, lower on the console
 
 The owner's run of build `fa8333a`: the EE, VU and GS threads' usage all lower (no figures taken; no `profile all` yet).

@@ -45,6 +45,7 @@ sandbox) and leaves the sandbox only for USB drives, through the elevation helpe
 | `ps5_audio_stream.cpp` | Audio output (AudioOut): a worker writing 256 frames at a time, 48 kHz |
 | `ps5_pacing.cpp`, `ps5_framegen_pacer.h`, `ps5_clock.c` | Frame pacing, frame generation's pacing and figures, the title's clock |
 | `ps5_hdr.h` | HDR10 output's state and calibration (the passes are in the patch's `GSDeviceVK_PS5.cpp`) |
+| `GSDeviceVK_Uber.cpp`, `tfx_uber.glsl` (in the patch) | Ubershaders: new draws with one general shader until their own is compiled ([`open-work.md`](open-work.md)) |
 | `ps5_aa.h` | Downsampling's and SMAA's decisions and push constants (the passes: `resources/shaders/vulkan/ps5_aa.glsl`, recorded in the patch's `GSDeviceVK_PS5.cpp`; SMAA's textures in `third_party/smaa`) |
 | `ps5_compute_fx.cpp`, `ps5_slang.cpp`, `ps5_mihawkgen_model.cpp` | Compute effects (FSR 3 optical flow, NIS), `.slangp` looks, MihawkGen |
 | `ps5_osd.cpp`, `ps5_auto_quality.cpp`, `ps5_thread_layout.cpp`, `ps5_priority.cpp` | The on-screen display, Automatic quality, thread pinning |

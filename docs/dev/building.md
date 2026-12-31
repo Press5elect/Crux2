@@ -18,7 +18,7 @@ ps5-native-app-boilerplate, is vendored in `ps5/elevation/` and built by `build-
 `ps5/tools/bootstrap.sh --check` reports what is there; without `--check` it clones and builds what
 is missing (the payload SDK at PS5_Vulkan's pin, the native tool and `libc.prx`, RADV's release
 archive, ps5vkctl, PCSX2 in `vendor/pcsx2`, this repository's SDK pin). It needs git, cmake,
-clang 18 or later, python3, glslangValidator, rsync, curl, zstd and make. The console's address
+clang 18 or later, python3, glslangValidator, spirv-opt (spirv-tools, for a test), rsync, curl, zstd and make. The console's address
 goes in PS5_Vulkan's `.env` (`PS5_HOST=...`), which every console tool reads; never commit it.
 
 The link needs LLD 21 or later: the SDK's tools take the newest `llvm-config-NN` they find (23 down
