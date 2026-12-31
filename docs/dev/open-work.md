@@ -765,6 +765,45 @@ drop: the draw thread, not the GPU, is where to look.
   the title does not try that one again in that game.
 - The wait's `s_sleep 0xffff` is right: from GFX10 on, leaving the lock wakes the waiting waves (Mesa's POPS notes).
 
+## Ubershaders (2026-12-31): on by default, work on a console
+
+- `[PS5] UberShaders` (System, PlayStation 5), on by default (the owner's rule: what works on the console), read when the graphics device is made. `GSDeviceVK_Uber.cpp`: a
+  draw whose pipeline is not there is drawn at once with `tfx_uber.glsl`, which is `tfx.glsl`'s pixel shader with the selector read
+  from push constants; its own pipeline is compiled on a thread and takes over. The general pipeline is put together from
+  parts made in advance (`VK_EXT_graphics_pipeline_library`): vertices, pixel shader (a kind, by target format and
+  whether depth and stencil are tested), blending. A game's list of pipelines is compiled on that thread too, no longer 3 ms a frame.
+- What it doesn't take goes the old way (Fast Shader Compilation): the destination alpha test by primitive number (`PS_DATE` 1 to 3), and a draw whose
+  part is not ready, which is then asked for.
+- **After a change to `tfx.glsl`'s pixel shader** (a new PCSX2 too) `tests/uber` fails until `tfx_uber.glsl` has the change and `make_shaders.py` its new sum.
+- **Measured on the PC**: made-up draws equal to their own shader's, but for a float's last bit in the hardware blends' factors; 20 scenes
+  of three games with the ordered view, drawn with the general shader only and with the switch to the own one: 388 pictures, none different (six of
+  the scenes also with mixed blending or at 2x; not at 6x). (It found one mistake: a division the optimiser makes a multiplication in the own shader; mixed blending showed the last bit.)
+  With the console's RADV on no GPU: joining the parts takes
+  0.01 to 0.1 ms, where the driver alone takes about 15 ms for a pipeline and the shader's translation about 7; all parts are
+  made in 5.4 s at the first start and come from the cache in under 0.1 s later.
+- **Time lost to new effects** (the same RADV, null GPU, the PC's processor; three games, 2.5 minutes of play each at 60 a second, nothing cached, the
+  save's loading left out): with Fast Shader Compilation alone 195 new effects, 17 frames that lost over 16.7 ms, the worst 312 ms; with
+  ubershaders none over 16.7 ms, the worst 4.4 ms. At the very first start the parts take 5 to 8 s, and what appears until then still waits (up to 306 ms as a save loads).
+- **On a console** (2026-12-31, build 1f1db13b5d33f6a4, SCES-53247 at 7x, 4.5 minutes on and 7.2 minutes off, not the same races): 195 new effects drawn at once
+  (0.4 ms at most), none waited, no crash; but the GPU was full for 48 s with it on and 4 s off. Found: `PipelineSelector` was compared bit by bit
+  with its four bytes of padding, which a copy does not keep, so a pipeline compiled behind was often not found to be the draw's that asked. The draw stayed with
+  the general shader (52 of 94 effects in a run on the PC; none since it is compared by its fields). Fast Shader Compilation's thread hands
+  its pipelines over the same way: there the optimised one was thrown away and the quick one stayed. The saved lists held doubles
+  for the same reason (695 of which 236 different). The log says at the end how many are "still with the general shader" and
+  how many optimised ones are "in use".
+- **On a console with that repaired** (2026-12-31, build 262970c37f1856f0): SCES-53247 at 7x, 3.5 minutes with ubershaders: 100% speed, under 95% for 3 s,
+  no stretch with the GPU full; none left with the general shader. 3.2 minutes without: 99%, 4 s, 10 of 10 optimised pipelines in use. SLUS-21376 at 6x, 4.4 minutes with: 99%, 3 s.
+  Only 3 effects were new in these runs (the rest came from the games' lists).
+  The GPU's share is in the log only for slow seconds: how much lower it is at full speed is not known.
+- **From nothing on a console** (2026-12-31, build 33950ddf6e9597c2, the shader caches and lists deleted before; SCES-53247 at 7x, SCUS-97399 at 6x and 7x, SCUS-97481 at 4x,
+  SLUS-21613 at 6x to 8x; 26 minutes of play): 762 new effects drawn at once, 0.04 ms on average, 3.8 ms the longest; none waited, none failed, none left with the general shader at the
+  end. Their own took 16.2 ms each, compiled behind: what the draws would have waited. 100% speed on average in all four games, under 95% for 3, 4, 4 and 12 s.
+- **The parts on three threads**: two helpers take from the parts thread's list while no game runs; they stop when one starts. On the PC
+  4.6 s become 2.2 to 2.7 s. On the console only 16.1 s became 13.7 s, in the run above: a game was started 6 s in, and the helpers had made 12 of 100 (the longest took 7.8 s, 2.7 s with one thread).
+  Not known yet: how long it takes when the interface is left alone.
+- **To check on a console**: the same with ubershaders off, from nothing, to compare. Turning them on changes the pipeline layout, so the driver
+  compiles its cached shaders once more.
+
 ## Less work in the hand-overs between the EE, VU and GS threads (2026-12-24): measured on the PC, lower on the console
 
 The owner's run of build `fa8333a`: the EE, VU and GS threads' usage all lower (no figures taken; no `profile all` yet).

@@ -41,6 +41,7 @@ the host memory test. CI has neither, so it skips those two.
 | HDR and debanding | the last passes before the screen (`tests/hdr`) |
 | downsampling and SMAA | `ps5_aa.h`'s decisions; `ps5_aa.glsl`'s passes on lavapipe against double precision, SMAA on staircases (`tests/aa`) |
 | the shorter ROV lock | `tfx.glsl`'s ordered view shaders with the lock first and with the textures first: the same picture on lavapipe (`tests/rov`) |
+| ubershaders | `tfx_uber.glsl` was made from the `tfx.glsl` that is there and knows every field of the selector; every field's every value and random draws give what the draw's own shader gives, on lavapipe (`tests/uber`; `run-uber-tests.sh <folder> <draws> <seed>` for more) |
 | settings lock | `check-settings-lock.py`: no setting read through Host while the settings' lock is held |
 | settings: nothing lost | `bigpicture/inventory/run-inventory-test.sh`: the console's settings rows made on the PC against the baseline and `settings-text.yaml` ([`settings-inventory.md`](settings-inventory.md)) |
 

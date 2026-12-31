@@ -824,6 +824,893 @@ index f19199a..2bb4f5a 100644
  
  #if PS_AA1
  	#if PS_AA1 == PS_AA1_LINE
+diff --git a/bin/resources/shaders/vulkan/tfx_uber.glsl b/bin/resources/shaders/vulkan/tfx_uber.glsl
+new file mode 100644
+index 0000000..11c26c0
+--- /dev/null
++++ b/bin/resources/shaders/vulkan/tfx_uber.glsl
+@@ -0,0 +1,881 @@
++// SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team
++// SPDX-FileCopyrightText: 2026 Press5elect
++// SPDX-License-Identifier: GPL-3.0+
++
++// Crux2: tfx.glsl's pixel shader with the draw's selector read as data instead of compiled in. It draws while
++// a draw's own shader is compiled on another thread (GSDeviceVK_Uber.cpp), so it must give the picture that one
++// gives: every change to tfx.glsl's pixel shader is made here too (ps5/tests/uber checks both, and that this was
++// made from the tfx.glsl that is there).
++//
++// The PS_* names are the selector's fields, taken out of UberSel: GSDeviceVK_Uber.cpp writes their macros from
++// where the compiler put the fields. What a shader can't decide as it runs is compiled in, a "kind":
++//   UBER_IIP        smooth or flat colour
++//   UBER_ZWRITE     gives the depth itself (without ordered views)
++//   UBER_RT_READ    reads the target (without an ordered view of it)
++//   UBER_DEPTH_READ reads the depth (without an ordered view of it)
++//   UBER_ROV_COLOR, UBER_ROV_DEPTH  ordered views; UBER_EARLY tests depth before the shader
++// Left out (their draws wait for their own shader): PS_DATE 1 to 3, which need the primitive's number.
++
++#extension GL_EXT_samplerless_texture_functions : require
++#extension GL_ARB_fragment_shader_interlock : enable
++
++#define FMT_32 0
++#define FMT_24 1
++#define FMT_16 2
++
++#define SHUFFLE_READ  1
++#define SHUFFLE_WRITE 2
++#define SHUFFLE_READWRITE 3
++
++#define ZTST_GEQUAL 2
++#define ZTST_GREATER 3
++
++#define AFAIL_KEEP 0
++#define AFAIL_FB_ONLY 1
++#define AFAIL_ZB_ONLY 2
++#define AFAIL_RGB_ONLY 3
++#define AFAIL_RGB_ONLY_DSB 4
++#define AFAIL_RGB_ONLY_SW_Z 5
++
++#define PS_ATST_NONE 0
++#define PS_ATST_LEQUAL 1
++#define PS_ATST_GEQUAL 2
++#define PS_ATST_EQUAL 3
++#define PS_ATST_NOTEQUAL 4
++
++#define PS_AA1_NONE 0
++#define PS_AA1_LINE 1
++#define PS_AA1_TRIANGLE 2
++#define PS_AA1_TRIANGLE_SW_Z 3
++
++#define SW_BLEND (PS_BLEND_A != 0 || PS_BLEND_B != 0 || PS_BLEND_D != 0)
++#define SW_BLEND_NEEDS_RT (SW_BLEND && (PS_BLEND_A == 1 || PS_BLEND_B == 1 || PS_BLEND_C == 1 || PS_BLEND_D == 1))
++#define SW_AD_TO_HW (PS_BLEND_C == 1 && PS_A_MASKED != 0)
++#define UBER_ROV (UBER_ROV_COLOR || UBER_ROV_DEPTH)
++
++layout(push_constant) uniform UberSelector
++{
++	layout(offset = 16) uvec4 UberSel;
++};
++
++layout(std140, set = 0, binding = 1) uniform cb1
++{
++	vec3 FogColor;
++	float AREF;
++	vec4 WH;
++	vec2 TA;
++	float MaxDepthPS;
++	float Af;
++	uvec4 FbMask;
++	vec4 HalfTexel;
++	vec4 MinMax;
++	vec4 LODParams;
++	vec4 STRange;
++	ivec4 ChannelShuffle;
++	vec2 ChannelShuffleOffset;
++	vec2 TC_OffsetHack;
++	vec2 STScale;
++	mat4 DitherMatrix;
++	float ScaledScaleFactor;
++	float RcpScaleFactor;
++	float _pad0_cb1;
++	float _pad1_cb1;
++	float LineCovScale;
++	float _pad2_cb1;
++	float _pad3_cb1;
++	float _pad4_cb1;
++};
++
++layout(location = 0) in VSOutput
++{
++	vec4 t;
++	vec4 ti;
++	#if UBER_IIP
++		vec4 c;
++	#else
++		flat vec4 c;
++	#endif
++	float inv_cov;
++	flat uint interior;
++} vsIn;
++
++#if UBER_ROV_COLOR
++	vec4 o_col0;
++	vec4 o_col1;
++	layout(set = 1, binding = 2, rgba8) uniform restrict coherent image2D RtImageRov;
++	vec4 rov_rt_value;
++	vec4 sample_from_rt() { return rov_rt_value; }
++#else
++	layout(location = 0, index = 0) out vec4 o_col0;
++	layout(location = 0, index = 1) out vec4 o_col1;
++	#if UBER_RT_READ
++		layout(set = 1, binding = 2) uniform texture2D RtSampler;
++		vec4 sample_from_rt() { return texelFetch(RtSampler, ivec2(gl_FragCoord.xy), 0); }
++	#else
++		vec4 sample_from_rt() { return vec4(0.0f); } // (no selector of this kind asks)
++	#endif
++#endif
++
++#if UBER_ROV_DEPTH
++	layout(set = 1, binding = 3, r32f) uniform restrict coherent image2D DepthImageRov;
++	float rov_depth_value;
++	float sample_from_depth() { return rov_depth_value; }
++#elif UBER_DEPTH_READ
++	layout(set = 1, binding = 3) uniform texture2D DepthSampler;
++	float sample_from_depth() { return texelFetch(DepthSampler, ivec2(gl_FragCoord.xy), 0).r; }
++#else
++	float sample_from_depth() { return 0.0f; } // (no selector of this kind asks)
++#endif
++
++layout(set = 1, binding = 0) uniform sampler2D Texture;
++layout(set = 1, binding = 1) uniform texture2D Palette;
++
++#if UBER_ZWRITE && !UBER_DEPTH_READ
++layout(depth_less) out float gl_FragDepth;
++#endif
++
++#if UBER_ROV
++layout(pixel_interlock_ordered) in;
++#endif
++#if UBER_EARLY
++layout(early_fragment_tests) in;
++#endif
++
++float manual_lod(float uv_w)
++{
++	float gs_lod = LODParams.x - log2(abs(uv_w)) * LODParams.y;
++	return min(gs_lod, LODParams.w) - LODParams.z;
++}
++
++vec4 sample_c_af(vec2 uv, float uv_w)
++{
++	uv = (any(isnan(uv)) || any(isinf(uv))) ? vec2(0.0f, 0.0f) : uv;
++	uv = clamp(uv, -8388608.0f, 8388608.0f);
++
++	vec2 sz = textureSize(Texture, 0);
++	vec2 dX = dFdx(uv) * sz;
++	vec2 dY = dFdy(uv) * sz;
++
++	float length_x = length(dX);
++	float length_y = length(dY);
++
++	bool d_zero = length_x < 0.001f || length_y < 0.001f;
++	float f = (dX.x * dY.y - dX.y * dY.x);
++	bool d_par = f < 0.001f;
++	bool d_per = dot(dX, dY) < 0.001f;
++	bool d_inf_nan = any(isinf(dX)) || any(isinf(dY)) || any(isnan(dX)) || any(isnan(dY));
++
++	if (!(d_zero || d_par || d_per || d_inf_nan))
++	{
++		float A = dX.y * dX.y + dY.y * dY.y;
++		float B = -2 * (dX.x * dX.y + dY.x * dY.y);
++		float C = dX.x * dX.x + dY.x * dY.x;
++		float f = (dX.x * dY.y - dY.x * dX.y);
++		float F = f * f;
++
++		float p = A - C;
++		float q = A + C;
++		float t = sqrt(p * p + B * B);
++
++		float signB = sign(B);
++		float denom_plus  = t * (q + t);
++		float denom_minus = t * (q - t);
++
++		float sqrtA = sqrt(F * (t + p));
++		float sqrtB = sqrt(F * (t - p));
++
++		float inv_sqrt_denom_plus  = inversesqrt(denom_plus);
++		float inv_sqrt_denom_minus = inversesqrt(denom_minus);
++
++		vec2 new_dX = vec2(sqrtA * inv_sqrt_denom_plus, sqrtB * inv_sqrt_denom_plus * signB);
++		vec2 new_dY = vec2(sqrtB * inv_sqrt_denom_minus * -signB, sqrtA * inv_sqrt_denom_minus);
++
++		d_inf_nan = any(isinf(new_dX)) || any(isinf(new_dY)) || any(isnan(new_dX)) || any(isnan(new_dY));
++		if (!d_inf_nan)
++		{
++			dX = new_dX;
++			dY = new_dY;
++			length_x = length(dX);
++			length_y = length(dY);
++		}
++	}
++
++	bool is_major_x = length_x > length_y;
++	float length_major = is_major_x ? length_x : length_y;
++	float length_minor = is_major_x ? length_y : length_x;
++
++	float aniso_ratio;
++	float length_lod;
++	vec2 aniso_line;
++	if (length_major <= 1.0f)
++	{
++		aniso_ratio = 1.0f;
++		length_lod = length_major;
++		aniso_line = vec2(0.0f, 0.0f);
++	}
++	else
++	{
++		vec2 aniso_line_dir = is_major_x ? dX : dY;
++
++		aniso_ratio = min(length_major / length_minor, float(PS_ANISOTROPIC_FILTERING));
++		length_lod = length_major / aniso_ratio;
++
++		if (length_lod < 1.0f)
++			aniso_ratio = max(1.0f, aniso_ratio * length_lod);
++
++		aniso_ratio = round(aniso_ratio);
++
++		aniso_line = aniso_line_dir * 0.5f * (1.0f / sz);
++	}
++
++	float lod = 0.0f;
++	if (PS_AUTOMATIC_LOD == 1)
++		lod = log2(length_lod);
++	else if (PS_MANUAL_LOD == 1)
++		lod = manual_lod(uv_w);
++
++	vec4 colour;
++	if (aniso_ratio == 1.0f)
++		colour = textureLod(Texture, uv, lod);
++	else
++	{
++		vec4 num = vec4(0.0f, 0.0f, 0.0f, 0.0f);
++		vec2 segment = (2.0f * aniso_line) / aniso_ratio;
++		for (int i = 0; i < aniso_ratio; i++)
++		{
++			vec2 d = -aniso_line + (0.5f + i) * segment;
++			num += textureLod(Texture, uv + d, lod);
++		}
++		colour = num / aniso_ratio;
++	}
++	return colour;
++}
++
++vec4 sample_c(vec2 uv)
++{
++	if (PS_TEX_IS_FB != 0)
++		return sample_from_rt();
++	if (PS_REGION_RECT != 0)
++		return texelFetch(Texture, ivec2(uv), 0);
++
++	uv.x = (PS_ADJS != 0) ? (uv.x - STRange.x) * STRange.z : uv.x * STScale.x;
++	uv.y = (PS_ADJT != 0) ? (uv.y - STRange.y) * STRange.w : uv.y * STScale.y;
++
++	if (PS_ANISOTROPIC_FILTERING > 1)
++		return sample_c_af(uv, vsIn.t.w);
++	if (PS_AUTOMATIC_LOD == 1)
++		return texture(Texture, uv);
++	return textureLod(Texture, uv, (PS_MANUAL_LOD == 1) ? manual_lod(vsIn.t.w) : 0.0f);
++}
++
++vec4 sample_p(uint idx)
++{
++	return texelFetch(Palette, ivec2(int(idx), 0), 0);
++}
++
++vec4 sample_p_norm(float u)
++{
++	return sample_p(uint(u * 255.5f));
++}
++
++// One direction of tfx.glsl's clamp_wrap_uv: both its corners' coordinates.
++vec2 clamp_wrap(vec2 uv, int mode, float size, float lo, float hi)
++{
++	if (mode == 2)
++		return clamp(uv, vec2(lo), vec2(hi));
++	if (mode == 3)
++	{
++		if (PS_FST == 0)
++			uv = fract(uv);
++		return vec2((uvec2(uv * size) & floatBitsToUint(lo)) | floatBitsToUint(hi)) / size;
++	}
++	if (PS_REGION_RECT == 1)
++		return (mode == 0) ? fract(uv) : clamp(uv, vec2(0.0f), vec2(1.0f));
++	return uv;
++}
++
++vec4 clamp_wrap_uv(vec4 uv)
++{
++	uv.xz = clamp_wrap(uv.xz, PS_WMS, WH.x, MinMax.x, MinMax.z);
++	uv.yw = clamp_wrap(uv.yw, PS_WMT, WH.y, MinMax.y, MinMax.w);
++	if (PS_REGION_RECT == 1)
++		uv = clamp(uv * WH.zwzw + STRange.xyxy, STRange.xyxy, STRange.zwzw);
++	return uv;
++}
++
++uint sample_index(float a)
++{
++	uint i = (PS_RTA_SRC_CORRECTION != 0) ? uint(round(a * 128.25f)) : uint(a * 255.5f);
++	if (PS_PAL_FMT == 1)
++		return i & 0xFu;
++	if (PS_PAL_FMT == 2)
++		return i >> 4u;
++	return i;
++}
++
++vec4 fetch_c(ivec2 uv)
++{
++	if (PS_TEX_IS_FB != 0)
++		return sample_from_rt();
++	return texelFetch(Texture, uv, 0);
++}
++
++uint fetch_raw_depth(ivec2 xy)
++{
++	return uint(fetch_c(xy).r * exp2(32.0f));
++}
++
++int clamp_wrap_depth(int uv, int mode, int lo, int hi)
++{
++	if (mode == 2)
++		return clamp(uv, lo, hi);
++	if (mode == 3)
++		return (uv & lo) | hi;
++	return uv;
++}
++
++vec4 sample_depth(vec2 st, ivec2 pos)
++{
++	ivec4 mask = floatBitsToInt(MinMax) << 4;
++	ivec2 uv_i = ivec2(st);
++	uv_i.x = clamp_wrap_depth(uv_i.x, PS_WMS, mask.x, mask.z);
++	uv_i.y = clamp_wrap_depth(uv_i.y, PS_WMT, mask.y, mask.w);
++	vec2 uv_f = vec2(uv_i) * vec2(ScaledScaleFactor);
++
++	if (PS_REGION_RECT == 1)
++		uv_f = clamp(uv_f + STRange.xy, STRange.xy, STRange.zw);
++
++	ivec2 uv = ivec2(uv_f);
++	vec4 t = vec4(0.0f);
++
++	if (PS_TALES_OF_ABYSS_HLE == 1)
++	{
++		uint depth = fetch_raw_depth(pos);
++		t = texelFetch(Palette, ivec2((depth >> 8u) & 0xFFu, 0), 0) * 255.0f;
++	}
++	else if (PS_URBAN_CHAOS_HLE == 1)
++	{
++		uint depth = fetch_raw_depth(pos);
++		t = texelFetch(Palette, ivec2(depth & 0xFFu, 0), 0) * 255.0f;
++		float green = float(((depth >> 8u) & 0xFFu) * 36.0f);
++		green = min(green, 255.0f);
++		t.g += green;
++	}
++	else if (PS_DEPTH_FMT == 1)
++	{
++		uint d = fetch_raw_depth(uv);
++		t = vec4(uvec4((d & 0xFFu), ((d >> 8) & 0xFFu), ((d >> 16) & 0xFFu), (d >> 24)));
++	}
++	else if (PS_DEPTH_FMT == 2)
++	{
++		uint d = fetch_raw_depth(uv);
++		t = vec4(uvec4((d & 0x1Fu), ((d >> 5) & 0x1Fu), ((d >> 10) & 0x1Fu), (d >> 15) & 0x01u)) * vec4(8.0f, 8.0f, 8.0f, 128.0f);
++	}
++	else if (PS_DEPTH_FMT == 3)
++	{
++		t = fetch_c(uv) * 255.0f;
++	}
++
++	if (PS_AEM_FMT == FMT_24)
++		t.a = ((PS_AEM == 0) || any(bvec3(t.rgb))) ? 255.0f * TA.x : 0.0f;
++	else if (PS_AEM_FMT == FMT_16)
++		t.a = t.a >= 128.0f ? 255.0f * TA.y : ((PS_AEM == 0) || any(bvec3(t.rgb))) ? 255.0f * TA.x : 0.0f;
++	else if (PS_PAL_FMT != 0 && PS_TALES_OF_ABYSS_HLE == 0 && PS_URBAN_CHAOS_HLE == 0)
++		t = trunc(sample_p(uint(t.a)) * 255.0f + 0.05f);
++
++	return t;
++}
++
++// tfx.glsl's fetch_red to fetch_gXbY.
++vec4 fetch_channel(ivec2 xy)
++{
++	bool from_depth = (PS_DEPTH_FMT == 1) || (PS_DEPTH_FMT == 2);
++	vec4 raw = fetch_c(xy);
++	uint depth = uint(raw.r * exp2(32.0f));
++
++	if (PS_CHANNEL_FETCH <= 3)
++	{
++		int channel = PS_CHANNEL_FETCH - 1;
++		float v = from_depth ? float((depth >> uint(channel * 8)) & 0xFFu) / 255.0f : raw[channel];
++		return sample_p_norm(v) * 255.0f;
++	}
++	if (PS_CHANNEL_FETCH == 4)
++		return sample_p_norm(raw.a) * 255.0f;
++	if (PS_CHANNEL_FETCH == 5)
++		return vec4(sample_p_norm(raw.r).r, sample_p_norm(raw.g).g, sample_p_norm(raw.b).b, 1.0) * 255.0f;
++	if (PS_CHANNEL_FETCH == 6)
++	{
++		if (from_depth)
++			return vec4((depth >> (8u + uint(ChannelShuffle.w))) & 0xFFu);
++		ivec4 rt = ivec4(raw * 255.0);
++		int green = (rt.g >> ChannelShuffle.w) & ChannelShuffle.z;
++		int blue = (rt.b << ChannelShuffle.y) & ChannelShuffle.x;
++		return vec4(float(green | blue));
++	}
++	return vec4(0.0f);
++}
++
++vec4 sample_color(vec2 st)
++{
++	if (PS_TCOFFSETHACK != 0)
++		st += TC_OffsetHack.xy;
++
++	mat4 c = mat4(0.0f);
++	vec2 dd = vec2(0.0f);
++
++	vec4 uv = st.xyxy;
++	if (PS_LTF != 0)
++	{
++		uv += HalfTexel;
++		dd = fract(uv.xy * WH.zw);
++		if (PS_FST == 0)
++			dd = clamp(dd, vec2(0.0f), vec2(0.9999999f));
++	}
++	uv = clamp_wrap_uv(uv);
++
++	int count = (PS_LTF != 0) ? 4 : 1;
++	for (int i = 0; i < count; i++)
++	{
++		vec4 t = sample_c(vec2(((i & 1) != 0) ? uv.z : uv.x, ((i & 2) != 0) ? uv.w : uv.y));
++		if (PS_PAL_FMT != 0)
++			t = sample_p(sample_index(t.a));
++
++		if (PS_AEM_FMT == FMT_24)
++			t.a = (PS_AEM == 0 || any(bvec3(t.rgb))) ? TA.x : 0.0f;
++		else if (PS_AEM_FMT == FMT_16)
++			t.a = (t.a >= 0.5) ? TA.y : ((PS_AEM == 0 || any(bvec3(ivec3(t.rgb * 255.0f) & ivec3(0xF8)))) ? TA.x : 0.0f);
++		c[i] = t;
++	}
++
++	vec4 t = (PS_LTF != 0) ? mix(mix(c[0], c[1], dd.x), mix(c[2], c[3], dd.x), dd.y) : c[0];
++	if (PS_AEM_FMT == FMT_32 && PS_PAL_FMT == 0 && PS_RTA_SRC_CORRECTION != 0)
++		t.a = t.a * (128.5f / 255.0f);
++	return trunc(t * 255.0f + 0.05f);
++}
++
++vec4 tfx(vec4 T, vec4 C)
++{
++	vec4 C_out;
++	vec4 FxT = trunc((C * T) / 128.0f);
++
++	if (PS_TFX == 0)
++		C_out = FxT;
++	else if (PS_TFX == 1)
++		C_out = T;
++	else if (PS_TFX == 2)
++		C_out = vec4(FxT.rgb + C.a, T.a + C.a);
++	else if (PS_TFX == 3)
++		C_out = vec4(FxT.rgb + C.a, T.a);
++	else
++		C_out = C;
++
++	if (PS_TCC == 0)
++		C_out.a = C.a;
++
++	if (PS_TFX == 0 || PS_TFX == 2 || PS_TFX == 3)
++		C_out = min(C_out, 255.0f);
++
++	return floor(C_out);
++}
++
++bool atst(vec4 C)
++{
++	float a = C.a;
++	if (PS_ATST == PS_ATST_LEQUAL)
++		return (a <= AREF);
++	if (PS_ATST == PS_ATST_GEQUAL)
++		return (a >= AREF);
++	if (PS_ATST == PS_ATST_EQUAL)
++		return (abs(a - AREF) <= 0.5f);
++	if (PS_ATST == PS_ATST_NOTEQUAL)
++		return (abs(a - AREF) >= 0.5f);
++	return true;
++}
++
++// A 16-bit colour from two of an RGBA8 one's channels, as tfx.glsl does for a shuffle.
++vec4 unpack_16(uint lo, uint hi)
++{
++	return vec4(float((lo << 3) & 0xF8u), float(((lo >> 2) & 0x38u) | ((hi << 6) & 0xC0u)), float((hi << 1) & 0xF8u),
++		float(hi & 0x80u));
++}
++
++#define SHUFFLE_BOTH (PS_PROCESS_BA == SHUFFLE_READWRITE && PS_PROCESS_RG == SHUFFLE_READWRITE)
++
++vec4 ps_color()
++{
++	vec2 st = (PS_FST == 0) ? vsIn.t.xy / vsIn.t.w : vsIn.ti.xy;
++	vec2 st_int = (PS_FST == 0) ? vsIn.ti.zw / vsIn.t.w : vsIn.ti.zw;
++
++	vec4 T;
++	if (PS_TFX == 4)
++		T = vec4(0.0f);
++	else if (PS_CHANNEL_FETCH != 0)
++		T = fetch_channel(ivec2(gl_FragCoord.xy + ChannelShuffleOffset));
++	else if (PS_DEPTH_FMT > 0)
++		T = sample_depth(st_int, ivec2(gl_FragCoord.xy));
++	else
++		T = sample_color(st);
++
++	if (PS_SHUFFLE != 0 && PS_READ16_SRC == 0 && PS_SHUFFLE_SAME == 0 && !SHUFFLE_BOTH)
++	{
++		uvec4 before = uvec4(T);
++		T = ((PS_PROCESS_BA & SHUFFLE_READ) != 0) ? unpack_16(before.b, before.a) : unpack_16(before.r, before.g);
++		T.a = ((T.a >= 127.5f) ? TA.y : ((PS_AEM == 0 || any(bvec3(ivec3(T.rgb) & ivec3(0xF8)))) ? TA.x : 0.0f)) * 255.0f;
++	}
++
++	vec4 C = tfx(T, vsIn.c);
++	if (PS_FOG != 0)
++		C.rgb = trunc(mix(FogColor, C.rgb, (vsIn.t.z * 255.0f) / 256.0f));
++	return C;
++}
++
++void ps_fbmask(inout vec4 C)
++{
++	if (PS_FBMASK != 0)
++	{
++		vec4 RT = sample_from_rt();
++		RT.rgb = trunc(RT.rgb * ((PS_COLCLIP_HW != 0) ? 65535.0f : 255.0f) + 0.1f);
++		RT.a = round(RT.a * ((PS_RTA_CORRECTION != 0) ? 128.0f : 255.0f));
++		C = vec4((uvec4(C) & ~FbMask) | (uvec4(RT) & FbMask));
++	}
++}
++
++#define DITHERS (PS_DITHER > 0 && PS_DITHER < 3)
++
++void ps_dither(inout vec3 C, float As)
++{
++	if (DITHERS)
++	{
++		ivec2 fpos = (PS_DITHER == 2) ? ivec2(gl_FragCoord.xy) : ivec2(gl_FragCoord.xy * RcpScaleFactor);
++		float value = DitherMatrix[fpos.y & 3][fpos.x & 3];
++		if (PS_DITHER_ADJUST != 0)
++		{
++			float Alpha = (PS_BLEND_C == 2) ? Af : As;
++			value *= Alpha > 0.0f ? min(1.0f / Alpha, 1.0f) : 1.0f;
++		}
++		C += (PS_ROUND_INV != 0) ? -value : value;
++	}
++}
++
++void ps_color_clamp_wrap(inout vec3 C)
++{
++	bool fmt16 = (PS_DST_FMT == FMT_16 && PS_DITHER != 3);
++	if (SW_BLEND || DITHERS || PS_FBMASK != 0)
++	{
++		if (PS_DST_FMT == FMT_16 && PS_BLEND_MIX == 0 && PS_ROUND_INV != 0)
++			C += 7.0f; // Need to round up, not down since the shader will invert
++
++		if (PS_COLCLIP == 0 && PS_COLCLIP_HW == 0)
++			C = clamp(C, vec3(0.0f), vec3(255.0f));
++
++		if (fmt16 && (PS_BLEND_MIX == 0 || PS_DITHER > 0))
++			C = vec3(ivec3(C) & ivec3(0xF8));
++		else if (PS_COLCLIP == 1 || PS_COLCLIP_HW == 1)
++			C = vec3(ivec3(C) & ivec3(0xFF));
++	}
++	else if (fmt16 && PS_BLEND_MIX == 0 && PS_BLEND_HW == 0)
++	{
++		C = vec3(ivec3(C) & ivec3(0xF8));
++	}
++}
++
++vec3 blend_operand(int which, vec3 Cs, vec3 Cd)
++{
++	return (which == 0) ? Cs : (which == 1) ? Cd : vec3(0.0f);
++}
++
++void ps_blend(inout vec4 Color, inout vec4 As_rgba)
++{
++	float As = As_rgba.a;
++
++	if (SW_BLEND)
++	{
++		if (PS_PABE != 0)
++		{
++			// No blending so early exit
++			if (As < 1.0f)
++			{
++				As_rgba.rgb = vec3(0.0f);
++				return;
++			}
++			As_rgba.rgb = vec3(1.0f);
++		}
++
++		vec4 RT = vec4(0.0f);
++		if (SW_BLEND_NEEDS_RT)
++		{
++			RT = sample_from_rt();
++			RT.rgb = trunc(RT.rgb * ((PS_COLCLIP_HW != 0) ? 65535.0f : 255.0f) + 0.1f);
++			RT.a = trunc(RT.a * ((PS_RTA_CORRECTION != 0) ? 128.0f : 255.0f) + 0.1f);
++			if (PS_SHUFFLE != 0)
++			{
++				uvec4 denorm_rt = uvec4(RT);
++				RT = ((PS_PROCESS_BA & SHUFFLE_WRITE) != 0) ? unpack_16(denorm_rt.b, denorm_rt.a) : unpack_16(denorm_rt.r, denorm_rt.g);
++			}
++		}
++
++		float Ad = RT.a / 128.0f;
++		vec3 Cd = RT.rgb;
++		vec3 Cs = Color.rgb;
++		vec3 A = blend_operand(PS_BLEND_A, Cs, Cd);
++		vec3 B = blend_operand(PS_BLEND_B, Cs, Cd);
++		vec3 D = blend_operand(PS_BLEND_D, Cs, Cd);
++		float C = (PS_BLEND_C == 0) ? As : (PS_BLEND_C == 1) ? Ad : Af;
++
++		float C_clamped = C;
++		if (PS_BLEND_MIX > 0 && PS_BLEND_HW != 1 && PS_BLEND_HW != 2)
++			C_clamped = min(C_clamped, 1.0f);
++
++		// (The reasons for the numbers are in tfx.glsl.)
++		if (PS_BLEND_A == PS_BLEND_B)
++			Color.rgb = D;
++		else if (PS_BLEND_MIX == 2)
++			Color.rgb = ((A - B) * C_clamped + D) + (124.0f / 256.0f);
++		else if (PS_BLEND_MIX == 1)
++			Color.rgb = ((A - B) * C_clamped + D) - (124.0f / 256.0f);
++		else
++			Color.rgb = trunc((A - B) * C + D);
++
++		if (PS_BLEND_HW == 1)
++		{
++			As_rgba.rgb = vec3(C) - max(vec3(1.0f), Color.rgb / vec3(255.0f));
++		}
++		else if (PS_BLEND_HW == 2)
++		{
++			Color.rgb /= vec3(1.0f + C);
++		}
++		else if (PS_BLEND_HW == 3)
++		{
++			vec3 overflow_check = (Color.rgb - vec3(255.0f)) / 255.0f;
++			As_rgba.rgb = vec3(C_clamped) - max(vec3(0.0f), overflow_check);
++		}
++	}
++	else
++	{
++		vec3 Alpha = vec3((PS_BLEND_C == 2) ? Af : As);
++		if (PS_BLEND_HW == 1)
++		{
++			Color.rgb = vec3(255.0f);
++		}
++		else if (PS_BLEND_HW == 2)
++		{
++			Color.rgb = max(vec3(0.0f), (Alpha - vec3(1.0f))) * vec3(255.0f);
++		}
++		else if (PS_BLEND_HW == 3 && PS_RTA_CORRECTION == 0)
++		{
++			float max_color = max(max(Color.r, Color.g), Color.b);
++			Color.rgb *= vec3(255.0f / max(128.0f, max_color));
++		}
++		else if (PS_BLEND_HW == 4)
++		{
++			As_rgba.rgb = Alpha * vec3(128.0f / 255.0f);
++			Color.rgb = vec3(127.5f);
++		}
++		else if (PS_BLEND_HW == 5)
++		{
++			Alpha *= vec3(128.0f / 255.0f);
++			As_rgba.rgb = (Alpha - vec3(0.5f));
++			Color.rgb = (Color.rgb * Alpha);
++		}
++		else if (PS_BLEND_HW == 6)
++		{
++			Alpha *= vec3(128.0f / 255.0f);
++			As_rgba.rgb = Alpha;
++			Color.rgb *= (Alpha - vec3(0.5f));
++		}
++	}
++}
++
++void ps_shuffle(inout vec4 C)
++{
++	if (PS_READ16_SRC == 0 && PS_SHUFFLE_SAME == 0 && !SHUFFLE_BOTH)
++	{
++		uvec4 after = uvec4(C);
++		float lo = float(((after.r >> 3) & 0x1Fu) | ((after.g << 2) & 0xE0u));
++		float hi = float(((after.g >> 6) & 0x3u) | ((after.b >> 1) & 0x7Cu) | (after.a & 0x80u));
++		if ((PS_PROCESS_BA & SHUFFLE_READ) != 0)
++			C.ba = vec2(lo, hi);
++		else
++			C.rg = vec2(lo, hi);
++	}
++
++	if (PS_SHUFFLE_SAME != 0)
++	{
++		uvec4 denorm_c = uvec4(C);
++		if ((PS_PROCESS_BA & SHUFFLE_READ) != 0)
++			C = vec4(float((denorm_c.b & 0x7Fu) | (denorm_c.a & 0x80u)));
++		else
++			C.ga = C.rg;
++	}
++	else if (PS_READ16_SRC != 0)
++	{
++		uvec4 denorm_c = uvec4(C);
++		uvec2 denorm_TA = uvec2(vec2(TA.xy) * 255.0f + 0.5f);
++		C.rb = vec2(float((denorm_c.r >> 3) | (((denorm_c.g >> 3) & 0x7u) << 5)));
++		C.ga = vec2(float((denorm_c.g >> 6) | ((denorm_c.b >> 3) << 2) | (denorm_TA.x & 0x80u)));
++	}
++	else if (PS_SHUFFLE_ACROSS != 0)
++	{
++		if (SHUFFLE_BOTH)
++		{
++			C.br = C.rb;
++			C.ag = C.ga;
++		}
++		else if ((PS_PROCESS_BA & SHUFFLE_READ) != 0)
++		{
++			C.rb = C.bb;
++			C.ga = C.aa;
++		}
++		else
++		{
++			C.rb = C.rr;
++			C.ga = C.gg;
++		}
++	}
++}
++
++#if UBER_ROV
++	#define DISCARD { rov_discard_color = true; rov_discard_depth = true; }
++	#define DISCARD_COLOR rov_discard_color = true
++	#define DISCARD_DEPTH rov_discard_depth = true
++#else
++	#define DISCARD discard
++	#define DISCARD_COLOR o_col0 = sample_from_rt()
++	#define DISCARD_DEPTH input_z = sample_from_depth()
++#endif
++
++void main()
++{
++	float input_z = gl_FragCoord.z;
++
++	// Must floor before depth testing.
++	if (PS_ZFLOOR != 0)
++		input_z = floor(input_z * exp2(32.0f)) * exp2(-32.0f);
++
++#if UBER_ROV
++	beginInvocationInterlockARB();
++	bool rov_discard_color = gl_HelperInvocation;
++	bool rov_discard_depth = gl_HelperInvocation;
++#endif
++#if UBER_ROV_COLOR
++	rov_rt_value = imageLoad(RtImageRov, ivec2(gl_FragCoord.xy));
++#endif
++#if UBER_ROV_DEPTH
++	rov_depth_value = imageLoad(DepthImageRov, ivec2(gl_FragCoord.xy)).r;
++#endif
++
++	// A pixel these throw away goes on until the texture is read: the texture's level comes from the pixels beside
++	// it, and one that is gone gives them nothing here, where that is worked out inside a condition.
++	bool fails = false;
++	if (PS_ZTST == ZTST_GEQUAL)
++	{
++		if (input_z < sample_from_depth())
++			fails = true;
++	}
++	else if (PS_ZTST == ZTST_GREATER)
++	{
++		if (input_z <= sample_from_depth())
++			fails = true;
++	}
++
++	// fail depth test on prohibited lines
++	if ((PS_SCANMSK & 2) != 0 && (int(gl_FragCoord.y) & 1) == (PS_SCANMSK & 1))
++		fails = true;
++
++	if (PS_DATE >= 5)
++	{
++		vec4 rt = sample_from_rt();
++		float rt_a = (PS_WRITE_RG == 1) ? rt.g : rt.a; // (rg: pseudo 16 bits access)
++		float one = (PS_RTA_CORRECTION != 0) ? (254.5f / 255.0f) : (127.5f / 255.0f);
++		// DATM 0: a pixel with alpha 1 fails; DATM 1: one with alpha 0
++		if (((PS_DATE & 3) == 1) ? (one < rt_a) : (rt_a < one))
++			fails = true;
++	}
++
++	vec4 C = ps_color();
++	if (fails)
++		DISCARD;
++
++	if (PS_AA1 != PS_AA1_NONE)
++	{
++		float cov = clamp(((PS_AA1 == PS_AA1_LINE) ? LineCovScale : 1.0f) * (1.0f - abs(vsIn.inv_cov)), 0.0f, 1.0f);
++		if (PS_ABE == 0 || floor(C.a) == 128.0f) // With blending, only where the fragment's alpha is 128.
++			C.a = 128.0f * cov;
++	}
++	else if (PS_FIXED_ONE_A != 0)
++	{
++		C.a = 128.0f;
++	}
++
++	bool atst_pass = atst(C);
++	if (PS_AFAIL == AFAIL_KEEP && !atst_pass)
++		DISCARD;
++
++	vec4 alpha_blend = vec4(C.a / 128.0f);
++	if (SW_AD_TO_HW)
++	{
++		vec4 RT = trunc(sample_from_rt() * ((PS_RTA_CORRECTION != 0) ? 128.0f : 255.0f) + 0.1f);
++		alpha_blend = vec4(RT.a / 128.0f);
++	}
++
++	// Correct the ALPHA value based on the output format
++	if (PS_DST_FMT == FMT_16)
++		C.a = (PS_FBA != 0) ? 128.0f : step(128.0f, C.a) * 128.0f;
++	else if (PS_DST_FMT == FMT_32 && PS_FBA != 0 && C.a < 128.0f)
++		C.a += 128.0f;
++
++	ps_blend(C, alpha_blend);
++	if (PS_SHUFFLE != 0)
++		ps_shuffle(C);
++	ps_dither(C.rgb, alpha_blend.a);
++	ps_color_clamp_wrap(C.rgb);
++	ps_fbmask(C);
++
++	if (PS_AFAIL == AFAIL_RGB_ONLY_DSB && PS_NO_COLOR1 == 0)
++		alpha_blend.a = float(atst_pass);
++
++	// Multiplied, as the optimiser makes tfx.glsl's division by a number it knows: a division's last bit can differ,
++	// and mixed blending's values are often just between two of the target's levels.
++	o_col0 = vec4(C.rgb * ((PS_COLCLIP_HW == 1) ? (1.0f / 65535.0f) : (1.0f / 255.0f)),
++		C.a * ((PS_RTA_CORRECTION != 0) ? (1.0f / 128.0f) : (1.0f / 255.0f)));
++	o_col1 = alpha_blend;
++
++	// Alpha test with feedback
++	if (PS_NO_COLOR == 0 && !atst_pass)
++	{
++		if (PS_AFAIL == AFAIL_FB_ONLY)
++		{
++			DISCARD_DEPTH;
++		}
++		else if (PS_AFAIL == AFAIL_ZB_ONLY)
++		{
++			DISCARD_COLOR;
++		}
++		else if (PS_AFAIL == AFAIL_RGB_ONLY || PS_AFAIL == AFAIL_RGB_ONLY_SW_Z)
++		{
++			o_col0.a = sample_from_rt().a; // discard alpha
++			if (PS_AFAIL == AFAIL_RGB_ONLY_SW_Z)
++				DISCARD_DEPTH;
++		}
++	}
++
++	if (PS_ZCLAMP != 0)
++		input_z = min(input_z, MaxDepthPS);
++
++	if (PS_AA1 == PS_AA1_TRIANGLE_SW_Z && vsIn.interior == 0u)
++		DISCARD_DEPTH; // No depth update for triangle edges.
++
++#if UBER_ROV_COLOR
++	if (PS_NO_COLOR == 0 && !rov_discard_color)
++		imageStore(RtImageRov, ivec2(gl_FragCoord.xy), o_col0);
++#endif
++#if UBER_ROV_DEPTH == 1
++	if (!rov_discard_depth)
++		imageStore(DepthImageRov, ivec2(gl_FragCoord.xy), vec4(input_z, 0, 0, 1.0f));
++#elif UBER_ZWRITE
++	gl_FragDepth = input_z;
++#endif
++#if UBER_ROV
++	endInvocationInterlockARB();
++#endif
++}
 diff --git a/cmake/BuildParameters.cmake b/cmake/BuildParameters.cmake
 index b8ead9b..1a7939c 100644
 --- a/cmake/BuildParameters.cmake
@@ -3798,7 +4685,7 @@ index 695f4c3..fe72c15 100644
  	if (m_device == -1)
  		return false;
 diff --git a/pcsx2/CMakeLists.txt b/pcsx2/CMakeLists.txt
-index 9d00abc..425b42f 100644
+index 9d00abc..29635bd 100644
 --- a/pcsx2/CMakeLists.txt
 +++ b/pcsx2/CMakeLists.txt
 @@ -103,6 +103,7 @@ set(pcsx2Sources
@@ -3835,7 +4722,15 @@ index 9d00abc..425b42f 100644
  	)
  
  # DEV9 headers
-@@ -1042,9 +1055,14 @@ set(pcsx2x86Headers
+@@ -641,6 +654,7 @@ endif()
+ if(USE_VULKAN)
+ 	list(APPEND pcsx2GSSources
+ 		GS/Renderers/Vulkan/GSDeviceVK.cpp
++		GS/Renderers/Vulkan/GSDeviceVK_Uber.cpp
+ 		GS/Renderers/Vulkan/GSTextureVK.cpp
+ 		GS/Renderers/Vulkan/vk_mem_alloc.cpp
+ 		GS/Renderers/Vulkan/VKBuilders.cpp
+@@ -1042,9 +1056,14 @@ set(pcsx2x86Headers
  	x86/microVU_Misc.h
  	x86/microVU_Misc.inl
  	x86/microVU_Profiler.h
@@ -3850,7 +4745,7 @@ index 9d00abc..425b42f 100644
  	x86/Vif_UnpackSSE.h
  	x86/R5900_Profiler.h
  	)
-@@ -1094,6 +1112,17 @@ else()
+@@ -1094,6 +1113,17 @@ else()
  	target_sources(PCSX2 PRIVATE ${pcsx2LTOSources})
  endif()
  
@@ -3868,7 +4763,7 @@ index 9d00abc..425b42f 100644
  # common Sources
  target_sources(PCSX2 PRIVATE
  	${pcsx2CDVDSources}
-@@ -1484,3 +1513,124 @@ source_group(Resources/GUI FILES ${pcsx2GuiResources})
+@@ -1484,3 +1514,124 @@ source_group(Resources/GUI FILES ${pcsx2GuiResources})
  source_group(Resources/PAD FILES ${pcsx2PADResources})
  source_group(Resources/Recording FILES ${pcsx2RecordingVirtualPadResources})
  source_group(Resources REGULAR_EXPRESSION ${CMAKE_CURRENT_BINARY_DIR}/*)
@@ -16825,7 +17720,7 @@ index 079cbcf..bbd3450 100644
  	void UpdateConfig(Pcsx2Config::GSOptions& old_config);
  	void Shutdown();
 diff --git a/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp
-index ed2bc6e..e632dfb 100644
+index ed2bc6e..30c25b3 100644
 --- a/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp
 +++ b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp
 @@ -24,10 +24,15 @@
@@ -16854,7 +17749,7 @@ index ed2bc6e..e632dfb 100644
  	// VK_EXT_debug_utils
  	if (enable_debug_utils && !SupportsExtension(VK_EXT_DEBUG_UTILS_EXTENSION_NAME, false))
  		Console.Warning("VK: Debug report requested, but extension is not available.");
-@@ -622,7 +630,23 @@ bool GSDeviceVK::SelectDeviceExtensions(ExtensionList* extension_list, bool enab
+@@ -622,7 +630,27 @@ bool GSDeviceVK::SelectDeviceExtensions(ExtensionList* extension_list, bool enab
  	m_optional_extensions.vk_ext_rasterization_order_attachment_access = rasterization_order_attachment_access;
  	m_optional_extensions.vk_ext_rasterization_order_attachment_access_depth = rasterization_order_attachment_access;
  	m_optional_extensions.vk_ext_fragment_shader_interlock = SupportsExtension(VK_EXT_FRAGMENT_SHADER_INTERLOCK_EXTENSION_NAME, false);
@@ -16874,15 +17769,30 @@ index ed2bc6e..e632dfb 100644
 +	m_optional_extensions.vk_ext_external_memory_host = false;
 +	m_optional_extensions.vk_khr_shader_float16_int8 = false;
 +#endif
++	// Crux2: ubershaders put pipelines together from parts (GSDeviceVK_Uber.cpp).
++	m_optional_extensions.vk_ext_graphics_pipeline_library = Host::GetBaseBoolSettingValue("PS5", "UberShaders", true) &&
++		SupportsExtension(VK_KHR_PIPELINE_LIBRARY_EXTENSION_NAME, false) &&
++		SupportsExtension(VK_EXT_GRAPHICS_PIPELINE_LIBRARY_EXTENSION_NAME, false);
 +	m_optional_extensions.vk_ext_attachment_feedback_loop_layout =
 +		SupportsExtension(VK_EXT_ATTACHMENT_FEEDBACK_LOOP_LAYOUT_EXTENSION_NAME, false);
  	m_optional_extensions.vk_ext_memory_budget = SupportsExtension(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME, false);
  	m_optional_extensions.vk_ext_calibrated_timestamps = SupportsExtension(VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME, false);
  	m_optional_extensions.vk_khr_driver_properties = SupportsExtension(VK_KHR_DRIVER_PROPERTIES_EXTENSION_NAME, false);
-@@ -854,6 +878,45 @@ bool GSDeviceVK::CreateDevice(VkSurfaceKHR surface, bool enable_validation_layer
+@@ -854,6 +882,56 @@ bool GSDeviceVK::CreateDevice(VkSurfaceKHR surface, bool enable_validation_layer
  		fragment_shader_interlock_ext_feature.fragmentShaderPixelInterlock = VK_TRUE;
  		Vulkan::AddPointerToChain(&device_info, &fragment_shader_interlock_ext_feature);
  	}
++	VkPhysicalDeviceGraphicsPipelineLibraryFeaturesEXT pipeline_library_feature = {
++		VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_GRAPHICS_PIPELINE_LIBRARY_FEATURES_EXT};
++	if (m_optional_extensions.vk_ext_graphics_pipeline_library)
++	{
++		VkPhysicalDeviceFeatures2 supported = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &pipeline_library_feature};
++		vkGetPhysicalDeviceFeatures2(m_physical_device, &supported);
++		m_optional_extensions.vk_ext_graphics_pipeline_library = pipeline_library_feature.graphicsPipelineLibrary != VK_FALSE;
++		pipeline_library_feature.pNext = nullptr;
++		if (m_optional_extensions.vk_ext_graphics_pipeline_library)
++			Vulkan::AddPointerToChain(&device_info, &pipeline_library_feature);
++	}
 +#ifdef __PROSPERO__
 +	// Crux2: images made with a VkImageCompressionControlEXT need the imageCompressionControl feature on the
 +	// device ([EmuCore/GS] PS5RTNoCompression). Enabling it changes nothing for images made without one.
@@ -16925,7 +17835,7 @@ index ed2bc6e..e632dfb 100644
  
  	VkResult res = vkCreateDevice(m_physical_device, &device_info, nullptr, &m_device);
  	if (res != VK_SUCCESS)
-@@ -1112,6 +1175,13 @@ bool GSDeviceVK::CreateAllocator()
+@@ -1112,6 +1190,13 @@ bool GSDeviceVK::CreateAllocator()
  			ci.pHeapSizeLimit = heap_size_limits.data();
  	}
  
@@ -16939,7 +17849,7 @@ index ed2bc6e..e632dfb 100644
  	VkResult res = vmaCreateAllocator(&ci, &m_allocator);
  	if (res != VK_SUCCESS)
  	{
-@@ -1208,6 +1278,9 @@ bool GSDeviceVK::CreateGlobalDescriptorPool()
+@@ -1208,6 +1293,9 @@ bool GSDeviceVK::CreateGlobalDescriptorPool()
  			m_gpu_timing_supported = false;
  			return false;
  		}
@@ -16949,7 +17859,7 @@ index ed2bc6e..e632dfb 100644
  	}
  
  	if (m_gpu_pipeline_statistics_supported)
-@@ -1415,12 +1488,18 @@ void GSDeviceVK::StartGPUTiming(u32 index)
+@@ -1415,12 +1503,18 @@ void GSDeviceVK::StartGPUTiming(u32 index)
  			resources.command_buffers[1], VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, m_timestamp_query_pool, index * 2);
  		resources.timestamp_query_state = QueryState::Querying;
  	}
@@ -16968,7 +17878,7 @@ index ed2bc6e..e632dfb 100644
  	const bool wants_timestamp = m_gpu_timing_enabled || m_spin_timer;
  
  	if (wants_timestamp && resources.timestamp_query_state == QueryState::Querying)
-@@ -1434,6 +1513,9 @@ void GSDeviceVK::EndGPUTiming(u32 index)
+@@ -1434,6 +1528,9 @@ void GSDeviceVK::EndGPUTiming(u32 index)
  void GSDeviceVK::ReadGPUTiming(u32 index)
  {
  	FrameResources& resources = m_frame_resources[index];
@@ -16978,7 +17888,7 @@ index ed2bc6e..e632dfb 100644
  
  	const bool wants_timestamps = m_gpu_timing_enabled || resources.spin_id >= 0;
  
-@@ -1531,6 +1613,7 @@ void GSDeviceVK::WaitForCommandBufferCompletion(u32 index)
+@@ -1531,6 +1628,7 @@ void GSDeviceVK::WaitForCommandBufferCompletion(u32 index)
  
  void GSDeviceVK::SubmitCommandBuffer(VKSwapChain* present_swap_chain)
  {
@@ -16986,7 +17896,16 @@ index ed2bc6e..e632dfb 100644
  	FrameResources& resources = m_frame_resources[m_current_frame];
  
  	// End the current command buffer.
-@@ -2507,6 +2590,10 @@ bool GSDeviceVK::Create(GSVSyncMode vsync_mode, bool allow_present_throttle)
+@@ -1690,6 +1788,8 @@ void GSDeviceVK::CommandBufferCompleted(u32 index)
+ void GSDeviceVK::MoveToNextCommandBuffer()
+ {
+ 	ActivateCommandBuffer((m_current_frame + 1) % NUM_COMMAND_BUFFERS);
++	if (m_uber)
++		UberSwap();
+ 	InvalidateCachedState();
+ 	SetInitialState(m_current_command_buffer);
+ }
+@@ -2507,10 +2607,15 @@ bool GSDeviceVK::Create(GSVSyncMode vsync_mode, bool allow_present_throttle)
  	if (!CompileCASPipelines())
  		return false;
  
@@ -16997,7 +17916,12 @@ index ed2bc6e..e632dfb 100644
  	if (!CompileImGuiPipeline())
  		return false;
  
-@@ -2531,6 +2618,11 @@ void GSDeviceVK::Destroy()
+ 	InitializeState();
++	UberCreate(); // Crux2: ubershaders, when they are on
+ 	return true;
+ }
+ 
+@@ -2531,6 +2636,12 @@ void GSDeviceVK::Destroy()
  
  	if (m_device != VK_NULL_HANDLE)
  	{
@@ -17006,10 +17930,11 @@ index ed2bc6e..e632dfb 100644
 +		PS5FinalDestroy();
 +		PS5StopOptimiser();
 +#endif
++		UberDestroy();
  		DestroySpinResources();
  		DestroyResources();
  	}
-@@ -2730,6 +2822,11 @@ GSDevice::PresentResult GSDeviceVK::BeginPresent(bool frame_skip)
+@@ -2730,6 +2841,11 @@ GSDevice::PresentResult GSDeviceVK::BeginPresent(bool frame_skip)
  		return PresentResult::FrameSkipped;
  	}
  
@@ -17021,7 +17946,7 @@ index ed2bc6e..e632dfb 100644
  	// End the pipeline statistics for this cmdbuffer before postprocessing.
  	FrameResources& resources = m_frame_resources[m_current_frame];
  	if (resources.pipeline_statistics_query == QueryState::Querying)
-@@ -2790,9 +2887,16 @@ GSDevice::PresentResult GSDeviceVK::BeginPresent(bool frame_skip)
+@@ -2790,9 +2906,16 @@ GSDevice::PresentResult GSDeviceVK::BeginPresent(bool frame_skip)
  
  	GSVector4i render_area(0, 0, swap_chain_texture->GetWidth(), swap_chain_texture->GetHeight());
  
@@ -17040,7 +17965,7 @@ index ed2bc6e..e632dfb 100644
  	{
  		return GSDevice::PresentResult::FrameSkipped;
  	}
-@@ -2807,9 +2911,14 @@ GSDevice::PresentResult GSDeviceVK::BeginPresent(bool frame_skip)
+@@ -2807,9 +2930,14 @@ GSDevice::PresentResult GSDeviceVK::BeginPresent(bool frame_skip)
  
  void GSDeviceVK::EndPresent()
  {
@@ -17057,7 +17982,7 @@ index ed2bc6e..e632dfb 100644
  	m_swap_chain->GetCurrentTexture()->TransitionToLayout(GetCurrentCommandBuffer(), GSTextureVK::Layout::PresentSrc);
  	g_perfmon.Put(GSPerfMon::RenderPasses, 1);
  
-@@ -3161,6 +3270,23 @@ bool GSDeviceVK::CheckFeatures()
+@@ -3161,6 +3289,23 @@ bool GSDeviceVK::CheckFeatures()
  	                 m_device_features.fragmentStoresAndAtomics &&
  	                 has_rov_storage_flags &&
  	                 !m_features.framebuffer_fetch;
@@ -17081,7 +18006,7 @@ index ed2bc6e..e632dfb 100644
  
  	return true;
  }
-@@ -3168,6 +3294,9 @@ bool GSDeviceVK::CheckFeatures()
+@@ -3168,6 +3313,9 @@ bool GSDeviceVK::CheckFeatures()
  void GSDeviceVK::DrawPrimitive()
  {
  	g_perfmon.Put(GSPerfMon::DrawCalls, 1);
@@ -17091,7 +18016,7 @@ index ed2bc6e..e632dfb 100644
  	vkCmdDraw(GetCurrentCommandBuffer(), m_vertex.count, 1, m_vertex.start, 0);
  }
  
-@@ -3180,6 +3309,9 @@ void GSDeviceVK::DrawIndexedPrimitive(int offset, int count)
+@@ -3180,6 +3328,9 @@ void GSDeviceVK::DrawIndexedPrimitive(int offset, int count)
  {
  	pxAssert(offset + count <= (int)m_index.count);
  	g_perfmon.Put(GSPerfMon::DrawCalls, 1);
@@ -17101,7 +18026,7 @@ index ed2bc6e..e632dfb 100644
  	vkCmdDrawIndexed(GetCurrentCommandBuffer(), count, 1, m_index.start + offset, m_vertex.start, 0);
  }
  
-@@ -3188,6 +3320,9 @@ void GSDeviceVK::DrawIndexedPrimitiveVSExpand(int offset, int count, bool vs_ind
+@@ -3188,6 +3339,9 @@ void GSDeviceVK::DrawIndexedPrimitiveVSExpand(int offset, int count, bool vs_ind
  	pxAssert(offset + count <= (int)m_index.count);
  
  	g_perfmon.Put(GSPerfMon::DrawCalls, 1);
@@ -17111,7 +18036,7 @@ index ed2bc6e..e632dfb 100644
  	if (vs_indexing)
  	{
  		SetVSPushConstants(m_vertex.start, m_index.start + offset);
-@@ -3245,6 +3380,46 @@ VkFormat GSDeviceVK::LookupNativeFormat(GSTexture::Format format) const
+@@ -3245,6 +3399,46 @@ VkFormat GSDeviceVK::LookupNativeFormat(GSTexture::Format format) const
  		VK_FORMAT_D32_SFLOAT;
  }
  
@@ -17158,7 +18083,7 @@ index ed2bc6e..e632dfb 100644
  GSTexture* GSDeviceVK::CreateSurface(GSTexture::Usage usage, int width, int height, int levels, GSTexture::Format format)
  {
  	std::unique_ptr<GSTexture> tex = GSTextureVK::Create(usage, format, width, height, levels);
-@@ -3253,9 +3428,31 @@ GSTexture* GSDeviceVK::CreateSurface(GSTexture::Usage usage, int width, int heig
+@@ -3253,9 +3447,31 @@ GSTexture* GSDeviceVK::CreateSurface(GSTexture::Usage usage, int width, int heig
  		// We're probably out of vram, try flushing the command buffer to release pending textures.
  		PurgePool();
  		ExecuteCommandBufferAndRestartRenderPass(true, "Couldn't allocate texture.");
@@ -17190,7 +18115,7 @@ index ed2bc6e..e632dfb 100644
  	return tex.release();
  }
  
-@@ -3304,6 +3501,10 @@ void GSDeviceVK::CopyRect(GSTexture* sTex, GSTexture* dTex, const GSVector4i& r,
+@@ -3304,6 +3520,10 @@ void GSDeviceVK::CopyRect(GSTexture* sTex, GSTexture* dTex, const GSVector4i& r,
  			ca.colorAttachment = 0;
  
  			const VkClearRect cr = {{{0, 0}, {static_cast<u32>(r.width()), static_cast<u32>(r.height())}}, 0u, 1u};
@@ -17201,7 +18126,7 @@ index ed2bc6e..e632dfb 100644
  			vkCmdClearAttachments(GetCurrentCommandBuffer(), 1, &ca, 1, &cr);
  
  			return;
-@@ -3497,6 +3698,9 @@ void GSDeviceVK::DoMultiStretchRects(
+@@ -3497,6 +3717,9 @@ void GSDeviceVK::DoMultiStretchRects(
  	SetUtilityTexture(rects[0].src, rects[0].filter == Biln ? m_linear_sampler : m_point_sampler);
  
  	SetPipeline(GetConvertPipeline(shader.SetMask(rects[0].wmask.wrgba)));
@@ -17211,7 +18136,7 @@ index ed2bc6e..e632dfb 100644
  
  	if (ApplyUtilityState())
  		DrawIndexedPrimitive();
-@@ -3584,6 +3788,9 @@ void GSDeviceVK::DoStretchRect(GSTextureVK* sTex, const GSVector4& sRect, GSText
+@@ -3584,6 +3807,9 @@ void GSDeviceVK::DoStretchRect(GSTextureVK* sTex, const GSVector4& sRect, GSText
  void GSDeviceVK::DrawStretchRect(const GSVector4& sRect, const GSVector4& dRect, const GSVector2i& ds)
  {
  	g_perfmon.Put(GSPerfMon::TextureCopies, 1);
@@ -17221,7 +18146,7 @@ index ed2bc6e..e632dfb 100644
  
  	// ia
  	const float inv_x = 2.0f / ds.x;
-@@ -3638,6 +3845,9 @@ void GSDeviceVK::BlitRect(GSTexture* sTex, const GSVector4i& sRect, u32 sLevel,
+@@ -3638,6 +3864,9 @@ void GSDeviceVK::BlitRect(GSTexture* sTex, const GSVector4i& sRect, u32 sLevel,
  	vkCmdBlitImage(GetCurrentCommandBuffer(), sTexVK->GetImage(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
  		dTexVK->GetImage(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &ib,
  		filter == Biln ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
@@ -17231,7 +18156,7 @@ index ed2bc6e..e632dfb 100644
  }
  
  void GSDeviceVK::UpdateCLUTTexture(
-@@ -4020,6 +4230,10 @@ void GSDeviceVK::OMSetRenderTargets(FramebufferInfo fb, const GSVector4i& scisso
+@@ -4020,6 +4249,10 @@ void GSDeviceVK::OMSetRenderTargets(FramebufferInfo fb, const GSVector4i& scisso
  				cr.rect.extent.width  = size.x;
  				cr.rect.extent.height = size.y;
  				cr.layerCount = 1u;
@@ -17242,7 +18167,7 @@ index ed2bc6e..e632dfb 100644
  				vkCmdClearAttachments(GetCurrentCommandBuffer(), num_clear_values, clear_values.data(), 1, &cr);
  			}
  		}
-@@ -4080,6 +4294,21 @@ void GSDeviceVK::OMSetRenderTargets(FramebufferInfo fb, const GSVector4i& scisso
+@@ -4080,6 +4313,21 @@ void GSDeviceVK::OMSetRenderTargets(FramebufferInfo fb, const GSVector4i& scisso
  				}
  			}
  		}
@@ -17264,7 +18189,7 @@ index ed2bc6e..e632dfb 100644
  	}
  
  	// Invalidate DS as RT if we're updating DS alone.
-@@ -4302,6 +4531,9 @@ bool GSDeviceVK::CreatePipelineLayouts()
+@@ -4302,6 +4550,9 @@ bool GSDeviceVK::CreatePipelineLayouts()
  	if (m_optional_extensions.vk_khr_push_descriptor)
  		dslb.SetPushFlag();
  	dslb.AddBinding(0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, NUM_UTILITY_SAMPLERS, VK_SHADER_STAGE_FRAGMENT_BIT);
@@ -17274,7 +18199,26 @@ index ed2bc6e..e632dfb 100644
  	if ((m_utility_ds_layout = dslb.Create(dev)) == VK_NULL_HANDLE)
  		return false;
  	Vulkan::SetObjectName(dev, m_utility_ds_layout, "Convert descriptor layout");
-@@ -5113,6 +5345,9 @@ void GSDeviceVK::RenderImGui()
+@@ -4354,6 +4605,9 @@ bool GSDeviceVK::CreatePipelineLayouts()
+ 	//////////////////////////////////////////////////////////////////////////
+ 	if (m_features.vs_expand)
+ 		plb.AddPushConstants(VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(GSHWDrawConfig::VSPushConstants));
++	// Crux2: the general shader's selector (only with ubershaders: the driver's compiled shaders go by the layout).
++	if (m_optional_extensions.vk_ext_graphics_pipeline_library)
++		plb.AddPushConstants(VK_SHADER_STAGE_FRAGMENT_BIT, UBER_PUSH_OFFSET, UBER_PUSH_SIZE);
+ 	plb.AddDescriptorSet(m_tfx_ubo_ds_layout);
+ 	plb.AddDescriptorSet(m_tfx_texture_ds_layout);
+ 	if ((m_tfx_pipeline_layout = plb.Create(dev)) == VK_NULL_HANDLE)
+@@ -4362,6 +4616,8 @@ bool GSDeviceVK::CreatePipelineLayouts()
+ 
+ 	if (m_features.vs_expand)
+ 		plb.AddPushConstants(VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(GSHWDrawConfig::VSPushConstants));
++	if (m_optional_extensions.vk_ext_graphics_pipeline_library)
++		plb.AddPushConstants(VK_SHADER_STAGE_FRAGMENT_BIT, UBER_PUSH_OFFSET, UBER_PUSH_SIZE);
+ 	plb.AddDescriptorSet(m_tfx_ubo_ds_layout);
+ 	plb.AddDescriptorSet(m_tfx_texture_rov_ds_layout);
+ 	if ((m_tfx_rov_pipeline_layout = plb.Create(dev)) == VK_NULL_HANDLE)
+@@ -5113,6 +5369,9 @@ void GSDeviceVK::RenderImGui()
  
  			if (ApplyUtilityState())
  			{
@@ -17284,7 +18228,7 @@ index ed2bc6e..e632dfb 100644
  				vkCmdDrawIndexed(GetCurrentCommandBuffer(), pcmd->ElemCount, 1, m_index.start + pcmd->IdxOffset,
  					vertex_offset + pcmd->VtxOffset, 0);
  			}
-@@ -5147,6 +5382,238 @@ void GSDeviceVK::RenderBlankFrame()
+@@ -5147,6 +5406,238 @@ void GSDeviceVK::RenderBlankFrame()
  	ActivateCommandBuffer((m_current_frame + 1) % NUM_COMMAND_BUFFERS);
  }
  
@@ -17523,7 +18467,7 @@ index ed2bc6e..e632dfb 100644
  bool GSDeviceVK::DoCAS(
  	GSTexture* sTex, GSTexture* dTex, bool sharpen_only, const std::array<u32, NUM_CAS_CONSTANTS>& constants)
  {
-@@ -5232,6 +5699,19 @@ void GSDeviceVK::DestroyResources()
+@@ -5232,6 +5723,19 @@ void GSDeviceVK::DestroyResources()
  		if (it != VK_NULL_HANDLE)
  			vkDestroyPipeline(m_device, it, nullptr);
  	}
@@ -17543,7 +18487,7 @@ index ed2bc6e..e632dfb 100644
  
  	if (m_imgui_pipeline != VK_NULL_HANDLE)
  		vkDestroyPipeline(m_device, m_imgui_pipeline, nullptr);
-@@ -5297,6 +5777,9 @@ void GSDeviceVK::DestroyResources()
+@@ -5297,6 +5801,9 @@ void GSDeviceVK::DestroyResources()
  			vkDestroyDescriptorPool(m_device, resources.descriptor_pool, nullptr);
  	}
  
@@ -17553,7 +18497,50 @@ index ed2bc6e..e632dfb 100644
  	if (m_timestamp_query_pool != VK_NULL_HANDLE)
  		vkDestroyQueryPool(m_device, m_timestamp_query_pool, nullptr);
  
-@@ -5411,6 +5894,8 @@ VkShaderModule GSDeviceVK::GetTFXFragmentShader(const GSHWDrawConfig::PSSelector
+@@ -5316,9 +5823,12 @@ void GSDeviceVK::DestroyResources()
+ 
+ VkShaderModule GSDeviceVK::GetTFXVertexShader(GSHWDrawConfig::VSSelector sel)
+ {
+-	const auto it = m_tfx_vertex_shaders.find(sel.key);
+-	if (it != m_tfx_vertex_shaders.end())
+-		return it->second;
++	{
++		const std::lock_guard lock(m_tfx_shader_mutex);
++		const auto it = m_tfx_vertex_shaders.find(sel.key);
++		if (it != m_tfx_vertex_shaders.end())
++			return it->second;
++	}
+ 
+ 	std::stringstream ss;
+ 	AddShaderHeader(ss);
+@@ -5335,15 +5845,21 @@ VkShaderModule GSDeviceVK::GetTFXVertexShader(GSHWDrawConfig::VSSelector sel)
+ 	if (mod)
+ 		Vulkan::SetObjectName(m_device, mod, "TFX Vertex %08X", sel.key);
+ 
+-	m_tfx_vertex_shaders.emplace(sel.key, mod);
+-	return mod;
++	const std::lock_guard lock(m_tfx_shader_mutex);
++	const auto [it, added] = m_tfx_vertex_shaders.emplace(sel.key, mod);
++	if (!added && mod) // (another thread made it meanwhile)
++		vkDestroyShaderModule(m_device, mod, nullptr);
++	return it->second;
+ }
+ 
+ VkShaderModule GSDeviceVK::GetTFXFragmentShader(const GSHWDrawConfig::PSSelector& sel)
+ {
+-	const auto it = m_tfx_fragment_shaders.find(sel);
+-	if (it != m_tfx_fragment_shaders.end())
+-		return it->second;
++	{
++		const std::lock_guard lock(m_tfx_shader_mutex);
++		const auto it = m_tfx_fragment_shaders.find(sel);
++		if (it != m_tfx_fragment_shaders.end())
++			return it->second;
++	}
+ 
+ 	std::stringstream ss;
+ 	AddShaderHeader(ss);
+@@ -5411,17 +5927,74 @@ VkShaderModule GSDeviceVK::GetTFXFragmentShader(const GSHWDrawConfig::PSSelector
  	AddMacro(ss, "PS_ANISOTROPIC_FILTERING", sel.sw_aniso);
  	AddMacro(ss, "PS_ROV_COLOR", sel.rov_color);
  	AddMacro(ss, "PS_ROV_DEPTH", static_cast<u32>(sel.rov_depth));
@@ -17562,22 +18549,42 @@ index ed2bc6e..e632dfb 100644
  	ss << m_tfx_source;
  
  	VkShaderModule mod = g_vulkan_shader_cache->GetFragmentShader(ss.str());
-@@ -5421,7 +5906,47 @@ VkShaderModule GSDeviceVK::GetTFXFragmentShader(const GSHWDrawConfig::PSSelector
- 	return mod;
- }
+ 	if (mod)
+ 		Vulkan::SetObjectName(m_device, mod, "TFX Fragment %016" PRIX64 "_%016" PRIX64, sel.key_hi, sel.key_lo);
  
+-	m_tfx_fragment_shaders.emplace(sel, mod);
+-	return mod;
++	const std::lock_guard lock(m_tfx_shader_mutex);
++	const auto [it, added] = m_tfx_fragment_shaders.emplace(sel, mod);
++	if (!added && mod) // (another thread made it meanwhile)
++		vkDestroyShaderModule(m_device, mod, nullptr);
++	return it->second;
++}
++
 +bool GSDeviceVK::ResolveTFXPipelineParts(const PipelineSelector& p, VkShaderModule* vs, VkShaderModule* fs, VkRenderPass* rp)
 +{
-+	// (On the GS thread: the shader and render pass caches are its own.)
++	return ResolveTFXShaders(p, vs, fs) && ResolveTFXRenderPass(p, rp);
++}
++
++GSHWDrawConfig::PSSelector GSDeviceVK::TFXPixelShader(const PipelineSelector& p)
++{
 +	GSHWDrawConfig::PSSelector pps{p.ps};
 +	if (!p.bs.IsEffective(p.cms))
 +		pps.no_color1 = true; // blending is off when colours are masked (BuildTFXPipeline)
++	return pps;
++}
 +
++// (On any thread.)
++bool GSDeviceVK::ResolveTFXShaders(const PipelineSelector& p, VkShaderModule* vs, VkShaderModule* fs)
++{
 +	*vs = GetTFXVertexShader(p.vs);
-+	*fs = GetTFXFragmentShader(pps);
-+	if (*vs == VK_NULL_HANDLE || *fs == VK_NULL_HANDLE)
-+		return false;
++	*fs = GetTFXFragmentShader(TFXPixelShader(p));
++	return *vs != VK_NULL_HANDLE && *fs != VK_NULL_HANDLE;
++}
 +
++// (On the GS thread: the render passes are its own.)
++bool GSDeviceVK::ResolveTFXRenderPass(const PipelineSelector& p, VkRenderPass* rp)
++{
 +	if (IsDATEModePrimIDInit(p.ps.date))
 +	{
 +		// DATE image prepass
@@ -17592,8 +18599,8 @@ index ed2bc6e..e632dfb 100644
 +			p.ds ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_DONT_CARE);
 +	}
 +	return *rp != VK_NULL_HANDLE;
-+}
-+
+ }
+ 
  VkPipeline GSDeviceVK::CreateTFXPipeline(const PipelineSelector& p)
 +{
 +	VkShaderModule vs, fs;
@@ -17606,11 +18613,11 @@ index ed2bc6e..e632dfb 100644
 +// What CreateTFXPipeline makes, from parts already made: it reads nothing the GS thread changes,
 +// so the PS5's background optimiser runs it on a thread of its own (GSDeviceVK_PS5.cpp).
 +VkPipeline GSDeviceVK::BuildTFXPipeline(const PipelineSelector& p, VkShaderModule vs, VkShaderModule fs, VkRenderPass rp,
-+	VkPipelineCreateFlags extra_flags)
++	VkPipelineCreateFlags extra_flags, VkGraphicsPipelineLibraryFlagsEXT library)
  {
  	static constexpr std::array<VkPrimitiveTopology, 3> topology_lookup = {{
  		VK_PRIMITIVE_TOPOLOGY_POINT_LIST, // Point
-@@ -5430,39 +5955,18 @@ VkPipeline GSDeviceVK::CreateTFXPipeline(const PipelineSelector& p)
+@@ -5430,39 +6003,18 @@ VkPipeline GSDeviceVK::CreateTFXPipeline(const PipelineSelector& p)
  	}};
  
  	GSHWDrawConfig::BlendState pbs{p.bs};
@@ -17651,7 +18658,38 @@ index ed2bc6e..e632dfb 100644
  	gpb.SetPrimitiveTopology(topology_lookup[p.topology]);
  	gpb.SetRasterizationState(VK_POLYGON_MODE_FILL, VK_CULL_MODE_NONE, VK_FRONT_FACE_CLOCKWISE);
  	if (m_optional_extensions.vk_ext_line_rasterization &&
-@@ -5555,6 +6059,8 @@ VkPipeline GSDeviceVK::CreateTFXPipeline(const PipelineSelector& p)
+@@ -5475,8 +6027,12 @@ VkPipeline GSDeviceVK::CreateTFXPipeline(const PipelineSelector& p)
+ 	gpb.AddDynamicState(VK_DYNAMIC_STATE_LINE_WIDTH);
+ 
+ 	// Shaders
+-	gpb.SetVertexShader(vs);
+-	gpb.SetFragmentShader(fs);
++	if (vs != VK_NULL_HANDLE)
++		gpb.SetVertexShader(vs);
++	if (fs != VK_NULL_HANDLE)
++		gpb.SetFragmentShader(fs);
++	if (library != 0)
++		gpb.SetLibrary(library);
+ 
+ 	// IA
+ 	if (p.vs.expand == GSHWDrawConfig::VSExpand::None)
+@@ -5540,24 +6096,23 @@ VkPipeline GSDeviceVK::CreateTFXPipeline(const PipelineSelector& p)
+ 		// and rast-order draws.
+ 		if (m_features.framebuffer_fetch)
+ 			gpb.AddBlendFlags(VK_PIPELINE_COLOR_BLEND_STATE_CREATE_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_BIT_EXT);
+-		else if (UseFeedbackLoopLayout())
+-			gpb.AddFlags(VK_PIPELINE_CREATE_COLOR_ATTACHMENT_FEEDBACK_LOOP_BIT_EXT);
+ 	}
+ 	
+ 	if (p.IsTestingAndSamplingDepth())
+ 	{
+ 		if (m_features.framebuffer_fetch_depth() && p.IsTestingAndSamplingDepth())
+ 			gpb.AddDepthStencilFlags(VK_PIPELINE_DEPTH_STENCIL_STATE_CREATE_RASTERIZATION_ORDER_ATTACHMENT_DEPTH_ACCESS_BIT_EXT);
+-		else if (UseFeedbackLoopLayout())
+-			gpb.AddFlags(VK_PIPELINE_CREATE_DEPTH_STENCIL_ATTACHMENT_FEEDBACK_LOOP_BIT_EXT);
+ 	}
++	gpb.AddFlags(TFXPipelineFlags(p));
+ 	
  	if (p.ds_as_rt)
  		gpb.SetBlendAttachment(p.rt ? 1 : 0, false, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ZERO, VK_BLEND_OP_ADD,
  			VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ZERO, VK_BLEND_OP_ADD, VK_COLOR_COMPONENT_R_BIT);
@@ -17659,16 +18697,45 @@ index ed2bc6e..e632dfb 100644
 +		gpb.AddFlags(extra_flags);
  
  	VkPipeline pipeline = gpb.Create(m_device, g_vulkan_shader_cache->GetPipelineCache(true));
- 	if (pipeline)
-@@ -5572,8 +6078,18 @@ VkPipeline GSDeviceVK::GetTFXPipeline(const PipelineSelector& p)
+-	if (pipeline)
++	if (pipeline && library == 0)
+ 	{
+ 		Vulkan::SetObjectName(
+ 			m_device, pipeline, "TFX Pipeline %08X/%016" PRIX64 "_%016" PRIX64, p.vs.key, p.ps.key_hi, p.ps.key_lo);
+@@ -5566,14 +6121,42 @@ VkPipeline GSDeviceVK::CreateTFXPipeline(const PipelineSelector& p)
+ 	return pipeline;
+ }
+ 
++// The flags of a pipeline that reads what it draws to, as every part of it must have them.
++VkPipelineCreateFlags GSDeviceVK::TFXPipelineFlags(const PipelineSelector& p) const
++{
++	VkPipelineCreateFlags flags = 0;
++	if (UseFeedbackLoopLayout())
++	{
++		if (p.IsRTFeedbackLoop() || (p.ds_as_rt && p.IsDepthFeedbackLoop()))
++			flags |= VK_PIPELINE_CREATE_COLOR_ATTACHMENT_FEEDBACK_LOOP_BIT_EXT;
++		if (p.IsTestingAndSamplingDepth() && !m_features.framebuffer_fetch_depth())
++			flags |= VK_PIPELINE_CREATE_DEPTH_STENCIL_ATTACHMENT_FEEDBACK_LOOP_BIT_EXT;
++	}
++	return flags;
++}
++
+ VkPipeline GSDeviceVK::GetTFXPipeline(const PipelineSelector& p)
+ {
+ 	const auto it = m_tfx_pipelines.find(p);
  	if (it != m_tfx_pipelines.end())
  		return it->second;
  
+-	VkPipeline pipeline = CreateTFXPipeline(p);
++	// Crux2: drawn at once with the general shader, when ubershaders are on and it can.
++	VkPipeline pipeline = UberPipeline(p);
 +#ifdef __PROSPERO__
 +	// PS5: built quickly now and optimised on a thread of its own, then swapped in (GSDeviceVK_PS5.cpp).
-+	VkPipeline pipeline = PS5CreateTFXPipelineFast(p);
++	if (pipeline == VK_NULL_HANDLE)
++		pipeline = PS5CreateTFXPipelineFast(p);
 +#else
- 	VkPipeline pipeline = CreateTFXPipeline(p);
++	if (pipeline == VK_NULL_HANDLE)
++		pipeline = CreateTFXPipeline(p);
 +#endif
  	m_tfx_pipelines.emplace(p, pipeline);
 +#ifdef __PROSPERO__
@@ -17679,7 +18746,7 @@ index ed2bc6e..e632dfb 100644
  	return pipeline;
  }
  
-@@ -5584,6 +6100,15 @@ bool GSDeviceVK::BindDrawPipeline(const PipelineSelector& p)
+@@ -5584,14 +6167,31 @@ bool GSDeviceVK::BindDrawPipeline(const PipelineSelector& p)
  		return false;
  
  	SetPipeline(pipeline);
@@ -17693,9 +18760,15 @@ index ed2bc6e..e632dfb 100644
 +		((p.dss.zwe || p.dss.date_one || p.ps.HasDepthROV() || p.ds_as_rt) ? 2 : 0));
 +#endif
  
- 	return ApplyTFXState(p.Layout());
+-	return ApplyTFXState(p.Layout());
++	if (!ApplyTFXState(p.Layout()))
++		return false;
++	if (m_uber)
++		UberPush(p, pipeline);
++	return true;
  }
-@@ -5592,6 +6117,10 @@ void GSDeviceVK::InitializeState()
+ 
+ void GSDeviceVK::InitializeState()
  {
  	m_current_framebuffer = FramebufferInfo();
  	m_current_render_pass = VK_NULL_HANDLE;
@@ -17706,7 +18779,7 @@ index ed2bc6e..e632dfb 100644
  
  	for (u32 i = 0; i < NUM_TFX_TEXTURES; i++)
  		m_tfx_textures[i] = m_null_texture.get();
-@@ -5713,6 +6242,9 @@ void GSDeviceVK::ExecuteCommandBufferAndRestartPresent(bool wait_for_completion,
+@@ -5713,6 +6313,9 @@ void GSDeviceVK::ExecuteCommandBufferAndRestartPresent(bool wait_for_completion,
  	rp.framebuffer = fb;
  	rp.renderArea.extent.width  = swap_chain_texture->GetWidth();
  	rp.renderArea.extent.height = swap_chain_texture->GetHeight();
@@ -17716,7 +18789,7 @@ index ed2bc6e..e632dfb 100644
  	vkCmdBeginRenderPass(GetCurrentCommandBuffer(), &rp, VK_SUBPASS_CONTENTS_INLINE);
  }
  
-@@ -5881,6 +6413,16 @@ void GSDeviceVK::PSSetShaderResource(int i, GSTexture* sr, bool check_state, Res
+@@ -5881,6 +6484,16 @@ void GSDeviceVK::PSSetShaderResource(int i, GSTexture* sr, bool check_state, Res
  
  			vkTex->CommitClear();
  
@@ -17733,7 +18806,7 @@ index ed2bc6e..e632dfb 100644
  			if (vkTex->GetLayout() != layout)
  			{
  				update_layout = true;
-@@ -5919,9 +6461,18 @@ void GSDeviceVK::PSSetSampler(GSHWDrawConfig::SamplerSelector sel)
+@@ -5919,9 +6532,18 @@ void GSDeviceVK::PSSetSampler(GSHWDrawConfig::SamplerSelector sel)
  void GSDeviceVK::SetUtilityTexture(GSTexture* tex, VkSampler sampler)
  {
  	GSTextureVK* vkTex = static_cast<GSTextureVK*>(tex);
@@ -17752,7 +18825,7 @@ index ed2bc6e..e632dfb 100644
  		vkTex->TransitionToLayout(GSTextureVK::Layout::ShaderReadOnly);
  		vkTex->SetUseFenceCounter(GetCurrentFenceCounter());
  	}
-@@ -5930,7 +6481,11 @@ void GSDeviceVK::SetUtilityTexture(GSTexture* tex, VkSampler sampler)
+@@ -5930,7 +6552,11 @@ void GSDeviceVK::SetUtilityTexture(GSTexture* tex, VkSampler sampler)
  		vkTex = m_null_texture.get();
  	}
  
@@ -17765,7 +18838,7 @@ index ed2bc6e..e632dfb 100644
  		return;
  
  	m_utility_texture = vkTex;
-@@ -5978,6 +6533,9 @@ void GSDeviceVK::BeginRenderPass(VkRenderPass rp, const GSVector4i& rect)
+@@ -5978,6 +6604,9 @@ void GSDeviceVK::BeginRenderPass(VkRenderPass rp, const GSVector4i& rect)
  
  	m_current_render_pass = rp;
  	m_current_render_pass_area = rect;
@@ -17775,7 +18848,7 @@ index ed2bc6e..e632dfb 100644
  
  	VkRenderPassBeginInfo begin_info = {VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
  	begin_info.renderPass = m_current_render_pass;
-@@ -5986,6 +6544,9 @@ void GSDeviceVK::BeginRenderPass(VkRenderPass rp, const GSVector4i& rect)
+@@ -5986,6 +6615,9 @@ void GSDeviceVK::BeginRenderPass(VkRenderPass rp, const GSVector4i& rect)
  	begin_info.renderArea.offset.y = rect.y;
  	begin_info.renderArea.extent.width  = rect.width();
  	begin_info.renderArea.extent.height = rect.height();
@@ -17785,7 +18858,7 @@ index ed2bc6e..e632dfb 100644
  	vkCmdBeginRenderPass(GetCurrentCommandBuffer(), &begin_info, VK_SUBPASS_CONTENTS_INLINE);
  
  	m_command_buffer_render_passes++;
-@@ -5998,6 +6559,9 @@ void GSDeviceVK::BeginClearRenderPass(VkRenderPass rp, const GSVector4i& rect, c
+@@ -5998,6 +6630,9 @@ void GSDeviceVK::BeginClearRenderPass(VkRenderPass rp, const GSVector4i& rect, c
  
  	m_current_render_pass = rp;
  	m_current_render_pass_area = rect;
@@ -17795,7 +18868,7 @@ index ed2bc6e..e632dfb 100644
  
  	VkRenderPassBeginInfo begin_info = {VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
  	begin_info.renderPass = m_current_render_pass;
-@@ -6008,6 +6572,11 @@ void GSDeviceVK::BeginClearRenderPass(VkRenderPass rp, const GSVector4i& rect, c
+@@ -6008,6 +6643,11 @@ void GSDeviceVK::BeginClearRenderPass(VkRenderPass rp, const GSVector4i& rect, c
  	begin_info.renderArea.extent.height = rect.height();
  	begin_info.clearValueCount = cv_count;
  	begin_info.pClearValues = cv;
@@ -17807,7 +18880,7 @@ index ed2bc6e..e632dfb 100644
  	vkCmdBeginRenderPass(GetCurrentCommandBuffer(), &begin_info, VK_SUBPASS_CONTENTS_INLINE);
  
  	m_command_buffer_render_passes++;
-@@ -6047,6 +6616,10 @@ bool GSDeviceVK::BeginPresentRenderPass(VkRenderPass rp, const GSVector4i& rect,
+@@ -6047,6 +6687,10 @@ bool GSDeviceVK::BeginPresentRenderPass(VkRenderPass rp, const GSVector4i& rect,
  	begin_info.renderArea.extent.height = rect.height();
  	begin_info.clearValueCount = 1;
  	begin_info.pClearValues = &s_present_clear_color;
@@ -17818,7 +18891,7 @@ index ed2bc6e..e632dfb 100644
  	vkCmdBeginRenderPass(GetCurrentCommandBuffer(), &begin_info, VK_SUBPASS_CONTENTS_INLINE);
  
  	return true;
-@@ -6061,13 +6634,23 @@ void GSDeviceVK::EndRenderPass()
+@@ -6061,13 +6705,23 @@ void GSDeviceVK::EndRenderPass()
  	g_perfmon.Put(GSPerfMon::RenderPasses, 1);
  
  	vkCmdEndRenderPass(GetCurrentCommandBuffer());
@@ -17842,7 +18915,7 @@ index ed2bc6e..e632dfb 100644
  
  	m_is_presenting = false;
  }
-@@ -6092,6 +6675,10 @@ void GSDeviceVK::SetScissor(const GSVector4i& scissor)
+@@ -6092,6 +6746,10 @@ void GSDeviceVK::SetScissor(const GSVector4i& scissor)
  
  void GSDeviceVK::SetPipeline(VkPipeline pipeline)
  {
@@ -17853,7 +18926,7 @@ index ed2bc6e..e632dfb 100644
  	if (m_current_pipeline == pipeline)
  		return;
  
-@@ -6330,6 +6917,12 @@ bool GSDeviceVK::ApplyUtilityState(bool already_execed)
+@@ -6330,6 +6988,12 @@ bool GSDeviceVK::ApplyUtilityState(bool already_execed)
  		Vulkan::DescriptorSetUpdateBuilder dsub;
  		dsub.AddCombinedImageSamplerDescriptorWrite(
  			set, 0, m_utility_texture->GetView(), m_utility_sampler, m_utility_texture->GetVkLayout());
@@ -17866,7 +18939,7 @@ index ed2bc6e..e632dfb 100644
  
  		if (m_optional_extensions.vk_khr_push_descriptor)
  		{
-@@ -6431,6 +7024,7 @@ void GSDeviceVK::SetupDATE(GSTexture* rt, GSTexture* ds, SetDATM datm, const GSV
+@@ -6431,6 +7095,7 @@ void GSDeviceVK::SetupDATE(GSTexture* rt, GSTexture* ds, SetDATM datm, const GSV
  GSTextureVK* GSDeviceVK::SetupPrimitiveTrackingDATE(GSHWDrawConfig& config)
  {
  	g_perfmon.Put(GSPerfMon::TextureCopies, 1);
@@ -17874,7 +18947,7 @@ index ed2bc6e..e632dfb 100644
  
  	// How this is done:
  	// - can't put a barrier for the image in the middle of the normal render pass, so that's out
-@@ -6529,6 +7123,7 @@ void GSDeviceVK::ExternalFeedbackBarrier(GSTextureVK* tex)
+@@ -6529,6 +7194,7 @@ void GSDeviceVK::ExternalFeedbackBarrier(GSTextureVK* tex)
  	}
  
  	g_perfmon.Put(GSPerfMon::Barriers, 1);
@@ -17882,7 +18955,7 @@ index ed2bc6e..e632dfb 100644
  
  	// If the current layout is not feedback loop, just do a transition.
  	if (tex->GetLayout() != GSTextureVK::Layout::FeedbackLoop)
-@@ -6552,7 +7147,24 @@ void GSDeviceVK::ExternalFeedbackBarrier(GSTextureVK* tex)
+@@ -6552,7 +7218,24 @@ void GSDeviceVK::ExternalFeedbackBarrier(GSTextureVK* tex)
  
  void GSDeviceVK::RenderHW(GSHWDrawConfig& config)
  {
@@ -17907,7 +18980,7 @@ index ed2bc6e..e632dfb 100644
  	{
  		if (config.rt == config.tex)
  		{
-@@ -6793,6 +7405,65 @@ void GSDeviceVK::RenderHW(GSHWDrawConfig& config)
+@@ -6793,6 +7476,65 @@ void GSDeviceVK::RenderHW(GSHWDrawConfig& config)
  		pipe.feedback_loop_flags = flags;
  	}
  
@@ -17973,7 +19046,7 @@ index ed2bc6e..e632dfb 100644
  	GSTextureVK* depth_for_barrier = nullptr;
  	if (pipe.Layout() == PipelineLayout::TFXROV)
  	{
-@@ -6915,6 +7586,10 @@ void GSDeviceVK::RenderHW(GSHWDrawConfig& config)
+@@ -6915,6 +7657,10 @@ void GSDeviceVK::RenderHW(GSHWDrawConfig& config)
  		rc.rect.offset = {config.drawarea.left, config.drawarea.top};
  		rc.rect.extent = {static_cast<u32>(config.drawarea.width()), static_cast<u32>(config.drawarea.height())};
  		rc.layerCount = 1;
@@ -17984,7 +19057,7 @@ index ed2bc6e..e632dfb 100644
  		vkCmdClearAttachments(m_current_command_buffer, 1, &ca, 1, &rc);
  	}
  
-@@ -6937,6 +7612,13 @@ void GSDeviceVK::RenderHW(GSHWDrawConfig& config)
+@@ -6937,6 +7683,13 @@ void GSDeviceVK::RenderHW(GSHWDrawConfig& config)
  	if (!date_image || colclip_rt)
  		UploadHWDrawVerticesAndIndices(config);
  
@@ -17998,7 +19071,7 @@ index ed2bc6e..e632dfb 100644
  	// now we can do the actual draw
  	if (BindDrawPipeline(pipe))
  		SendHWDraw(config, pipe.IsRTFeedbackLoop() ? fb.rt : nullptr,
-@@ -7044,6 +7726,10 @@ void GSDeviceVK::UpdateHWPipelineSelector(GSHWDrawConfig& config, PipelineSelect
+@@ -7044,6 +7797,10 @@ void GSDeviceVK::UpdateHWPipelineSelector(GSHWDrawConfig& config, PipelineSelect
  	pipe.vs.key = config.vs.key;
  	pipe.ps.key_hi = config.ps.key_hi;
  	pipe.ps.key_lo = config.ps.key_lo;
@@ -18009,7 +19082,7 @@ index ed2bc6e..e632dfb 100644
  	pipe.dss.key = config.ps.HasDepthROV() ? GSHWDrawConfig::DepthStencilSelector::NoDepth().key : config.depth.key;
  	pipe.bs.key = config.ps.HasColorROV() ? GSHWDrawConfig::BlendState().key : config.blend.key;
  	pipe.bs.constant = 0; // don't dupe states with different alpha values
-@@ -7177,9 +7863,286 @@ void GSDeviceVK::FeedbackBarrier(GSTextureVK* rt, GSTextureVK* ds, bool in_rende
+@@ -7177,9 +7934,286 @@ void GSDeviceVK::FeedbackBarrier(GSTextureVK* rt, GSTextureVK* ds, bool in_rende
  	vkCmdPipelineBarrier2KHR(GetCurrentCommandBuffer(), &dependency);
  }
  
@@ -18296,7 +19369,7 @@ index ed2bc6e..e632dfb 100644
  	if (!m_features.texture_barrier) [[unlikely]]
  	{
  		Draw(config);
-@@ -7190,7 +8153,7 @@ void GSDeviceVK::SendHWDraw(const GSHWDrawConfig& config, GSTextureVK* draw_rt,
+@@ -7190,7 +8224,7 @@ void GSDeviceVK::SendHWDraw(const GSHWDrawConfig& config, GSTextureVK* draw_rt,
  	if ((one_barrier || full_barrier) && !(config.IsFeedbackLoopRT(m_pipeline_selector.ps) || config.IsFeedbackLoopDepth(m_pipeline_selector.ps))) [[unlikely]]
  		Console.Warning("VK: Possible unnecessary barrier detected.");
  #endif
@@ -18305,7 +19378,7 @@ index ed2bc6e..e632dfb 100644
  
  	if (full_barrier)
  	{
-@@ -7200,11 +8163,20 @@ void GSDeviceVK::SendHWDraw(const GSHWDrawConfig& config, GSTextureVK* draw_rt,
+@@ -7200,11 +8234,20 @@ void GSDeviceVK::SendHWDraw(const GSHWDrawConfig& config, GSTextureVK* draw_rt,
  		const u32 draw_list_size = static_cast<u32>(config.drawlist->size());
  
  		GL_PUSH("Split the draw");
@@ -18326,7 +19399,7 @@ index ed2bc6e..e632dfb 100644
  
  			const u32 count = config.drawlist->at(n) * indices_per_prim;
  			Draw(config, p, count);
-@@ -7216,8 +8188,12 @@ void GSDeviceVK::SendHWDraw(const GSHWDrawConfig& config, GSTextureVK* draw_rt,
+@@ -7216,8 +8259,12 @@ void GSDeviceVK::SendHWDraw(const GSHWDrawConfig& config, GSTextureVK* draw_rt,
  
  	if (one_barrier)
  	{
@@ -18340,20 +19413,21 @@ index ed2bc6e..e632dfb 100644
  
  	Draw(config);
 diff --git a/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.h b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.h
-index f437e5b..918e5a2 100644
+index f437e5b..e497f09 100644
 --- a/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.h
 +++ b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.h
-@@ -51,6 +51,9 @@ public:
+@@ -51,6 +51,10 @@ public:
  		bool vk_khr_create_renderpass2 : 1;
  		bool vk_ext_attachment_feedback_loop_layout : 1;
  		bool vk_ext_fragment_shader_interlock : 1;
 +		bool vk_ext_image_compression_control : 1; // PS5: whether a render target is compressed is asked
 +		bool vk_ext_external_memory_host : 1; // PS5: paraLLEl-GS's pictures copied from its host memory (PS5CopyHostPicture)
 +		bool vk_khr_shader_float16_int8 : 1; // PS5: RTE's FSRCNN in half precision (shaderFloat16)
++		bool vk_ext_graphics_pipeline_library : 1; // Crux2: asked for with ubershaders only (GSDeviceVK_Uber.cpp)
  	};
  
  	// Global state accessors
-@@ -61,6 +64,10 @@ public:
+@@ -61,6 +65,10 @@ public:
  	__fi u32 GetGraphicsQueueFamilyIndex() const { return m_graphics_queue_family_index; }
  	__fi u32 GetPresentQueueFamilyIndex() const { return m_present_queue_family_index; }
  	__fi const VkPhysicalDeviceProperties& GetDeviceProperties() const { return m_device_properties; }
@@ -18364,7 +19438,7 @@ index f437e5b..918e5a2 100644
  	__fi const OptionalExtensions& GetOptionalExtensions() const { return m_optional_extensions; }
  
  	// The interaction between raster order attachment access and fbfetch is unclear.
-@@ -136,6 +143,10 @@ public:
+@@ -136,6 +144,10 @@ public:
  	void DeferFramebufferDestruction(VkFramebuffer object);
  	void DeferImageDestruction(VkImage object, VmaAllocation allocation);
  	void DeferImageViewDestruction(VkImageView object);
@@ -18375,7 +19449,23 @@ index f437e5b..918e5a2 100644
  
  	// Wait for a fence to be completed.
  	// Also invokes callbacks for completion.
-@@ -400,9 +411,13 @@ public:
+@@ -374,8 +386,13 @@ public:
+ 		GSHWDrawConfig::ColorMaskSelector cms;
+ 		u8 pad;
+ 
+-		__fi bool operator==(const PipelineSelector& p) const { return BitEqual(*this, p); }
+-		__fi bool operator!=(const PipelineSelector& p) const { return !BitEqual(*this, p); }
++		// Crux2: by what is in it, as the hash is. Its last four bytes are padding, which a copy need not carry over:
++		// compared bit by bit, a pipeline made on another thread was not found to be the draw's that asked for it.
++		__fi bool operator==(const PipelineSelector& p) const
++		{
++			return ps == p.ps && key == p.key && bs.key == p.bs.key && vs.key == p.vs.key && dss.key == p.dss.key && cms.key == p.cms.key;
++		}
++		__fi bool operator!=(const PipelineSelector& p) const { return !(*this == p); }
+ 
+ 		__fi PipelineSelector() { std::memset(this, 0, sizeof(*this)); }
+ 
+@@ -400,9 +417,13 @@ public:
  	{
  		NUM_TFX_DYNAMIC_OFFSETS = 2,
  		NUM_UTILITY_SAMPLERS = 1,
@@ -18389,7 +19479,36 @@ index f437e5b..918e5a2 100644
  	};
  	enum TFX_DESCRIPTOR_SET : u32
  	{
-@@ -489,6 +504,54 @@ private:
+@@ -476,6 +497,28 @@ private:
+ 	std::unordered_map<GSHWDrawConfig::PSSelector, VkShaderModule, GSHWDrawConfig::PSSelectorHash>
+ 		m_tfx_fragment_shaders;
+ 	std::unordered_map<PipelineSelector, VkPipeline, PipelineSelectorHash> m_tfx_pipelines;
++	std::mutex m_tfx_shader_mutex; // Crux2: the two maps of shaders above (more than one thread makes pipelines)
++
++	// Crux2: a draw whose pipeline is not there drawn with a general shader until it is (GSDeviceVK_Uber.cpp).
++	struct Uber;
++	Uber* m_uber = nullptr; // null: off, or the driver can't
++	static constexpr u32 UBER_PUSH_OFFSET = sizeof(GSHWDrawConfig::VSPushConstants);
++	static constexpr u32 UBER_PUSH_SIZE = sizeof(GSHWDrawConfig::PSSelector);
++	void UberCreate();
++	void UberDestroy();
++	void UberMakeParts();
++	void UberHelp();
++	bool UberMakeVertex(const PipelineSelector& from);
++	bool UberMakeVariant(u32 variant);
++	VkShaderModule UberMakeKind(u32 kind);
++	void UberCompile();
++	/// A pipeline of the general shader for this selector, its own compiled behind it; null when there can't be one.
++	VkPipeline UberPipeline(const PipelineSelector& p);
++	void UberAhead(const std::vector<PipelineSelector>& list);
++	bool UberSwap();
++	void UberPush(const PipelineSelector& p, VkPipeline pipeline);
++	bool UberBusy();
++	void UberReport();
+ 
+ 	VkRenderPass m_utility_color_render_pass_load = VK_NULL_HANDLE;
+ 	VkRenderPass m_utility_color_render_pass_clear = VK_NULL_HANDLE;
+@@ -489,6 +532,54 @@ private:
  	VkRenderPass m_tfx_render_pass[2][2][2][3][2][2][3][3] = {}; // [rt][ds][colclip][date][fbl][dsp][rt_op][ds_op]
  
  	std::array<VkPipeline, NUM_CAS_PIPELINES> m_cas_pipelines = {};
@@ -18444,7 +19563,7 @@ index f437e5b..918e5a2 100644
  	VkPipeline m_imgui_pipeline = VK_NULL_HANDLE;
  
  	GSHWDrawConfig::VSConstantBuffer m_vs_cb_cache;
-@@ -509,6 +572,23 @@ private:
+@@ -509,6 +600,23 @@ private:
  
  	bool DoCAS(
  		GSTexture* sTex, GSTexture* dTex, bool sharpen_only, const std::array<u32, NUM_CAS_CONSTANTS>& constants) final;
@@ -18468,17 +19587,22 @@ index f437e5b..918e5a2 100644
  
  	VkSampler GetSampler(GSHWDrawConfig::SamplerSelector ss);
  	void ClearSamplerCache() final;
-@@ -516,6 +596,9 @@ private:
+@@ -516,6 +624,14 @@ private:
  	VkShaderModule GetTFXVertexShader(GSHWDrawConfig::VSSelector sel);
  	VkShaderModule GetTFXFragmentShader(const GSHWDrawConfig::PSSelector& sel);
  	VkPipeline CreateTFXPipeline(const PipelineSelector& p);
 +	bool ResolveTFXPipelineParts(const PipelineSelector& p, VkShaderModule* vs, VkShaderModule* fs, VkRenderPass* rp);
++	static GSHWDrawConfig::PSSelector TFXPixelShader(const PipelineSelector& p);
++	bool ResolveTFXShaders(const PipelineSelector& p, VkShaderModule* vs, VkShaderModule* fs);
++	bool ResolveTFXRenderPass(const PipelineSelector& p, VkRenderPass* rp);
++	VkPipelineCreateFlags TFXPipelineFlags(const PipelineSelector& p) const;
++	/// library: only these parts of it, to be joined later (Crux2's ubershaders).
 +	VkPipeline BuildTFXPipeline(const PipelineSelector& p, VkShaderModule vs, VkShaderModule fs, VkRenderPass rp,
-+		VkPipelineCreateFlags extra_flags);
++		VkPipelineCreateFlags extra_flags, VkGraphicsPipelineLibraryFlagsEXT library = 0);
  	VkPipeline GetTFXPipeline(const PipelineSelector& p);
  
  	VkShaderModule GetUtilityVertexShader(const std::string& source, const char* replace_main);
-@@ -535,6 +618,8 @@ private:
+@@ -535,6 +651,8 @@ private:
  	bool CompileMergePipelines();
  	bool CompilePostProcessingPipelines();
  	bool CompileCASPipelines();
@@ -18487,7 +19611,7 @@ index f437e5b..918e5a2 100644
  
  	bool CompileImGuiPipeline();
  	void RenderImGui();
-@@ -549,6 +634,9 @@ protected:
+@@ -549,6 +667,9 @@ protected:
  	virtual void DoStretchRect(GSTexture* sTex, const GSVector4& sRect, const GSVector4& dRect,
  		PresentShader shader, Filter filter) override;
  public:
@@ -18497,7 +19621,7 @@ index f437e5b..918e5a2 100644
  	GSDeviceVK();
  	~GSDeviceVK() override;
  
-@@ -589,6 +677,31 @@ public:
+@@ -589,6 +710,31 @@ public:
  	bool IsPresenting() const;
  
  	bool SetGPUTimingEnabled(bool enabled) override;
@@ -18529,7 +19653,7 @@ index f437e5b..918e5a2 100644
  	void StartGPUTiming(u32 index);
  	void EndGPUTiming(u32 index);
  	void ReadGPUTiming(u32 index);
-@@ -666,12 +779,72 @@ public:
+@@ -666,12 +812,72 @@ public:
  	void FeedbackBarrier(GSTextureVK* rt, GSTextureVK* ds, bool in_render_pass);
  	void SendHWDraw(const GSHWDrawConfig& config, GSTextureVK* draw_rt, GSTextureVK* draw_ds,
  		bool one_barrier, bool full_barrier);
@@ -18602,7 +19726,7 @@ index f437e5b..918e5a2 100644
  	VkFormat LookupNativeFormat(GSTexture::Format format) const;
  
  	__fi VkFramebuffer GetCurrentFramebuffer() const { return m_current_framebuffer.framebuffer; }
-@@ -780,6 +953,10 @@ private:
+@@ -780,6 +986,10 @@ private:
  
  	const GSTextureVK* m_utility_texture = nullptr;
  	VkSampler m_utility_sampler = VK_NULL_HANDLE;
@@ -18615,10 +19739,10 @@ index f437e5b..918e5a2 100644
  	PipelineLayout m_current_pipeline_layout = PipelineLayout::Undefined;
 diff --git a/pcsx2/GS/Renderers/Vulkan/GSDeviceVK_PS5.cpp b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK_PS5.cpp
 new file mode 100644
-index 0000000..521c259
+index 0000000..589aa0e
 --- /dev/null
 +++ b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK_PS5.cpp
-@@ -0,0 +1,2191 @@
+@@ -0,0 +1,2204 @@
 +// Crux2 - the console's picture tools on PCSX2's Vulkan device: AMD FSR 3's optical flow for frame
 +// generation and NVIDIA Image Scaling (ps5/frontend/ps5_compute_fx.h, compute shaders), and the
 +// look: a libretro preset run as a chain of passes (ps5/frontend/ps5_slang.h and
@@ -19308,6 +20432,9 @@ index 0000000..521c259
 +			const size_t count = (old->size() - 72) / sizeof(PipelineSelector);
 +			all.resize(count);
 +			std::memcpy(all.data(), old->data() + 72, count * sizeof(PipelineSelector));
++			// (Lists of before 2026-12-31 hold most of theirs more than once: the selector's padding was compared too.)
++			std::unordered_set<PipelineSelector, PipelineSelectorHash> once(all.begin(), all.end());
++			std::erase_if(all, [&once](const PipelineSelector& p) { return once.erase(p) == 0; });
 +		}
 +		for (const PipelineSelector& p : m_ps5_new_pipelines)
 +		{
@@ -19324,6 +20451,8 @@ index 0000000..521c259
 +	}
 +	m_ps5_new_pipelines.clear();
 +	m_ps5_warm_queue.clear();
++	if (m_uber)
++		UberAhead({}); // (nor the last game's)
 +	m_ps5_pipelines_game = serial;
 +	PS5GpuTuner::GameChanged(serial);
 +	if (serial.empty())
@@ -19350,7 +20479,13 @@ index 0000000..521c259
 +		wanted.insert(p);
 +	}
 +	std::erase_if(m_ps5_warm_queue, [&wanted](const PipelineSelector& p) { return wanted.erase(p) == 0; });
-+	ps5px_log("pipelines: %zu of %s are made ahead", m_ps5_warm_queue.size(), serial.c_str());
++	ps5px_log("pipelines: %zu of %s are made ahead%s", m_ps5_warm_queue.size(), serial.c_str(), m_uber ? ", behind the game" : "");
++	// With ubershaders on, a draw that comes before its pipeline doesn't wait: none is made on this thread.
++	if (m_uber)
++	{
++		UberAhead(m_ps5_warm_queue);
++		m_ps5_warm_queue.clear();
++	}
 +}
 +
 +void GSDeviceVK::PS5TunePixelShader(GSHWDrawConfig::PSSelector& ps)
@@ -19390,6 +20525,7 @@ index 0000000..521c259
 +	// Counted for the log (under mutex).
 +	u32 fast = 0, optimised = 0, failed = 0;
 +	double fast_ms = 0, optimised_ms = 0;
++	u32 swapped = 0; // (the GS thread's)
 +};
 +
 +VkPipeline GSDeviceVK::PS5CreateTFXPipelineFast(const PipelineSelector& p)
@@ -19398,11 +20534,11 @@ index 0000000..521c259
 +	if (!enabled)
 +		return CreateTFXPipeline(p);
 +
++	Common::Timer timer; // (with the shader's translation to SPIR-V: the draw waits for that too)
 +	VkShaderModule vs, fs;
 +	VkRenderPass rp;
 +	if (!ResolveTFXPipelineParts(p, &vs, &fs, &rp))
 +		return VK_NULL_HANDLE;
-+	Common::Timer timer;
 +	const VkPipeline pipeline = BuildTFXPipeline(p, vs, fs, rp, VK_PIPELINE_CREATE_DISABLE_OPTIMIZATION_BIT);
 +	const double ms = timer.GetTimeMilliseconds();
 +	if (pipeline == VK_NULL_HANDLE)
@@ -19481,6 +20617,7 @@ index 0000000..521c259
 +		// frame's other leftovers, once the GPU is past it.
 +		const VkPipeline quick = it->second;
 +		it->second = pipeline;
++		o->swapped++;
 +		m_frame_resources[m_current_frame].cleanup_resources.push_back([this, quick]() { vkDestroyPipeline(m_device, quick, nullptr); });
 +	}
 +	// (A line now and then: after the first 16, then every 256.)
@@ -19508,15 +20645,15 @@ index 0000000..521c259
 +	// (The GPU is idle here: Destroy waited for it.)
 +	for (const auto& entry : o->done)
 +		vkDestroyPipeline(m_device, entry.second, nullptr);
-+	ps5px_log("pipelines: %u built quickly (%.1f ms each on average), %u optimised behind them (%.1f ms each)", o->fast,
-+		o->fast ? o->fast_ms / o->fast : 0.0, o->optimised, o->optimised ? o->optimised_ms / o->optimised : 0.0);
++	ps5px_log("pipelines: %u built quickly (%.1f ms each on average), %u optimised behind them (%.1f ms each), %u of those in use", o->fast,
++		o->fast ? o->fast_ms / o->fast : 0.0, o->optimised, o->optimised ? o->optimised_ms / o->optimised : 0.0, o->swapped);
 +	delete o;
 +	m_ps5_optimiser = nullptr;
 +}
 +
 +bool GSDeviceVK::PS5MakingPipelines()
 +{
-+	if (!m_ps5_warm_queue.empty())
++	if (!m_ps5_warm_queue.empty() || (m_uber && UberBusy()))
 +		return true;
 +	if (!m_ps5_optimiser)
 +		return false;
@@ -20810,6 +21947,870 @@ index 0000000..521c259
 +	dl->AddText(font, 26.0f * u, ImVec2((S.x - fs.x) * 0.5f, S.y - 80.0f * u), dim, footer);
 +	return true;
 +}
+diff --git a/pcsx2/GS/Renderers/Vulkan/GSDeviceVK_Uber.cpp b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK_Uber.cpp
+new file mode 100644
+index 0000000..fa97424
+--- /dev/null
++++ b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK_Uber.cpp
+@@ -0,0 +1,858 @@
++// SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team
++// SPDX-FileCopyrightText: 2026 Press5elect
++// SPDX-License-Identifier: GPL-3.0+
++
++// Crux2: ubershaders. ([PS5] UberShaders)
++//
++// PCSX2 compiles a pixel shader for each way a game draws, the first time it draws that way, and the draw waits
++// for it. Here a draw whose pipeline is not there is drawn at once with a general shader (tfx_uber.glsl), which
++// reads the selector as data and gives the same picture, only more slowly; its own pipeline is compiled on
++// another thread and takes over when it is ready.
++//
++// The general shader's kinds (what a shader can't decide as it runs) and the vertex shaders are compiled when the
++// device is made, behind the interface. A pipeline of them is put together from three parts, kept
++// (VK_EXT_graphics_pipeline_library): the vertices, the pixel shader, and the blending; joining parts compiles
++// nothing. A draw it can't take (UberKind) waits for its own pipeline, as before.
++
++#include "GS/Renderers/Vulkan/GSDeviceVK.h"
++#include "GS/Renderers/Vulkan/VKShaderCache.h"
++#include "GS/Renderers/Vulkan/VKBuilders.h"
++#include "GS/GS.h"
++#include "GS/GSUtil.h"
++#include "Host.h"
++#include "VMManager.h"
++
++#include "common/Console.h"
++#include "common/Threading.h"
++#include "common/Timer.h"
++
++#include "fmt/format.h"
++
++#include <array>
++#include <atomic>
++#include <bit>
++#include <condition_variable>
++#include <cstring>
++#include <deque>
++#include <mutex>
++#include <optional>
++#include <unordered_map>
++#include <unordered_set>
++#include <vector>
++
++#ifdef __PROSPERO__
++extern "C" void ps5px_log(const char* format, ...);
++#define UBER_LOG(...) ps5px_log("%s", fmt::format(__VA_ARGS__).c_str())
++#else
++#define UBER_LOG(...) Console.WriteLn(fmt::format(__VA_ARGS__))
++#endif
++
++namespace
++{
++	// What is compiled into the general shader. Its key is a kind's number.
++	union UberKindBits
++	{
++		struct
++		{
++			u32 iip : 1;
++			u32 zwrite : 1;
++			u32 rt_read : 1;
++			u32 depth_read : 1;
++			u32 rov_color : 1;
++			u32 rov_depth : 2;
++			u32 early : 1;
++		};
++		u32 key;
++	};
++
++	constexpr u32 NO_KIND = 0xFFFFFFFFu;
++
++	// What the driver compiles a kind anew for: the target's format, and whether depth and stencil are tested. All
++	// of it is compiled on the parts thread; a draw's own part for them then comes out of the driver's cache.
++	enum : u32
++	{
++		VARIANT_COLOR = 1u << 8, // (none of the two: no target)
++		VARIANT_COLCLIP = 2u << 8,
++		VARIANT_DEPTH = 1u << 10,
++		VARIANT_STENCIL = 1u << 11,
++	};
++
++	// The kind that draws a selector, or NO_KIND.
++	u32 UberKind(const GSHWDrawConfig::PSSelector& ps)
++	{
++		// (The destination alpha test by the primitive's number.)
++		if (ps.date >= 1 && ps.date <= 3)
++			return NO_KIND;
++
++		const bool gives_depth = ps.zclamp || ps.zfloor || ps.IsFeedbackLoopDepth();
++		UberKindBits k = {};
++		k.iip = ps.iip;
++		k.rov_color = ps.HasColorROV();
++		k.rov_depth = static_cast<u32>(ps.rov_depth);
++		k.zwrite = gives_depth && !ps.HasDepthROV();
++		k.rt_read = ps.IsFeedbackLoopRT() && !ps.HasColorROV();
++		k.depth_read = ps.IsFeedbackLoopDepth() && !ps.HasDepthROV();
++		k.early = ps.HasColorROV() && !ps.HasDepthROV() && !gives_depth;
++
++		// With an ordered view of one, the other's binding is a storage image too: it can't be sampled.
++		if ((k.rov_color || k.rov_depth) && (k.rt_read || k.depth_read))
++			return NO_KIND;
++		return k.key;
++	}
++
++	// Where the compiler put a field of the selector: its macro for tfx_uber.glsl.
++	template <typename Set>
++	void AddField(std::string& out, const char* name, Set set)
++	{
++		GSHWDrawConfig::PSSelector s;
++		set(s);
++		std::array<u32, 4> words;
++		std::memcpy(words.data(), &s, sizeof(words));
++		for (u32 i = 0; i < words.size(); i++)
++		{
++			if (words[i] == 0)
++				continue;
++			const int first = std::countr_zero(words[i]);
++			const int count = std::popcount(words[i]);
++			// (No field is in two words: a bit field of u32 is not split.)
++			fmt::format_to(std::back_inserter(out), "#define {} int(bitfieldExtract(UberSel[{}], {}, {}))\n", name, i, first, count);
++			return;
++		}
++	}
++
++	std::string SelectorMacros()
++	{
++		std::string out;
++#define FIELD(name, field) AddField(out, name, [](GSHWDrawConfig::PSSelector& s) { s.field = static_cast<decltype(s.field)>(0xFF); })
++		FIELD("PS_FST", fst);
++		FIELD("PS_WMS", wms);
++		FIELD("PS_WMT", wmt);
++		FIELD("PS_ADJS", adjs);
++		FIELD("PS_ADJT", adjt);
++		FIELD("PS_AEM_FMT", aem_fmt);
++		FIELD("PS_PAL_FMT", pal_fmt);
++		FIELD("PS_DST_FMT", dst_fmt);
++		FIELD("PS_DEPTH_FMT", depth_fmt);
++		FIELD("PS_CHANNEL_FETCH", channel);
++		FIELD("PS_URBAN_CHAOS_HLE", urban_chaos_hle);
++		FIELD("PS_TALES_OF_ABYSS_HLE", tales_of_abyss_hle);
++		FIELD("PS_AEM", aem);
++		FIELD("PS_TFX", tfx);
++		FIELD("PS_TCC", tcc);
++		FIELD("PS_ATST", atst);
++		FIELD("PS_AFAIL", afail);
++		FIELD("PS_FOG", fog);
++		FIELD("PS_BLEND_HW", blend_hw);
++		FIELD("PS_A_MASKED", a_masked);
++		FIELD("PS_FBA", fba);
++		FIELD("PS_LTF", ltf);
++		FIELD("PS_AUTOMATIC_LOD", automatic_lod);
++		FIELD("PS_MANUAL_LOD", manual_lod);
++		FIELD("PS_COLCLIP", colclip);
++		FIELD("PS_DATE", date);
++		FIELD("PS_TCOFFSETHACK", tcoffsethack);
++		FIELD("PS_REGION_RECT", region_rect);
++		FIELD("PS_BLEND_A", blend_a);
++		FIELD("PS_BLEND_B", blend_b);
++		FIELD("PS_BLEND_C", blend_c);
++		FIELD("PS_BLEND_D", blend_d);
++		FIELD("PS_BLEND_MIX", blend_mix);
++		FIELD("PS_ROUND_INV", round_inv);
++		FIELD("PS_FIXED_ONE_A", fixed_one_a);
++		FIELD("PS_SHUFFLE", shuffle);
++		FIELD("PS_SHUFFLE_SAME", shuffle_same);
++		FIELD("PS_PROCESS_BA", process_ba);
++		FIELD("PS_PROCESS_RG", process_rg);
++		FIELD("PS_SHUFFLE_ACROSS", shuffle_across);
++		FIELD("PS_READ16_SRC", real16src);
++		FIELD("PS_WRITE_RG", write_rg);
++		FIELD("PS_FBMASK", fbmask);
++		FIELD("PS_COLCLIP_HW", colclip_hw);
++		FIELD("PS_RTA_CORRECTION", rta_correction);
++		FIELD("PS_RTA_SRC_CORRECTION", rta_source_correction);
++		FIELD("PS_DITHER", dither);
++		FIELD("PS_DITHER_ADJUST", dither_adjust);
++		FIELD("PS_ZCLAMP", zclamp);
++		FIELD("PS_ZFLOOR", zfloor);
++		FIELD("PS_PABE", pabe);
++		FIELD("PS_SCANMSK", scanmsk);
++		FIELD("PS_TEX_IS_FB", tex_is_fb);
++		FIELD("PS_NO_COLOR", no_color);
++		FIELD("PS_NO_COLOR1", no_color1);
++		FIELD("PS_ZTST", ztst);
++		FIELD("PS_AA1", aa1);
++		FIELD("PS_ABE", abe);
++		FIELD("PS_ANISOTROPIC_FILTERING", sw_aniso);
++#undef FIELD
++		return out;
++	}
++
++	struct PartKey
++	{
++		u64 a = 0;
++		u64 b = 0;
++		VkRenderPass rp = VK_NULL_HANDLE;
++		bool operator==(const PartKey& k) const { return a == k.a && b == k.b && rp == k.rp; }
++	};
++	struct PartKeyHash
++	{
++		size_t operator()(const PartKey& k) const
++		{
++			size_t h = 0;
++			HashCombine(h, k.a, k.b, reinterpret_cast<uintptr_t>(k.rp));
++			return h;
++		}
++	};
++	using Parts = std::unordered_map<PartKey, VkPipeline, PartKeyHash>;
++} // namespace
++
++struct GSDeviceVK::Uber
++{
++	struct Job
++	{
++		PipelineSelector p;
++		VkRenderPass rp;
++	};
++
++	bool only = false; // the tests': every draw it can take is drawn with it, and nothing takes over
++	bool rov = false;
++	std::string source; // tfx_uber.glsl, behind the selector's macros
++
++	// The graphics thread's own.
++	Parts fragments, outputs;
++	std::unordered_set<VkPipeline> draws; // the pipelines put together from the parts: they need the selector pushed
++	u32 joined = 0, waited = 0, waited_kind = 0;
++	double joined_ms = 0, joined_longest = 0;
++
++	std::mutex mutex; // guards what follows
++	std::condition_variable wake; // the compile thread's
++	std::condition_variable parts_wake;
++	std::condition_variable made_wake; // a kind or a variant is there now
++	bool stop = false;
++	std::unordered_map<u32, VkShaderModule> kinds; // the general shader, a kind each (null: it can't be made)
++	Parts variants;                                // by kind and VARIANT_*: ready to be used
++	Parts vertices;                                // by vertex selector, topology and layout
++	std::unordered_set<u32> making_kinds, making;   // being made, on one of the parts threads
++	std::deque<u32> wanted;                        // variants a draw asked for
++	std::deque<PipelineSelector> wanted_vertices;
++	std::deque<Job> urgent; // drawn with the general shader now
++	std::deque<Job> ahead;  // the game's list, from its earlier runs
++	std::unordered_set<PipelineSelector, PipelineSelectorHash> taken; // compiled or being compiled
++	std::vector<std::pair<PipelineSelector, VkPipeline>> done;
++	u32 compiled = 0, failed = 0;
++	double compiled_ms = 0;
++	bool busy = false;
++
++	std::vector<u32> list;     // the variants made in advance, set before the helpers start
++	std::atomic<u32> next{0};  // the next of them
++	std::atomic<u32> helped{0}, helped_failed{0};
++
++	Threading::Thread parts_thread, compile_thread;
++	std::array<Threading::Thread, 2> helpers; // for the parts, while no game runs
++};
++
++// What a vertex part depends on.
++static PartKey VertexPart(GSHWDrawConfig::VSSelector vs, u32 topology, bool rov)
++{
++	return {static_cast<u64>(vs.key) | (static_cast<u64>(topology) << 8) | (static_cast<u64>(rov) << 16)};
++}
++
++void GSDeviceVK::UberCreate()
++{
++	if (!m_optional_extensions.vk_ext_graphics_pipeline_library)
++		return;
++	// The general shader samples the target and the depth as textures, and depth as a depth buffer.
++	if (!m_features.depth_feedback || (m_features.texture_barrier && !UseFeedbackLoopLayout()))
++	{
++		UBER_LOG("ubershaders: not used, the driver reads the target another way here");
++		return;
++	}
++	std::optional<std::string> source = ReadShaderSource("shaders/vulkan/tfx_uber.glsl");
++	if (!source.has_value())
++	{
++		UBER_LOG("ubershaders: not used, shaders/vulkan/tfx_uber.glsl is not there");
++		return;
++	}
++
++	m_uber = new Uber();
++	Uber* const u = m_uber;
++	u->only = Host::GetBaseBoolSettingValue("PS5", "UberShadersOnly", false);
++	u->rov = m_features.rov;
++	u->source = SelectorMacros() + *source;
++
++	// (glslang and the driver's compiler go deep: the graphics thread, where they ran until now, has 16 MB.)
++	for (Threading::Thread* const thread : {&u->parts_thread, &u->compile_thread})
++		thread->SetStackSize(16 * 1024 * 1024);
++	const bool started = u->parts_thread.Start([this] {
++		Threading::SetNameOfCurrentThread("Ubershaders");
++		UberMakeParts();
++	}) && u->compile_thread.Start([this] {
++		Threading::SetNameOfCurrentThread("Pipeline compiler");
++		UberCompile();
++	});
++	if (!started)
++	{
++		UBER_LOG("ubershaders: not used, a thread could not be started");
++		UberDestroy();
++	}
++}
++
++VkShaderModule GSDeviceVK::UberMakeKind(u32 kind)
++{
++	UberKindBits k;
++	k.key = kind;
++	std::string s = fmt::format("#version 460 core\n#define UBER_IIP {}\n#define UBER_ZWRITE {}\n#define UBER_RT_READ {}\n"
++								"#define UBER_DEPTH_READ {}\n#define UBER_ROV_COLOR {}\n#define UBER_ROV_DEPTH {}\n#define UBER_EARLY {}\n",
++		static_cast<u32>(k.iip), static_cast<u32>(k.zwrite), static_cast<u32>(k.rt_read), static_cast<u32>(k.depth_read),
++		static_cast<u32>(k.rov_color), static_cast<u32>(k.rov_depth), static_cast<u32>(k.early));
++	s += m_uber->source;
++	return g_vulkan_shader_cache->GetFragmentShader(s);
++}
++
++// The vertex shader and its input: one part, so that the driver needs no code of its own between them.
++bool GSDeviceVK::UberMakeVertex(const PipelineSelector& from)
++{
++	Uber* const u = m_uber;
++	const bool rov = from.Layout() == PipelineLayout::TFXROV;
++	const PartKey key = VertexPart(from.vs, from.topology, rov);
++	{
++		const std::lock_guard lock(u->mutex);
++		if (u->vertices.find(key) != u->vertices.end())
++			return true;
++	}
++	PipelineSelector p;
++	p.vs = from.vs;
++	p.topology = from.topology;
++	p.ps.rov_color = rov;
++	const VkShaderModule module = GetTFXVertexShader(p.vs);
++	// (A stand-in for every draw's render pass, which says nothing of the vertices: UberPipeline puts it last.)
++	const VkRenderPass rp = GetTFXRenderPass(true, false, true, false, false, false, false, VK_ATTACHMENT_LOAD_OP_LOAD,
++		VK_ATTACHMENT_LOAD_OP_DONT_CARE, VK_ATTACHMENT_LOAD_OP_LOAD);
++	const VkPipeline part = module ? BuildTFXPipeline(p, module, VK_NULL_HANDLE, rp, 0,
++										 VK_GRAPHICS_PIPELINE_LIBRARY_VERTEX_INPUT_INTERFACE_BIT_EXT |
++											 VK_GRAPHICS_PIPELINE_LIBRARY_PRE_RASTERIZATION_SHADERS_BIT_EXT) :
++									 VK_NULL_HANDLE;
++	const std::lock_guard lock(u->mutex);
++	u->vertices.emplace(key, part);
++	return part != VK_NULL_HANDLE;
++}
++
++bool GSDeviceVK::UberMakeVariant(u32 variant)
++{
++	Uber* const u = m_uber;
++	const u32 kind = variant & 0xFF;
++	VkShaderModule module = VK_NULL_HANDLE;
++	bool known;
++	{
++		// (Another thread may be at it: what it makes is waited for, not made twice.)
++		std::unique_lock lock(u->mutex);
++		for (;;)
++		{
++			if (u->variants.find({variant}) != u->variants.end())
++				return true;
++			const auto it = u->kinds.find(kind);
++			known = it != u->kinds.end();
++			if (known)
++				module = it->second;
++			if (!u->making.contains(variant) && (known || !u->making_kinds.contains(kind)))
++				break;
++			u->made_wake.wait(lock);
++		}
++		u->making.insert(variant);
++		if (!known)
++			u->making_kinds.insert(kind);
++	}
++	if (!known)
++	{
++		module = UberMakeKind(kind);
++		{
++			const std::lock_guard lock(u->mutex);
++			u->kinds.emplace(kind, module);
++			u->making_kinds.erase(kind);
++		}
++		u->made_wake.notify_all();
++	}
++
++	VkPipeline part = VK_NULL_HANDLE;
++	if (module != VK_NULL_HANDLE)
++	{
++		UberKindBits k;
++		k.key = kind;
++		PipelineSelector p;
++		p.rt = (variant & (VARIANT_COLOR | VARIANT_COLCLIP)) != 0;
++		p.ds = k.rov_depth == 0;
++		p.dss.ztst = (variant & VARIANT_DEPTH) ? ZTST_GEQUAL : ZTST_ALWAYS;
++		p.dss.date = (variant & VARIANT_STENCIL) != 0;
++		p.ps.rov_color = k.rov_color;
++		p.ps.rov_depth = static_cast<GSHWDrawConfig::PS_ROV_DEPTH>(static_cast<u32>(k.rov_depth));
++		p.ps.colclip_hw = (variant & VARIANT_COLCLIP) != 0;
++		FeedbackLoopFlags flags = FeedbackLoopFlags::None;
++		if (k.rt_read && m_features.texture_barrier)
++			flags |= FeedbackLoopFlags::ReadAndWriteRT;
++		if (k.depth_read && m_features.texture_barrier)
++			flags |= FeedbackLoopFlags::ReadAndWriteDepth;
++		p.feedback_loop_flags = flags;
++		VkRenderPass rp;
++		if (ResolveTFXRenderPass(p, &rp))
++			part = BuildTFXPipeline(p, VK_NULL_HANDLE, module, rp, 0, VK_GRAPHICS_PIPELINE_LIBRARY_FRAGMENT_SHADER_BIT_EXT);
++	}
++	// (Kept: the driver may let go of what nothing uses.)
++	{
++		const std::lock_guard lock(u->mutex);
++		u->variants.emplace(PartKey{variant}, part);
++		u->making.erase(variant);
++	}
++	u->made_wake.notify_all();
++	return part != VK_NULL_HANDLE;
++}
++
++// A helper: takes from the parts thread's list until a game starts, whose threads need the processor.
++void GSDeviceVK::UberHelp()
++{
++	Uber* const u = m_uber;
++	while (!VMManager::HasValidVM())
++	{
++		{
++			const std::lock_guard lock(u->mutex);
++			if (u->stop)
++				return;
++		}
++		const u32 i = u->next.fetch_add(1);
++		if (i >= u->list.size())
++			return;
++		UberMakeVariant(u->list[i]) ? u->helped++ : u->helped_failed++;
++	}
++}
++
++// The parts thread: the vertex shaders and every kind of the general shader, what games draw with most first;
++// then what a draw asked for and was not there.
++void GSDeviceVK::UberMakeParts()
++{
++	Uber* const u = m_uber;
++	Common::Timer timer;
++	u32 made = 0, failed = 0;
++	const auto count = [&](bool ok) { ok ? made++ : failed++; };
++	const auto stopping = [u] {
++		const std::lock_guard lock(u->mutex);
++		return u->stop;
++	};
++	// (A draw's asks come before the rest of the list.)
++	const auto asked = [&] {
++		for (;;)
++		{
++			std::unique_lock lock(u->mutex);
++			if (u->stop || (u->wanted.empty() && u->wanted_vertices.empty()))
++				return;
++			if (!u->wanted_vertices.empty())
++			{
++				const PipelineSelector p = u->wanted_vertices.front();
++				u->wanted_vertices.pop_front();
++				lock.unlock();
++				count(UberMakeVertex(p));
++				continue;
++			}
++			const u32 variant = u->wanted.front();
++			u->wanted.pop_front();
++			lock.unlock();
++			count(UberMakeVariant(variant));
++		}
++	};
++
++	const auto vertex = [&](GSHWDrawConfig::VSSelector vs, GSHWDrawConfig::Topology topology, bool rov) {
++		PipelineSelector p;
++		p.vs = vs;
++		p.topology = static_cast<u32>(topology);
++		p.ps.rov_color = rov;
++		count(UberMakeVertex(p));
++	};
++	for (u32 rov = 0; rov < (u->rov ? 2u : 1u); rov++)
++	{
++		for (u32 bits = 0; bits < 8 && !stopping(); bits++)
++		{
++			GSHWDrawConfig::VSSelector vs(static_cast<u8>(bits)); // fst, tme, iip
++			vertex(vs, GSHWDrawConfig::Topology::Triangle, rov != 0);
++			vertex(vs, GSHWDrawConfig::Topology::Line, rov != 0);
++			vs.point_size = 1;
++			vertex(vs, GSHWDrawConfig::Topology::Point, rov != 0);
++			vs.point_size = 0;
++			if (!m_features.vs_expand)
++				continue;
++			for (const auto expand : {GSHWDrawConfig::VSExpand::Sprite, GSHWDrawConfig::VSExpand::Line, GSHWDrawConfig::VSExpand::Point})
++			{
++				vs.expand = expand;
++				vertex(vs, GSHWDrawConfig::Topology::Triangle, rov != 0);
++			}
++		}
++	}
++	const double vertex_ms = timer.GetTimeMilliseconds();
++	const u32 vertices = made;
++
++	std::vector<u32> plain, ordered, ordered_depth;
++	const auto add = [](std::vector<u32>& to, auto set) {
++		for (u32 iip = 0; iip < 2; iip++)
++		{
++			UberKindBits k = {};
++			k.iip = iip;
++			set(k);
++			to.push_back(k.key);
++		}
++	};
++	constexpr u32 rw = static_cast<u32>(GSHWDrawConfig::PS_ROV_DEPTH::READ_WRITE), ro = static_cast<u32>(GSHWDrawConfig::PS_ROV_DEPTH::READ_ONLY);
++	add(plain, [](UberKindBits&) {});
++	add(plain, [](UberKindBits& k) { k.rt_read = 1; });
++	add(plain, [](UberKindBits& k) { k.zwrite = 1; });
++	add(plain, [](UberKindBits& k) { k.zwrite = 1; k.rt_read = 1; });
++	add(plain, [](UberKindBits& k) { k.zwrite = 1; k.depth_read = 1; });
++	add(plain, [](UberKindBits& k) { k.zwrite = 1; k.depth_read = 1; k.rt_read = 1; });
++	if (u->rov)
++	{
++		add(ordered, [](UberKindBits& k) { k.rov_color = 1; k.early = 1; });
++		add(ordered, [](UberKindBits& k) { k.rov_color = 1; k.zwrite = 1; });
++		add(ordered_depth, [](UberKindBits& k) { k.rov_color = 1; k.rov_depth = rw; });
++		add(ordered_depth, [](UberKindBits& k) { k.rov_color = 1; k.rov_depth = ro; });
++		add(ordered_depth, [](UberKindBits& k) { k.rov_depth = rw; });
++		add(ordered_depth, [](UberKindBits& k) { k.rov_depth = ro; });
++	}
++	std::vector<u32>& list = u->list;
++	const auto with = [&list](const std::vector<u32>& kinds, std::initializer_list<u32> variants) {
++		for (const u32 variant : variants)
++		{
++			for (const u32 kind : kinds)
++				list.push_back(kind | variant);
++		}
++	};
++	const auto colour = [](u32 kind) { UberKindBits k; k.key = kind; return k.rov_color != 0; };
++	with(plain, {VARIANT_COLOR | VARIANT_DEPTH, VARIANT_COLOR});
++	with(ordered, {VARIANT_DEPTH, 0});
++	for (const u32 kind : ordered_depth)
++		list.push_back(colour(kind) ? kind : (kind | VARIANT_COLOR));
++	with(plain, {VARIANT_COLOR | VARIANT_DEPTH | VARIANT_STENCIL, VARIANT_COLOR | VARIANT_STENCIL, VARIANT_DEPTH, VARIANT_COLCLIP | VARIANT_DEPTH, VARIANT_COLCLIP});
++
++	double longest = 0;
++	bool helped = false;
++	for (u32 i; (i = u->next.fetch_add(1)) < list.size();)
++	{
++		asked();
++		if (stopping())
++			return;
++		Common::Timer one;
++		count(UberMakeVariant(list[i]));
++		longest = std::max(longest, one.GetTimeMilliseconds());
++		// (Not while they come from the cache, in no time.)
++		if (!helped && longest > 5.0 && !VMManager::HasValidVM())
++		{
++			helped = true;
++			for (Threading::Thread& helper : u->helpers)
++			{
++				helper.SetStackSize(16 * 1024 * 1024);
++				if (!helper.Start([this] {
++						Threading::SetNameOfCurrentThread("Ubershader helper");
++						UberHelp();
++					}))
++					break; // (this thread makes them all)
++			}
++		}
++	}
++	for (Threading::Thread& helper : u->helpers)
++	{
++		if (helper.Joinable())
++			helper.Join();
++	}
++	if (stopping())
++		return;
++	made += u->helped;
++	failed += u->helped_failed;
++	UBER_LOG("ubershaders: ready after {:.1f} s: {} vertex shaders ({:.0f} ms), {} pixel shaders (the longest {:.0f} ms){}{}",
++		timer.GetTimeSeconds(), vertices, vertex_ms, made - vertices, longest,
++		helped ? fmt::format(", {} of them on two more threads", u->helped.load()) : std::string(), failed ? fmt::format("; {} could not be made", failed) : std::string());
++
++	// (Kept now: the device is not always ended in order, and the next start has them at once. A quick start had
++	// them all from there.)
++	if (timer.GetTimeSeconds() > 1.0)
++		g_vulkan_shader_cache->FlushPipelineCache();
++
++	for (;;)
++	{
++		asked();
++		std::unique_lock lock(u->mutex);
++		u->parts_wake.wait(lock, [u] { return u->stop || !u->wanted.empty() || !u->wanted_vertices.empty(); });
++		if (u->stop)
++			return;
++	}
++}
++
++// The compile thread: a draw's own pipelines.
++void GSDeviceVK::UberCompile()
++{
++	Uber* const u = m_uber;
++	std::unique_lock lock(u->mutex);
++	for (;;)
++	{
++		u->busy = false;
++		u->wake.wait(lock, [u] { return u->stop || !u->urgent.empty() || !u->ahead.empty(); });
++		if (u->stop)
++			return;
++		std::deque<Uber::Job>& from = u->urgent.empty() ? u->ahead : u->urgent;
++		const Uber::Job job = from.front();
++		from.pop_front();
++		if (!u->taken.insert(job.p).second)
++			continue;
++		u->busy = true;
++		lock.unlock();
++
++		Common::Timer timer;
++		VkPipeline pipeline = VK_NULL_HANDLE;
++		VkShaderModule vs, fs;
++		if (ResolveTFXShaders(job.p, &vs, &fs))
++			pipeline = BuildTFXPipeline(job.p, vs, fs, job.rp, 0);
++		const double ms = timer.GetTimeMilliseconds();
++
++		lock.lock();
++		if (pipeline == VK_NULL_HANDLE)
++		{
++			u->failed++;
++			continue;
++		}
++		u->compiled++;
++		u->compiled_ms += ms;
++		u->done.emplace_back(job.p, pipeline);
++	}
++}
++
++VkPipeline GSDeviceVK::UberPipeline(const PipelineSelector& p)
++{
++	Uber* const u = m_uber;
++	if (!u)
++		return VK_NULL_HANDLE;
++
++	// What is compiled already comes first.
++	if (UberSwap())
++	{
++		const auto it = m_tfx_pipelines.find(p);
++		if (it != m_tfx_pipelines.end())
++			return it->second;
++	}
++
++	const u32 kind = p.ds_as_rt ? NO_KIND : UberKind(p.ps);
++	const bool rov = p.Layout() == PipelineLayout::TFXROV;
++	VkRenderPass rp;
++	if (kind == NO_KIND || !ResolveTFXRenderPass(p, &rp))
++	{
++		u->waited++;
++		return VK_NULL_HANDLE;
++	}
++
++	u32 variant = kind;
++	if (p.rt)
++		variant |= p.ps.colclip_hw ? VARIANT_COLCLIP : VARIANT_COLOR;
++	if (p.ds && (p.dss.ztst != ZTST_ALWAYS || p.dss.zwe))
++		variant |= VARIANT_DEPTH;
++	if (p.ds && p.dss.date)
++		variant |= VARIANT_STENCIL;
++
++	VkShaderModule module = VK_NULL_HANDLE;
++	VkPipeline vertex = VK_NULL_HANDLE;
++	{
++		std::unique_lock lock(u->mutex);
++		const PartKey vertex_key = VertexPart(p.vs, p.topology, rov);
++		const auto look = [&](bool ask) {
++			const auto v = u->vertices.find(vertex_key);
++			const auto f = u->variants.find({variant});
++			vertex = v != u->vertices.end() ? v->second : VK_NULL_HANDLE;
++			module = (f != u->variants.end() && f->second != VK_NULL_HANDLE) ? u->kinds[kind] : VK_NULL_HANDLE;
++			// (Asked for once: what could not be made is there too, as nothing.)
++			if (ask && v == u->vertices.end())
++				u->wanted_vertices.push_back(p);
++			if (ask && f == u->variants.end())
++				u->wanted.push_back(variant);
++			return v != u->vertices.end() && f != u->variants.end();
++		};
++		if (!look(true))
++		{
++			u->parts_wake.notify_one();
++			if (u->only)
++			{
++				while (!look(false))
++				{
++					lock.unlock();
++					Threading::Sleep(1);
++					lock.lock();
++				}
++			}
++		}
++	}
++	if (module == VK_NULL_HANDLE || vertex == VK_NULL_HANDLE)
++	{
++		u->waited_kind++;
++		return VK_NULL_HANDLE;
++	}
++
++	Common::Timer timer;
++	const auto part = [&](Parts& parts, const PartKey& key, VkShaderModule fs, VkGraphicsPipelineLibraryFlagsEXT which) {
++		const auto it = parts.find(key);
++		if (it != parts.end())
++			return it->second;
++		const VkPipeline made = BuildTFXPipeline(p, VK_NULL_HANDLE, fs, rp, 0, which);
++		parts.emplace(key, made);
++		return made;
++	};
++	const u64 flags = p.key; // (attachments and feedback loops)
++	const VkPipeline fragment = part(u->fragments, {kind | (static_cast<u64>(p.dss.key) << 32), flags, rp}, module,
++		VK_GRAPHICS_PIPELINE_LIBRARY_FRAGMENT_SHADER_BIT_EXT);
++	const VkPipeline output = part(u->outputs, {p.bs.key | (static_cast<u64>(p.cms.key) << 32), flags | (static_cast<u64>(rov) << 32), rp},
++		VK_NULL_HANDLE, VK_GRAPHICS_PIPELINE_LIBRARY_FRAGMENT_OUTPUT_INTERFACE_BIT_EXT);
++	if (fragment == VK_NULL_HANDLE || output == VK_NULL_HANDLE)
++	{
++		u->waited++;
++		return VK_NULL_HANDLE;
++	}
++
++	// (The vertices last: Mesa takes the render pass of the first part, and theirs is only a stand-in, UberMakeVertex.
++	// With theirs first a pass without depth had no depth state where the driver looked for one.)
++	const std::array<VkPipeline, 3> libraries = {fragment, output, vertex};
++	const VkPipelineLibraryCreateInfoKHR library_info = {VK_STRUCTURE_TYPE_PIPELINE_LIBRARY_CREATE_INFO_KHR, nullptr,
++		static_cast<u32>(libraries.size()), libraries.data()};
++	VkGraphicsPipelineCreateInfo ci = {VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, &library_info};
++	ci.flags = TFXPipelineFlags(p);
++	ci.layout = rov ? m_tfx_rov_pipeline_layout : m_tfx_pipeline_layout;
++	ci.renderPass = rp;
++	ci.basePipelineIndex = -1;
++	VkPipeline pipeline;
++	const VkResult res = vkCreateGraphicsPipelines(m_device, g_vulkan_shader_cache->GetPipelineCache(false), 1, &ci, nullptr, &pipeline);
++	if (res != VK_SUCCESS)
++	{
++		LOG_VULKAN_ERROR(res, "vkCreateGraphicsPipelines() of an ubershader failed: ");
++		u->waited++;
++		return VK_NULL_HANDLE;
++	}
++	u->draws.insert(pipeline);
++
++	const double ms = timer.GetTimeMilliseconds();
++	u->joined++;
++	u->joined_ms += ms;
++	u->joined_longest = std::max(u->joined_longest, ms);
++	if (u->joined == 1 || u->joined == 16 || (u->joined % 128) == 0)
++		UberReport();
++
++	if (!u->only)
++	{
++		{
++			const std::lock_guard lock(u->mutex);
++			u->urgent.push_back({p, rp});
++		}
++		u->wake.notify_one();
++	}
++	return pipeline;
++}
++
++void GSDeviceVK::UberAhead(const std::vector<PipelineSelector>& list)
++{
++	Uber* const u = m_uber;
++	if (u->only)
++		return;
++	{
++		const std::lock_guard lock(u->mutex);
++		// (Of the game before: no longer wanted.)
++		u->ahead.clear();
++		for (const PipelineSelector& p : list)
++		{
++			VkRenderPass rp;
++			if (m_tfx_pipelines.find(p) == m_tfx_pipelines.end() && ResolveTFXRenderPass(p, &rp))
++				u->ahead.push_back({p, rp});
++		}
++	}
++	u->wake.notify_one();
++}
++
++// The compiled pipelines take over from the general shader. True when there were any.
++bool GSDeviceVK::UberSwap()
++{
++	Uber* const u = m_uber;
++	std::vector<std::pair<PipelineSelector, VkPipeline>> done;
++	{
++		const std::lock_guard lock(u->mutex);
++		if (u->done.empty())
++			return false;
++		done.swap(u->done);
++	}
++	for (const auto& [p, pipeline] : done)
++	{
++		const auto [it, added] = m_tfx_pipelines.try_emplace(p, pipeline);
++		if (added)
++			continue;
++		const VkPipeline before = it->second;
++		it->second = pipeline;
++		u->draws.erase(before);
++		// (A command buffer the GPU has not finished may use it: given back once the GPU is past it.)
++		if (before != VK_NULL_HANDLE)
++			m_frame_resources[m_current_frame].cleanup_resources.push_back([this, before]() { vkDestroyPipeline(m_device, before, nullptr); });
++	}
++	return true;
++}
++
++// The general shader's selector, for the draws that follow with this pipeline.
++void GSDeviceVK::UberPush(const PipelineSelector& p, VkPipeline pipeline)
++{
++	if (m_uber->draws.empty() || m_uber->draws.find(pipeline) == m_uber->draws.end())
++		return;
++	const GSHWDrawConfig::PSSelector ps = TFXPixelShader(p);
++	static_assert(sizeof(ps) == UBER_PUSH_SIZE);
++	vkCmdPushConstants(GetCurrentCommandBuffer(), p.Layout() == PipelineLayout::TFX ? m_tfx_pipeline_layout : m_tfx_rov_pipeline_layout,
++		VK_SHADER_STAGE_FRAGMENT_BIT, UBER_PUSH_OFFSET, UBER_PUSH_SIZE, &ps);
++}
++
++bool GSDeviceVK::UberBusy()
++{
++	const std::lock_guard lock(m_uber->mutex);
++	return m_uber->busy || !m_uber->urgent.empty() || !m_uber->ahead.empty() || !m_uber->done.empty();
++}
++
++void GSDeviceVK::UberReport()
++{
++	Uber* const u = m_uber;
++	const std::lock_guard lock(u->mutex);
++	UBER_LOG("ubershaders: {} pipelines drawn at once ({:.2f} ms each on average, {:.1f} the longest), {} of them still with the general shader; {} compiled behind ({:.1f} ms each){}{}",
++		u->joined, u->joined ? u->joined_ms / u->joined : 0.0, u->joined_longest, u->draws.size(), u->compiled,
++		u->compiled ? u->compiled_ms / u->compiled : 0.0,
++		(u->waited + u->waited_kind) ? fmt::format("; {} waited for their own ({} as a part was not ready)", u->waited + u->waited_kind, u->waited_kind) : std::string(),
++		u->failed ? fmt::format("; {} failed", u->failed) : std::string());
++}
++
++void GSDeviceVK::UberDestroy()
++{
++	Uber* const u = m_uber;
++	if (!u)
++		return;
++	{
++		const std::lock_guard lock(u->mutex);
++		u->stop = true;
++	}
++	u->wake.notify_all();
++	u->parts_wake.notify_all();
++	if (u->parts_thread.Joinable())
++		u->parts_thread.Join();
++	if (u->compile_thread.Joinable())
++		u->compile_thread.Join();
++	for (Threading::Thread& helper : u->helpers) // (the parts thread, which waits for them, may have left early)
++	{
++		if (helper.Joinable())
++			helper.Join();
++	}
++	UberReport();
++
++	// (The GPU is idle here: Destroy waited for it. The pipelines in m_tfx_pipelines go with the others.)
++	for (const auto& [p, pipeline] : u->done)
++		vkDestroyPipeline(m_device, pipeline, nullptr);
++	for (Parts* const parts : {&u->fragments, &u->outputs, &u->vertices, &u->variants})
++	{
++		for (const auto& [key, part] : *parts)
++		{
++			if (part != VK_NULL_HANDLE)
++				vkDestroyPipeline(m_device, part, nullptr);
++		}
++	}
++	for (const auto& [kind, module] : u->kinds) // (null is fine)
++		vkDestroyShaderModule(m_device, module, nullptr);
++	delete u;
++	m_uber = nullptr;
++}
 diff --git a/pcsx2/GS/Renderers/Vulkan/GSTextureVK.cpp b/pcsx2/GS/Renderers/Vulkan/GSTextureVK.cpp
 index d6355d5..e70c28a 100644
 --- a/pcsx2/GS/Renderers/Vulkan/GSTextureVK.cpp
@@ -21060,10 +23061,32 @@ index 9bc3dfb..2e2359b 100644
 +	VkDeviceSize m_invalidate_end = 0;
  };
 diff --git a/pcsx2/GS/Renderers/Vulkan/VKBuilders.cpp b/pcsx2/GS/Renderers/Vulkan/VKBuilders.cpp
-index 8f0de78..d54105b 100644
+index 8f0de78..94a8eb6 100644
 --- a/pcsx2/GS/Renderers/Vulkan/VKBuilders.cpp
 +++ b/pcsx2/GS/Renderers/Vulkan/VKBuilders.cpp
-@@ -861,7 +861,9 @@ Vulkan::DescriptorSetUpdateBuilder::DescriptorSetUpdateBuilder()
+@@ -370,6 +370,7 @@ void Vulkan::GraphicsPipelineBuilder::Clear()
+ {
+ 	m_ci = {};
+ 	m_ci.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
++	m_library = {VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_LIBRARY_CREATE_INFO_EXT};
+ 
+ 	m_shader_stages = {};
+ 
+@@ -723,6 +724,13 @@ void Vulkan::GraphicsPipelineBuilder::SetProvokingVertex(VkProvokingVertexModeEX
+ 	m_provoking_vertex.provokingVertexMode = mode;
+ }
+ 
++void Vulkan::GraphicsPipelineBuilder::SetLibrary(VkGraphicsPipelineLibraryFlagsEXT parts)
++{
++	m_library.flags = parts;
++	m_ci.flags |= VK_PIPELINE_CREATE_LIBRARY_BIT_KHR;
++	AddPointerToChain(&m_ci, &m_library);
++}
++
+ void Vulkan::GraphicsPipelineBuilder::AddFlags(u32 flags)
+ {
+ 	m_ci.flags |= flags;
+@@ -861,7 +869,9 @@ Vulkan::DescriptorSetUpdateBuilder::DescriptorSetUpdateBuilder()
  
  void Vulkan::DescriptorSetUpdateBuilder::Clear()
  {
@@ -21074,7 +23097,7 @@ index 8f0de78..d54105b 100644
  	m_num_writes = 0;
  }
  
-@@ -897,6 +899,7 @@ void Vulkan::DescriptorSetUpdateBuilder::AddImageDescriptorWrite(VkDescriptorSet
+@@ -897,6 +907,7 @@ void Vulkan::DescriptorSetUpdateBuilder::AddImageDescriptorWrite(VkDescriptorSet
  	ii.sampler = VK_NULL_HANDLE;
  
  	VkWriteDescriptorSet& dw = m_writes[m_num_writes++];
@@ -21082,7 +23105,7 @@ index 8f0de78..d54105b 100644
  	dw.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
  	dw.dstSet = set;
  	dw.dstBinding = binding;
-@@ -915,6 +918,7 @@ void Vulkan::DescriptorSetUpdateBuilder::AddSamplerDescriptorWrite(VkDescriptorS
+@@ -915,6 +926,7 @@ void Vulkan::DescriptorSetUpdateBuilder::AddSamplerDescriptorWrite(VkDescriptorS
  	ii.sampler = sampler;
  
  	VkWriteDescriptorSet& dw = m_writes[m_num_writes++];
@@ -21090,7 +23113,7 @@ index 8f0de78..d54105b 100644
  	dw.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
  	dw.dstSet = set;
  	dw.dstBinding = binding;
-@@ -929,6 +933,7 @@ void Vulkan::DescriptorSetUpdateBuilder::AddSamplerDescriptorWrites(
+@@ -929,6 +941,7 @@ void Vulkan::DescriptorSetUpdateBuilder::AddSamplerDescriptorWrites(
  	pxAssert(m_num_writes < MAX_WRITES && (m_num_image_infos + num_samplers) < MAX_IMAGE_INFOS);
  
  	VkWriteDescriptorSet& dw = m_writes[m_num_writes++];
@@ -21098,7 +23121,7 @@ index 8f0de78..d54105b 100644
  	dw.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
  	dw.dstSet = set;
  	dw.dstBinding = binding;
-@@ -956,6 +961,7 @@ void Vulkan::DescriptorSetUpdateBuilder::AddCombinedImageSamplerDescriptorWrite(
+@@ -956,6 +969,7 @@ void Vulkan::DescriptorSetUpdateBuilder::AddCombinedImageSamplerDescriptorWrite(
  	ii.sampler = sampler;
  
  	VkWriteDescriptorSet& dw = m_writes[m_num_writes++];
@@ -21106,7 +23129,7 @@ index 8f0de78..d54105b 100644
  	dw.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
  	dw.dstSet = set;
  	dw.dstBinding = binding;
-@@ -971,6 +977,7 @@ void Vulkan::DescriptorSetUpdateBuilder::AddCombinedImageSamplerDescriptorWrites
+@@ -971,6 +985,7 @@ void Vulkan::DescriptorSetUpdateBuilder::AddCombinedImageSamplerDescriptorWrites
  	pxAssert(m_num_writes < MAX_WRITES && (m_num_image_infos + num_views) < MAX_IMAGE_INFOS);
  
  	VkWriteDescriptorSet& dw = m_writes[m_num_writes++];
@@ -21114,7 +23137,7 @@ index 8f0de78..d54105b 100644
  	dw.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
  	dw.dstSet = set;
  	dw.dstBinding = binding;
-@@ -998,6 +1005,7 @@ void Vulkan::DescriptorSetUpdateBuilder::AddBufferDescriptorWrite(
+@@ -998,6 +1013,7 @@ void Vulkan::DescriptorSetUpdateBuilder::AddBufferDescriptorWrite(
  	bi.range = size;
  
  	VkWriteDescriptorSet& dw = m_writes[m_num_writes++];
@@ -21122,7 +23145,7 @@ index 8f0de78..d54105b 100644
  	dw.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
  	dw.dstSet = set;
  	dw.dstBinding = binding;
-@@ -1015,6 +1023,7 @@ void Vulkan::DescriptorSetUpdateBuilder::AddBufferViewDescriptorWrite(
+@@ -1015,6 +1031,7 @@ void Vulkan::DescriptorSetUpdateBuilder::AddBufferViewDescriptorWrite(
  	bi = view;
  
  	VkWriteDescriptorSet& dw = m_writes[m_num_writes++];
@@ -21130,7 +23153,7 @@ index 8f0de78..d54105b 100644
  	dw.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
  	dw.dstSet = set;
  	dw.dstBinding = binding;
-@@ -1029,6 +1038,7 @@ void Vulkan::DescriptorSetUpdateBuilder::AddInputAttachmentDescriptorWrite(
+@@ -1029,6 +1046,7 @@ void Vulkan::DescriptorSetUpdateBuilder::AddInputAttachmentDescriptorWrite(
  	pxAssert(m_num_writes < MAX_WRITES && m_num_image_infos < MAX_IMAGE_INFOS);
  
  	VkWriteDescriptorSet& dw = m_writes[m_num_writes++];
@@ -21138,7 +23161,7 @@ index 8f0de78..d54105b 100644
  	dw.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
  	dw.dstSet = set;
  	dw.dstBinding = binding;
-@@ -1048,6 +1058,7 @@ void Vulkan::DescriptorSetUpdateBuilder::AddStorageImageDescriptorWrite(
+@@ -1048,6 +1066,7 @@ void Vulkan::DescriptorSetUpdateBuilder::AddStorageImageDescriptorWrite(
  	pxAssert(m_num_writes < MAX_WRITES && m_num_image_infos < MAX_IMAGE_INFOS);
  
  	VkWriteDescriptorSet& dw = m_writes[m_num_writes++];
@@ -21146,6 +23169,32 @@ index 8f0de78..d54105b 100644
  	dw.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
  	dw.dstSet = set;
  	dw.dstBinding = binding;
+diff --git a/pcsx2/GS/Renderers/Vulkan/VKBuilders.h b/pcsx2/GS/Renderers/Vulkan/VKBuilders.h
+index cb01b28..eab3bd7 100644
+--- a/pcsx2/GS/Renderers/Vulkan/VKBuilders.h
++++ b/pcsx2/GS/Renderers/Vulkan/VKBuilders.h
+@@ -118,7 +118,7 @@ namespace Vulkan
+ 		enum : u32
+ 		{
+ 			MAX_SETS = 8,
+-			MAX_PUSH_CONSTANTS = 1
++			MAX_PUSH_CONSTANTS = 2 // (Crux2: the vertex shader's and the ubershaders')
+ 		};
+ 
+ 		PipelineLayoutBuilder();
+@@ -208,8 +208,12 @@ namespace Vulkan
+ 		void SetProvokingVertex(VkProvokingVertexModeEXT mode);
+ 
+ 		void AddFlags(u32 flags);
++
++		/// Only these parts of a pipeline, a library (VK_EXT_graphics_pipeline_library). The rest set is ignored.
++		void SetLibrary(VkGraphicsPipelineLibraryFlagsEXT parts);
+ 	private:
+ 		VkGraphicsPipelineCreateInfo m_ci;
++		VkGraphicsPipelineLibraryCreateInfoEXT m_library;
+ 		std::array<VkPipelineShaderStageCreateInfo, MAX_SHADER_STAGES> m_shader_stages;
+ 
+ 		VkPipelineVertexInputStateCreateInfo m_vertex_input_state;
 diff --git a/pcsx2/GS/Renderers/Vulkan/VKLoader.cpp b/pcsx2/GS/Renderers/Vulkan/VKLoader.cpp
 index e094dd9..523d6f8 100644
 --- a/pcsx2/GS/Renderers/Vulkan/VKLoader.cpp
@@ -21227,13 +23276,32 @@ index e094dd9..523d6f8 100644
  {
  	bool required_functions_missing = false;
 diff --git a/pcsx2/GS/Renderers/Vulkan/VKShaderCache.cpp b/pcsx2/GS/Renderers/Vulkan/VKShaderCache.cpp
-index 5f8b2ba..f4dabdd 100644
+index 5f8b2ba..9001365 100644
 --- a/pcsx2/GS/Renderers/Vulkan/VKShaderCache.cpp
 +++ b/pcsx2/GS/Renderers/Vulkan/VKShaderCache.cpp
-@@ -134,6 +134,25 @@ namespace dyn_shaderc
+@@ -10,6 +10,8 @@
+ #include "Config.h"
+ #include "ShaderCacheVersion.h"
+ 
++#include <mutex>
++
+ #include "common/Assertions.h"
+ #include "common/Console.h"
+ #include "common/DynamicLibrary.h"
+@@ -117,7 +119,6 @@ static void FillPipelineCacheHeader(VK_PIPELINE_CACHE_HEADER* header)
+ 	X(shaderc_result_get_error_message) \
+ 	X(shaderc_result_get_compilation_status)
+ 
+-// TODO: NOT thread safe, yet.
+ namespace dyn_shaderc
+ {
+ 	static bool Open();
+@@ -134,6 +135,27 @@ namespace dyn_shaderc
  
  bool dyn_shaderc::Open()
  {
++	static std::mutex s_open_mutex; // Crux2: shaders are compiled on more than one thread
++	const std::lock_guard lock(s_open_mutex);
 +#ifdef __PROSPERO__
 +	// PS5: a title cannot load a library it was not signed with, so shaderc is linked into it and
 +	// the table is filled with the linked functions.
@@ -21256,7 +23324,7 @@ index 5f8b2ba..f4dabdd 100644
  	if (s_library.IsOpen())
  		return true;
  
-@@ -172,6 +191,7 @@ bool dyn_shaderc::Open()
+@@ -172,6 +194,7 @@ bool dyn_shaderc::Open()
  
  	std::atexit(&dyn_shaderc::Close);
  	return true;
@@ -21264,6 +23332,71 @@ index 5f8b2ba..f4dabdd 100644
  }
  
  void dyn_shaderc::Close()
+@@ -338,7 +361,8 @@ VkPipelineCache VKShaderCache::GetPipelineCache(bool set_dirty /*= true*/)
+ 	if (m_pipeline_cache == VK_NULL_HANDLE)
+ 		return VK_NULL_HANDLE;
+ 
+-	m_pipeline_cache_dirty |= set_dirty;
++	if (set_dirty)
++		m_pipeline_cache_dirty = true;
+ 	return m_pipeline_cache;
+ }
+ 
+@@ -626,9 +650,13 @@ VKShaderCache::CacheIndexKey VKShaderCache::GetCacheKey(u32 type, const std::str
+ std::optional<VKShaderCache::SPIRVCodeVector> VKShaderCache::GetShaderSPV(u32 type, std::string_view shader_code)
+ {
+ 	const auto key = GetCacheKey(type, shader_code);
++	std::unique_lock lock(m_mutex);
+ 	auto iter = m_index.find(key);
+ 	if (iter == m_index.end())
++	{
++		lock.unlock();
+ 		return CompileAndAddShaderSPV(key, shader_code);
++	}
+ 
+ 	std::optional<SPIRVCodeVector> spv = SPIRVCodeVector(iter->second.blob_size);
+ 
+@@ -684,7 +712,8 @@ std::optional<VKShaderCache::SPIRVCodeVector> VKShaderCache::CompileAndAddShader
+ 	if (!spv.has_value())
+ 		return {};
+ 
+-	if (!m_blob_file || std::fseek(m_blob_file, 0, SEEK_END) != 0)
++	const std::lock_guard lock(m_mutex);
++	if (!m_blob_file || m_index.find(key) != m_index.end() || std::fseek(m_blob_file, 0, SEEK_END) != 0)
+ 		return spv;
+ 
+ 	CacheIndexData data;
+diff --git a/pcsx2/GS/Renderers/Vulkan/VKShaderCache.h b/pcsx2/GS/Renderers/Vulkan/VKShaderCache.h
+index 5a3a851..3b8e434 100644
+--- a/pcsx2/GS/Renderers/Vulkan/VKShaderCache.h
++++ b/pcsx2/GS/Renderers/Vulkan/VKShaderCache.h
+@@ -8,7 +8,9 @@
+ #include "common/HashCombine.h"
+ 
+ #include <cstdio>
++#include <atomic>
+ #include <memory>
++#include <mutex>
+ #include <optional>
+ #include <string>
+ #include <string_view>
+@@ -89,6 +91,7 @@ private:
+ 	std::optional<SPIRVCodeVector> CompileAndAddShaderSPV(const CacheIndexKey& key, std::string_view shader_code);
+ 	VkShaderModule GetShaderModule(u32 type, std::string_view shader_code);
+ 
++	std::mutex m_mutex; // Crux2: the index and the two files
+ 	std::FILE* m_index_file = nullptr;
+ 	std::FILE* m_blob_file = nullptr;
+ 	std::string m_pipeline_cache_filename;
+@@ -96,7 +99,7 @@ private:
+ 	CacheIndex m_index;
+ 
+ 	VkPipelineCache m_pipeline_cache = VK_NULL_HANDLE;
+-	bool m_pipeline_cache_dirty = false;
++	std::atomic<bool> m_pipeline_cache_dirty{false}; // (Crux2: set from more than one thread)
+ };
+ 
+ extern std::unique_ptr<VKShaderCache> g_vulkan_shader_cache;
 diff --git a/pcsx2/GS/Renderers/Vulkan/VKStreamBuffer.cpp b/pcsx2/GS/Renderers/Vulkan/VKStreamBuffer.cpp
 index c0a6a4c..c8d2355 100644
 --- a/pcsx2/GS/Renderers/Vulkan/VKStreamBuffer.cpp

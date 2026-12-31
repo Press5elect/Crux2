@@ -379,6 +379,10 @@ bash "$tests/aa/run-aa-tests.sh" "$work/aa" || status=1
 # The ordered view's shaders with a shorter lock (one of PS5GpuTuner's ways) draw what upstream's order draws, on lavapipe.
 bash "$tests/rov/run-rov-tests.sh" "$work/rov" || status=1
 
+echo "== ubershaders: the general pixel shader against each draw's own"
+# Every field's every value and random draws, on lavapipe; that tfx_uber.glsl was made from the tfx.glsl that is there.
+bash "$tests/uber/run-uber-tests.sh" "$work/uber" || status=1
+
 echo "== the GPU tuner's measuring"
 # ps5_gpu_tuner_core.h against made-up graphics chips: noise, scenes changing, frames that say nothing.
 c++ -std=c++20 -O1 -g -Wall -Wextra $sanitize -I "$frontend" "$tests/gpu_tuner_test.cpp" -o "$work/gpu_tuner_test"
