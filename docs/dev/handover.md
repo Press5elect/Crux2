@@ -8,8 +8,8 @@ to do next. Rewrite it in place at the next handover.
 ## State
 
 - The work branch; everything below is in v1.0.32 (`## v1.0.32 (2026-12-31)` in
-  [`CHANGELOG.md`](../../CHANGELOG.md)), prepared and on main, not published yet. The last published release is
-  v1.0.31 (2026-12-29).
+  [`CHANGELOG.md`](../../CHANGELOG.md)), the last published release (2026-12-31), on main's `70813e2`
+  (the ZIP's SHA-256 read back and matching).
 - PCSX2 at the pin `a06903e` plus `ps5/patches/pcsx2/ps5.patch`, which applies to a fresh checkout at the pin. The
   owner keeps the pin so that the profile need not be trained again.
   RADV from Mesa `22445b4` (`radv-crux2`, patches to 0028), RTE `f562643`, profile `406b1522964e`.
