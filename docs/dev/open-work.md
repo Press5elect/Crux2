@@ -775,12 +775,15 @@ drop: the draw thread, not the GPU, is where to look.
 - What it doesn't take goes the old way (Fast Shader Compilation): the destination alpha test by primitive number (`PS_DATE` 1 to 3), and a draw whose
   part is not ready, which is then asked for.
 - **After a change to `tfx.glsl`'s pixel shader** (a new PCSX2 too) `tests/uber` fails until `tfx_uber.glsl` has the change and `make_shaders.py` its new sum.
-- **Measured on the PC**: made-up draws equal to their own shader's, but for a float's last bit in the hardware blends' factors; six scenes
-  of three games, with and without the ordered view and mixed blending, at 1x and 2x, drawn with the general shader only and with the switch to the own one: 178
-  pictures, none different. (It found one mistake: a division the optimiser makes a multiplication in the own shader; mixed blending showed the last bit.)
+- **Measured on the PC**: made-up draws equal to their own shader's, but for a float's last bit in the hardware blends' factors; 20 scenes
+  of three games with the ordered view, drawn with the general shader only and with the switch to the own one: 388 pictures, none different (six of
+  the scenes also with mixed blending or at 2x; not at 6x). (It found one mistake: a division the optimiser makes a multiplication in the own shader; mixed blending showed the last bit.)
   With the console's RADV on no GPU: joining the parts takes
   0.01 to 0.1 ms, where the driver alone takes about 15 ms for a pipeline and the shader's translation about 7; all parts are
   made in 5.4 s at the first start and come from the cache in under 0.1 s later.
+- **Time lost to new effects** (the same RADV, null GPU, the PC's processor; three games, 2.5 minutes of play each at 60 a second, nothing cached, the
+  save's loading left out): with Fast Shader Compilation alone 195 new effects, 17 frames that lost over 16.7 ms, the worst 312 ms; with
+  ubershaders none over 16.7 ms, the worst 4.4 ms. At the very first start the parts take 5 to 8 s, and what appears until then still waits (up to 306 ms as a save loads).
 - **To check on a console**: that it stutters less (delete the cache folder's `vulkan_*` files and `pipelines` to compare from nothing); the picture; how much more GPU time
   the general shader takes at a high resolution while it is in use; how long the first start's compiling takes; the log's
   `ubershaders:` lines (drawn at once, compiled behind, waited). Turning it on changes the pipeline layout, so the driver
