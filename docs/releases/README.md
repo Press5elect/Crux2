@@ -6,7 +6,7 @@ stays at the repository's root because the build copies it into the title folder
 
 | Release | Published | Notes | Main points |
 | --- | --- | --- | --- |
-| v1.0.32 | not published yet | [`v1.0.32.md`](v1.0.32.md) | Ubershaders: new effects are drawn at once while their own shader is compiled; optimised shaders always replace the quick ones; the CRKD Les Paul, Xbox edition; the first game fix of Crux2's own (SCES-53247 at 60 fps) |
+| v1.0.32 | 2026-12-31 | [`v1.0.32.md`](v1.0.32.md) | Ubershaders: new effects are drawn at once while their own shader is compiled; optimised shaders always replace the quick ones; the CRKD Les Paul, Xbox edition; the first game fix of Crux2's own (SCES-53247 at 60 fps) |
 | v1.0.31 | 2026-12-29 | [`v1.0.31.md`](v1.0.31.md) | Scrambled textures from Graphics DMA Batching fixed (issue 33); less processor and GPU work in some games; PS3 controllers through a USB Bluetooth adapter (experimental); RTE `f562643` |
 | v1.0.30 | 2026-12-28 | [`v1.0.30.md`](v1.0.30.md) | The graphics driver's waits for the GPU fixed, its submissions on a thread of their own; helpers for firmware 14.20 to 14.42 (a user runs it on 14.42) |
 | v1.0.29 | 2026-12-25 | [`v1.0.29.md`](v1.0.29.md) | Automatic GPU Tuning (a third less GPU time in SLUS-21376 at 6x); USB guitars (experimental); less work for the EE, VU and GS threads; PCSX2 master of 2026-12-23; profile trained again |
