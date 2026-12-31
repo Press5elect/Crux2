@@ -6,7 +6,7 @@ where Settings > Network > Updates > What's New reads it: keep the `## vX.Y.Z (d
 not shown). The full notes of each published release are in
 [`docs/releases/`](docs/releases/README.md).
 
-## Unreleased
+## v1.0.32 (2026-12-31)
 
 - Added: ubershaders, against the stutter when an effect appears for the first time: such a draw is shown at once
   with one general shader and its own is compiled in the background, so the game no longer waits for it. On by
